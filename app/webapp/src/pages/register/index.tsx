@@ -403,6 +403,8 @@ export default function RegisterPage() {
 
       {showCaptcha && (
         <SliderCaptcha
+          scene="register"
+          account={account}
           onVerify={handleCaptchaVerified}
           onCancel={() => setShowCaptcha(false)}
         />

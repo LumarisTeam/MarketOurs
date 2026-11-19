@@ -60,11 +60,13 @@ ResetPasswordRequest _$ResetPasswordRequestFromJson(
 ) => ResetPasswordRequest(
   token: json['token'] as String,
   newPassword: json['newPassword'] as String,
+  account: json['account'] as String?,
 );
 
 Map<String, dynamic> _$ResetPasswordRequestToJson(
   ResetPasswordRequest instance,
 ) => <String, dynamic>{
+  'account': instance.account,
   'token': instance.token,
   'newPassword': instance.newPassword,
 };

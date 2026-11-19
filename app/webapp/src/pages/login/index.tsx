@@ -327,6 +327,8 @@ export default function LoginPage() {
 
       {showCaptcha && (
         <SliderCaptcha
+          scene="login"
+          account={account}
           onVerify={handleCaptchaVerified}
           onCancel={() => setShowCaptcha(false)}
         />

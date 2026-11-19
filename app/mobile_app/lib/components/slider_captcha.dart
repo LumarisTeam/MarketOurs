@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -10,16 +9,18 @@ import '../services/auth_service.dart';
 import '../l10n/app_localizations.dart';
 
 const _kDisplayWidth = 280.0;
-const _kBgOriginalWidth = 300.0;
-const _kBgOriginalHeight = 160.0;
 
 class SliderCaptcha extends StatefulWidget {
   const SliderCaptcha({
     super.key,
+    required this.scene,
+    required this.account,
     required this.onVerify,
     required this.onCancel,
   });
 
+  final CaptchaScene scene;
+  final String account;
   final void Function(String captchaToken) onVerify;
   final VoidCallback onCancel;
 
@@ -37,7 +38,9 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
   bool _success = false;
   String? _error;
   double _sliderValue = 0;
-  final double _trackWidth = 280;
+  String get _channel => widget.account.contains('@') ? 'email' : 'sms';
+  double get _maxOffset =>
+      ((_challenge?.width ?? 300) - (_challenge?.puzzleWidth ?? 0)).toDouble();
 
   @override
   void dispose() {
@@ -52,7 +55,7 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
     _fetchChallenge();
   }
 
-  Future<void> _fetchChallenge() async {
+  Future<void> _fetchChallenge({String? message}) async {
     _bgImage?.dispose();
     _puzzleImage?.dispose();
     _bgImage = null;
@@ -60,46 +63,60 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
 
     setState(() {
       _loading = true;
-      _error = null;
+      _error = message;
+      _challenge = null;
       _sliderValue = 0;
       _success = false;
     });
+    ui.Image? background;
+    ui.Image? puzzle;
     try {
-      final challenge = await _authService.getCaptchaChallenge();
-      final bgImg = await _decodeBase64(challenge.backgroundImage);
-      final puzzleImg = await _decodeBase64(challenge.puzzleImage);
-      if (mounted) {
-        setState(() {
-          _challenge = challenge;
-          _bgImage = bgImg;
-          _puzzleImage = puzzleImg;
-          _loading = false;
-        });
-      }
-    } on DioException catch (e) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error =
-              e.response?.data?['message'] ??
-              AppLocalizations.of(context).captchaFailed;
-        });
-      }
-    } catch (_) {
+      final challenge = await _authService.getCaptchaChallenge(
+        scene: widget.scene,
+        channel: _channel,
+      );
+      background = await _decodeBase64(challenge.backgroundImage);
+      puzzle = await _decodeBase64(challenge.puzzleImage);
+      if (!mounted) return;
+
+      setState(() {
+        _challenge = challenge;
+        _bgImage = background;
+        _puzzleImage = puzzle;
+        _loading = false;
+      });
+      background = puzzle = null;
+    } catch (error) {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = AppLocalizations.of(context).captchaFailed;
+          _error = _errorMessage(
+            error,
+            AppLocalizations.of(context).captchaFailed,
+          );
         });
       }
+    } finally {
+      background?.dispose();
+      puzzle?.dispose();
     }
   }
 
-  Future<ui.Image> _decodeBase64(String base64) {
-    final bytes = base64Decode(base64);
-    final completer = Completer<ui.Image>();
-    ui.decodeImageFromList(bytes, (image) => completer.complete(image));
-    return completer.future;
+  Future<ui.Image> _decodeBase64(String base64) async {
+    final codec = await ui.instantiateImageCodec(base64Decode(base64));
+    try {
+      return (await codec.getNextFrame()).image;
+    } finally {
+      codec.dispose();
+    }
+  }
+
+  String _errorMessage(Object error, String fallback) {
+    final data = error is DioException ? error.response?.data : null;
+    if (data case {'message': final String message}) {
+      return message;
+    }
+    return fallback;
   }
 
   Future<void> _verify() async {
@@ -111,10 +128,11 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
 
     setState(() => _verifying = true);
     try {
-      final scale = _kDisplayWidth / _kBgOriginalWidth;
       final token = await _authService.verifyCaptcha(
         token: _challenge!.token,
-        x: (_sliderValue / scale).round(),
+        x: _sliderValue.round(),
+        scene: widget.scene,
+        channel: _channel,
       );
       if (mounted) {
         setState(() => _success = true);
@@ -122,29 +140,25 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
           if (mounted) widget.onVerify(token);
         });
       }
-    } on DioException catch (e) {
+    } catch (error) {
       if (mounted) {
-        setState(() {
-          _verifying = false;
-          _sliderValue = 0;
-          _error =
-              e.response?.data?['message'] ??
-              AppLocalizations.of(context).captchaVerifyFailed;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _verifying = false;
-          _sliderValue = 0;
-          _error = AppLocalizations.of(context).captchaVerifyFailed;
-        });
+        final message = _errorMessage(
+          error,
+          AppLocalizations.of(context).captchaVerifyFailed,
+        );
+        setState(() => _verifying = false);
+        await _fetchChallenge(message: message);
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) =>
+        _buildContent(context, constraints.constrainWidth(_kDisplayWidth)),
+  );
+
+  Widget _buildContent(BuildContext context, double width) {
     // Designed to be rendered as the content of `showMcDialog`, which supplies
     // the glass surface, title and message.
     return Column(
@@ -179,9 +193,10 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
             bgImage: _bgImage!,
             puzzleImage: _puzzleImage!,
             offset: _sliderValue,
+            width: width,
           ),
         const SizedBox(height: 16),
-        if (!_loading) _buildSlider(),
+        if (!_loading && _challenge != null) _buildSlider(width),
         const SizedBox(height: 12),
         if (!_loading)
           Row(
@@ -189,7 +204,7 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
               Expanded(
                 child: CupertinoButton(
                   padding: EdgeInsets.zero,
-                  onPressed: _verifying ? null : _fetchChallenge,
+                  onPressed: _verifying ? null : () => _fetchChallenge(),
                   child: Text(
                     AppLocalizations.of(context).captchaRefreshLabel,
                     style: TextStyle(
@@ -220,17 +235,18 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
     );
   }
 
-  Widget _buildSlider() {
-    final progress = _sliderValue / _trackWidth;
-    final knobLeft = (_sliderValue).clamp(0.0, _trackWidth - 44);
+  Widget _buildSlider(double width) {
+    final progress = _sliderValue / _maxOffset;
+    final travel = (width - 48).clamp(1.0, double.infinity);
+    final knobLeft = progress * travel;
 
     return SizedBox(
-      width: _trackWidth,
+      width: width,
       height: 48,
       child: Stack(
         children: [
           Container(
-            width: _trackWidth,
+            width: width,
             height: 48,
             decoration: BoxDecoration(
               color: context.mc.muted.withValues(alpha: 0.6),
@@ -275,12 +291,13 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
                   ? null
                   : (details) {
                       setState(() {
-                        _sliderValue = (details.localPosition.dx).clamp(
-                          0.0,
-                          _trackWidth,
-                        );
+                        _sliderValue =
+                            (_sliderValue +
+                                    details.delta.dx * _maxOffset / travel)
+                                .clamp(0.0, _maxOffset);
                       });
                     },
+              onHorizontalDragCancel: () => setState(() => _sliderValue = 0),
               onHorizontalDragEnd: _verifying || _success
                   ? null
                   : (details) => _verify(),
@@ -299,7 +316,7 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
                   ],
                 ),
                 child: Center(
-                  child: _verifying
+                  child: _verifying && !_success
                       ? const CupertinoActivityIndicator(
                           color: CupertinoColors.white,
                         )
@@ -333,20 +350,22 @@ class _CaptchaCanvas extends StatelessWidget {
     required this.bgImage,
     required this.puzzleImage,
     required this.offset,
+    required this.width,
   });
 
   final CaptchaChallenge challenge;
   final ui.Image bgImage;
   final ui.Image puzzleImage;
   final double offset;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
-    final scale = _kDisplayWidth / _kBgOriginalWidth;
-    final displayHeight = (_kBgOriginalHeight * scale).roundToDouble();
+    final scale = width / challenge.width;
+    final displayHeight = challenge.height * scale;
 
     return SizedBox(
-      width: _kDisplayWidth,
+      width: width,
       height: displayHeight,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
@@ -389,14 +408,14 @@ class _CaptchaPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.drawImageRect(
       bgImage,
-      Rect.fromLTWH(0, 0, _kBgOriginalWidth, _kBgOriginalHeight),
+      Rect.fromLTWH(0, 0, bgImage.width.toDouble(), bgImage.height.toDouble()),
       Rect.fromLTWH(0, 0, size.width, size.height),
       Paint(),
     );
 
     final pw = puzzleWidth * scale;
     final ph = puzzleHeight * scale;
-    final px = offset;
+    final px = offset * scale;
     final py = puzzleY * scale;
 
     canvas.drawImageRect(

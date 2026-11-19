@@ -50,6 +50,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
           .read(authControllerProvider.notifier)
           .resetPassword(
             token: _tokenController.text.trim(),
+            account: widget.account,
             newPassword: _passwordController.text,
           );
 

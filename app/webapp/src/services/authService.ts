@@ -15,6 +15,19 @@ import type {
   UnbindThirdPartyRequest,
 } from '../types';
 
+export type CaptchaScene = 'register' | 'login' | 'password_reset';
+
+export interface CaptchaChallenge {
+  token: string;
+  backgroundImage: string;
+  puzzleImage: string;
+  puzzleWidth: number;
+  puzzleHeight: number;
+  puzzleY: number;
+  width?: number;
+  height?: number;
+}
+
 export const authService = {
   login: (data: LoginRequest) => apiClient.post<TokenDto>('/Auth/login', data),
 
@@ -25,7 +38,7 @@ export const authService = {
   register: (data: UserCreateDto) => apiClient.post<string>('/Auth/register', data),
 
   sendRegistrationCode: (regToken: string, captchaToken?: string) =>
-    apiClient.post<void>(`/Auth/send-registration-code?regToken=${regToken}${captchaToken ? `&captchaToken=${encodeURIComponent(captchaToken)}` : ''}`),
+    apiClient.post<void>('/Auth/send-registration-code', { regToken, captchaToken }),
 
   verifyRegistration: (data: VerifyRegistrationRequest) => apiClient.post<UserDto>('/Auth/verify-registration', data),
 
@@ -65,7 +78,9 @@ export const authService = {
     return url;
   },
 
-  getCaptchaChallenge: () => apiClient.get<{ token: string; backgroundImage: string; puzzleImage: string; puzzleWidth: number; puzzleHeight: number }>('/Auth/captcha-challenge'),
+  getCaptchaChallenge: (scene: CaptchaScene, channel: 'email' | 'sms', signal?: AbortSignal) =>
+    apiClient.get<CaptchaChallenge>(`/Auth/captcha-challenge?${new URLSearchParams({ scene, channel })}`, { signal }),
 
-  verifyCaptcha: (data: { token: string; x: number }) => apiClient.post<string>('/Auth/verify-captcha', data),
+  verifyCaptcha: (data: { token: string; x: number; scene: CaptchaScene; channel: 'email' | 'sms' }) =>
+    apiClient.post<string>('/Auth/verify-captcha', data),
 };

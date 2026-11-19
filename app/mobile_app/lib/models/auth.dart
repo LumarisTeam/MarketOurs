@@ -61,10 +61,11 @@ class ForgotPasswordRequest {
 
 @JsonSerializable()
 class ResetPasswordRequest {
+  final String? account;
   final String token;
   final String newPassword;
 
-  ResetPasswordRequest({required this.token, required this.newPassword});
+  ResetPasswordRequest({required this.token, required this.newPassword, this.account});
 
   factory ResetPasswordRequest.fromJson(Map<String, dynamic> json) =>
       _$ResetPasswordRequestFromJson(json);

@@ -31,6 +31,7 @@ export interface ForgotPasswordRequest {
 }
 
 export interface ResetPasswordRequest {
+  account: string;
   token: string;
   newPassword: string;
 }

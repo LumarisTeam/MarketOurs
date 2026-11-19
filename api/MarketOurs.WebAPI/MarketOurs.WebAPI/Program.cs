@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using MarketOurs.Data;
 using MarketOurs.Data.DataModels;
 using MarketOurs.DataAPI.Configs;
+using MarketOurs.DataAPI.Services;
 using MarketOurs.WebAPI.Extensions;
 using MarketOurs.WebAPI.Filters;
 using MarketOurs.WebAPI.IdentityModels;
@@ -462,6 +463,20 @@ builder.Services.AddScoped<GlobalAuthorizationFilter>();
 
 // 使用扩展方法注册服务
 builder.Services.RegisterRepositoriesAndServices();
+var luckyVerify = LuckyVerifyOptions.FromEnvironment(builder.Environment.IsDevelopment());
+builder.Services.AddSingleton(luckyVerify);
+builder.Services.AddHttpClient<LuckyVerifyClient>(client =>
+    {
+        client.BaseAddress = luckyVerify.BaseAddress;
+        client.Timeout = TimeSpan.FromSeconds(10);
+        client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false
+    })
+    .RedactLoggedHeaders(["X-App-Secret"]);
 builder.Services.RegisterSecurityServices();
 
 #endregion

@@ -110,12 +110,12 @@ public interface IUserService
     /// <summary>
     /// 忘记密码：发送重置令牌
     /// </summary>
-    Task<bool> ForgotPasswordAsync(string account);
+    Task<bool> ForgotPasswordAsync(string account, string? captchaToken = null);
 
     /// <summary>
     /// 重置密码
     /// </summary>
-    Task<bool> ResetPasswordAsync(string token, string newPassword);
+    Task<bool> ResetPasswordAsync(string token, string newPassword, string? account = null);
 
     /// <summary>
     /// 更新用户的推送 Token (用于移动端推送)
@@ -147,7 +147,8 @@ public class UserService(
     ISmsService smsService,
     SmsConfig smsConfig,
     IEnumerable<IConnectionMultiplexer> redisEnumerable,
-    ILogger<UserService> logger) : IUserService
+    ILogger<UserService> logger,
+    LuckyVerifyClient? luckyVerify = null) : IUserService
 {
     private readonly IConnectionMultiplexer? _redis = redisEnumerable.FirstOrDefault();
 
@@ -465,10 +466,16 @@ public class UserService(
     }
 
     /// <inheritdoc/>
-    public async Task<bool> ForgotPasswordAsync(string account)
+    public async Task<bool> ForgotPasswordAsync(string account, string? captchaToken = null)
     {
         var user = await userRepo.GetByAccountAsync(account);
         if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "该账号未注册");
+
+        if (luckyVerify?.UsesEmailCode(VerificationScenes.PasswordReset, account) == true)
+        {
+            await luckyVerify.SendEmailCodeAsync(VerificationScenes.PasswordReset, user.Email, captchaToken, user.Id);
+            return true;
+        }
 
         var token = new Random().Next(100000, 999999).ToString();
 
@@ -522,8 +529,20 @@ public class UserService(
     }
 
     /// <inheritdoc/>
-    public async Task<bool> ResetPasswordAsync(string token, string newPassword)
+    public async Task<bool> ResetPasswordAsync(string token, string newPassword, string? account = null)
     {
+        if (luckyVerify?.UsesEmailCode(VerificationScenes.PasswordReset, account) == true)
+        {
+            var emailUser = await userRepo.GetByAccountAsync(account!);
+            if (emailUser == null ||
+                !await luckyVerify.VerifyEmailCodeAsync(VerificationScenes.PasswordReset, emailUser.Email, token, emailUser.Id))
+                throw new AuthException(ErrorCode.InvalidToken, "验证码无效或已过期");
+
+            emailUser.Password = newPassword.StringToHash();
+            await userRepo.UpdateAsync(emailUser);
+            return true;
+        }
+
         if (_redis == null) throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用");
 
         var db = _redis.GetDatabase();
@@ -533,6 +552,8 @@ public class UserService(
 
         var user = await userRepo.GetByIdAsync(userId.ToString());
         if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
+        if (!string.IsNullOrEmpty(account) && account != user.Email && account != user.Phone)
+            throw new AuthException(ErrorCode.InvalidToken, "验证码无效或已过期");
 
         user.Password = newPassword.StringToHash();
         await userRepo.UpdateAsync(user);

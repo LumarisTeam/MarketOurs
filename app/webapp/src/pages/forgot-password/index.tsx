@@ -79,7 +79,8 @@ export default function ForgotPasswordPage() {
 
     try {
       await authService.resetPassword({ 
-        token: code, // Assuming code is used as token
+        token: code,
+        account,
         newPassword 
       });
       setSuccess(true);
@@ -223,6 +224,8 @@ export default function ForgotPasswordPage() {
 
       {showCaptcha && (
         <SliderCaptcha
+          scene="password_reset"
+          account={account}
           onVerify={handleCaptchaVerified}
           onCancel={() => setShowCaptcha(false)}
         />

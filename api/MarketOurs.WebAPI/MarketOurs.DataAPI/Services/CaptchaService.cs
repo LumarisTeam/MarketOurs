@@ -26,6 +26,8 @@ public class CaptchaChallengeDto
     public int PuzzleWidth { get; set; }
     public int PuzzleHeight { get; set; }
     public int PuzzleY { get; set; }
+    public int Width { get; set; } = 300;
+    public int Height { get; set; } = 160;
 }
 
 public class CaptchaService(

@@ -52,13 +52,9 @@ class AuthService {
   }
 
   Future<ApiResponse> sendRegistrationCode(String regToken, {String? captchaToken}) async {
-    var queryParams = <String, dynamic>{'regToken': regToken};
-    if (captchaToken != null) {
-      queryParams['captchaToken'] = captchaToken;
-    }
     final response = await _api.post(
       '/Auth/send-registration-code',
-      queryParameters: queryParams,
+      data: {'regToken': regToken, 'captchaToken': captchaToken},
       options: ApiService.anonymousOptions(),
     );
     return ApiResponse.fromJson(response.data, (json) => json);
@@ -219,9 +215,13 @@ class AuthService {
     return isMobileCallback || isWebCallback;
   }
 
-  Future<CaptchaChallenge> getCaptchaChallenge() async {
+  Future<CaptchaChallenge> getCaptchaChallenge({
+    required CaptchaScene scene,
+    required String channel,
+  }) async {
     final response = await _api.get(
       '/Auth/captcha-challenge',
+      queryParameters: {'scene': scene.value, 'channel': channel},
       options: ApiService.anonymousOptions(),
     );
     return CaptchaChallenge.fromJson(
@@ -232,14 +232,26 @@ class AuthService {
   Future<String> verifyCaptcha({
     required String token,
     required int x,
+    required CaptchaScene scene,
+    required String channel,
   }) async {
     final response = await _api.post(
       '/Auth/verify-captcha',
-      data: {'token': token, 'x': x},
+      data: {'token': token, 'x': x, 'scene': scene.value, 'channel': channel},
       options: ApiService.anonymousOptions(),
     );
     return response.data['data'] as String;
   }
+}
+
+enum CaptchaScene {
+  register('register'),
+  login('login'),
+  passwordReset('password_reset');
+
+  const CaptchaScene(this.value);
+
+  final String value;
 }
 
 class CaptchaChallenge {
@@ -249,6 +261,8 @@ class CaptchaChallenge {
   final int puzzleWidth;
   final int puzzleHeight;
   final int puzzleY;
+  final int width;
+  final int height;
 
   CaptchaChallenge({
     required this.token,
@@ -257,6 +271,8 @@ class CaptchaChallenge {
     required this.puzzleWidth,
     required this.puzzleHeight,
     required this.puzzleY,
+    this.width = 300,
+    this.height = 160,
   });
 
   factory CaptchaChallenge.fromJson(Map<String, dynamic> json) {
@@ -267,6 +283,8 @@ class CaptchaChallenge {
       puzzleWidth: json['puzzleWidth'] as int,
       puzzleHeight: json['puzzleHeight'] as int,
       puzzleY: json['puzzleY'] as int,
+      width: json['width'] as int? ?? 300,
+      height: json['height'] as int? ?? 160,
     );
   }
 }

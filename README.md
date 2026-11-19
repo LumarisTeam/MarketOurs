@@ -12,6 +12,7 @@ MarketOurs 是一个面向校园社区的内容与交易平台，提供帖子、
 - [技术栈与版本](#技术栈与版本)
 - [本地调试总览](#本地调试总览)
 - [后端 API 本地调试](#后端-api-本地调试)
+- [LuckyVerify 邮箱验证](#luckyverify-邮箱验证)
 - [Web 本地调试](#web-本地调试)
 - [Flutter 本地调试](#flutter-本地调试)
 - [IP 属地功能](#ip-属地功能)
@@ -265,6 +266,27 @@ Scalar 映射默认存在；OpenAPI JSON 仅在 Development 环境映射。旧�
 - **默认密码**：`123456`
 
 也可通过 `USER=name,password` 覆盖初始用户的名称和密码；登录时仍使用邮箱或手机号，而非 `name` 字段。仅限本地使用默认凭据，服务器必须改为强密码。
+
+## LuckyVerify 邮箱验证
+
+MarketOurs API 在启用的场景中代理 LuckyVerify 滑块，并通过服务端接口发送和校验邮箱验证码。对应场景是 `register`（注册）、`login`（验证码登录）和 `password_reset`（找回密码）。MarketOurs 管理预注册会话、用户和登录令牌，短信及已登录用户的邮箱验证仍走现有流程。
+
+1. 在 LuckyVerify 后台创建并启用 MarketOurs 应用，添加待启用的场景，将每个场景的 `RequireCaptcha` 设为开启。MarketOurs API 转发挑战请求，Web 和 Flutter 继续访问 MarketOurs API，客户端无需配置 LuckyVerify 地址或凭据。
+2. 先发布 API 并留空 `LUCKYVERIFY_SCENES`，再发布 Web 和 Flutter。旧客户端获取的滑块令牌仅适用于未切换的邮箱场景及短信，切换后的邮箱流程需要更新客户端。
+3. 在 MarketOurs API 的运行环境设置以下变量。Redis 需要可用，`LUCKYVERIFY_BASE_URL` 使用 LuckyVerify 的 HTTPS 来源地址。本地 Development 可用 HTTP 回环地址。
+
+   ```dotenv
+   LUCKYVERIFY_BASE_URL=https://verify.example.com
+   LUCKYVERIFY_APP_ID=
+   LUCKYVERIFY_APP_SECRET=
+   LUCKYVERIFY_SCENES=register,login,password_reset
+   ```
+
+4. 可先在 `LUCKYVERIFY_SCENES` 填写单一场景，重启 API 后再逐步增加。切换前后发送的验证码由各自服务校验，切换场景后请重新发码。清空或移除相应场景并重启 API 可切回原流程。
+
+验证码客户端向 `/Auth/captcha-challenge` 和 `/Auth/verify-captcha` 传场景 `scene` 和渠道 `channel`（`email` 或 `sms`）。邮箱找回密码时，`/Auth/reset-password` 需要提交发码时使用的账号 `account`，以及验证码 `token` 和新密码 `newPassword`。
+
+LuckyVerify 按请求来源 IP 限制发码，同一 MarketOurs API 出口对同一应用共享每小时 30 次发送额度。应用的后台小时配额也同时生效。
 
 ## Web 本地调试
 

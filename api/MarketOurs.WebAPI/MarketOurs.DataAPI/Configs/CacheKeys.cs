@@ -70,6 +70,9 @@ public static class CacheKeys
     // 登录验证码 (Redis) - Key 为 Account, Value 为 Code
     public static string LoginCode(string account) => $"login_code:{account}";
 
+    public static string LuckyVerifyProof(string scene, string proof) => $"lucky_verify_proof:{scene}:{proof}";
+    public static string LuckyVerifyBinding(string scene, string normalizedEmail) => $"lucky_verify:{scene}:{normalizedEmail}";
+
     // 滑块验证码挑战 (Redis) - Key 为 ChallengeToken, Value 为 "puzzleX:puzzleY"
     public static string CaptchaChallenge(string token) => $"captcha_challenge:{token}";
 

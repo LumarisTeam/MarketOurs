@@ -11,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../components/app_network_image.dart';
 import '../../components/slider_captcha.dart';
+import '../../services/auth_service.dart' show CaptchaScene;
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/app_permissions_service.dart';
@@ -171,6 +172,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       message: l10n.captchaDragSlider,
       content: Builder(
         builder: (dialogContext) => SliderCaptcha(
+          scene: CaptchaScene.register,
+          account: _accountController.text,
           onVerify: (token) => Navigator.of(dialogContext).pop(token),
           onCancel: () => Navigator.of(dialogContext).pop(),
         ),

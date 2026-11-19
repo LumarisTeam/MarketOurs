@@ -5,6 +5,7 @@ using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Authentication;
 
 namespace MarketOurs.WebAPI.Controllers;
@@ -14,7 +15,8 @@ namespace MarketOurs.WebAPI.Controllers;
 /// </summary>
 [ApiController]
 [Route("[controller]")]
-public class AuthController(ILoginService loginService, IUserService userService, ICaptchaService captchaService, ILogger<AuthController> logger)
+public class AuthController(ILoginService loginService, IUserService userService, ICaptchaService captchaService,
+    LuckyVerifyClient luckyVerify, ILogger<AuthController> logger)
     : ControllerBase
 {
     /// <summary>
@@ -39,9 +41,10 @@ public class AuthController(ILoginService loginService, IUserService userService
     [AllowAnonymous]
     public async Task<ApiResponse> SendLoginCode([FromBody] SendCodeRequest request)
     {
-        await ValidateCaptchaAsync(request.CaptchaToken);
+        if (!luckyVerify.UsesEmailCode(VerificationScenes.Login, request.Account))
+            await ValidateCaptchaAsync(request.CaptchaToken);
         logger.LogInformation("用户请求登录验证码: {Account}", request.Account);
-        await loginService.SendLoginCodeAsync(request.Account);
+        await loginService.SendLoginCodeAsync(request.Account, request.CaptchaToken);
         return ApiResponse.Success("验证码已发送");
     }
 
@@ -78,10 +81,17 @@ public class AuthController(ILoginService loginService, IUserService userService
     /// <param name="regToken">注册令牌</param>
     [HttpPost("send-registration-code")]
     [AllowAnonymous]
-    public async Task<ApiResponse> SendRegistrationCode([FromQuery] string regToken, [FromQuery] string? captchaToken)
+    public async Task<ApiResponse> SendRegistrationCode(
+        [FromQuery] string? regToken, [FromQuery] string? captchaToken,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SendRegistrationCodeRequest? request)
     {
-        await ValidateCaptchaAsync(captchaToken);
-        await loginService.SendRegistrationCodeAsync(regToken);
+        regToken = request?.RegToken ?? regToken;
+        captchaToken = request?.CaptchaToken ?? captchaToken;
+        if (string.IsNullOrWhiteSpace(regToken))
+            throw new BusinessException(ErrorCode.ParameterEmpty, "注册令牌不能为空");
+
+        LuckyVerifyClient.RequireCaptcha(captchaToken);
+        await loginService.SendRegistrationCodeAsync(regToken, captchaToken);
         return ApiResponse.Success("验证码已发送");
     }
 
@@ -179,8 +189,9 @@ public class AuthController(ILoginService loginService, IUserService userService
     [AllowAnonymous]
     public async Task<ApiResponse> ForgotPassword([FromBody] ForgotPasswordRequest request)
     {
-        await ValidateCaptchaAsync(request.CaptchaToken);
-        await userService.ForgotPasswordAsync(request.Account);
+        if (!luckyVerify.UsesEmailCode(VerificationScenes.PasswordReset, request.Account))
+            await ValidateCaptchaAsync(request.CaptchaToken);
+        await userService.ForgotPasswordAsync(request.Account, request.CaptchaToken);
         return ApiResponse.Success("重置密码验证码已发送至您的邮箱或手机");
     }
 
@@ -193,7 +204,7 @@ public class AuthController(ILoginService loginService, IUserService userService
     [AllowAnonymous]
     public async Task<ApiResponse> ResetPassword([FromBody] ResetPasswordRequest request)
     {
-        await userService.ResetPasswordAsync(request.Token, request.NewPassword);
+        await userService.ResetPasswordAsync(request.Token, request.NewPassword, request.Account);
         return ApiResponse.Success("密码重置成功，请重新登录");
     }
 
@@ -289,10 +300,9 @@ public class AuthController(ILoginService loginService, IUserService userService
 
     private async Task ValidateCaptchaAsync(string? captchaToken)
     {
-        if (string.IsNullOrWhiteSpace(captchaToken))
-            throw new BusinessException(ErrorCode.ParameterEmpty, "请先完成滑块验证");
+        LuckyVerifyClient.RequireCaptcha(captchaToken);
 
-        var valid = await captchaService.ValidateCaptchaTokenAsync(captchaToken);
+        var valid = await captchaService.ValidateCaptchaTokenAsync(captchaToken!);
         if (!valid)
             throw new BusinessException(ErrorCode.VerificationCodeInvalid, "滑块验证已过期，请重新验证");
     }
@@ -302,9 +312,13 @@ public class AuthController(ILoginService loginService, IUserService userService
     /// </summary>
     [HttpGet("captcha-challenge")]
     [AllowAnonymous]
-    public async Task<ApiResponse<CaptchaChallengeDto>> GetCaptchaChallenge()
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ApiResponse<CaptchaChallengeDto>> GetCaptchaChallenge(
+        [FromQuery] string? scene, [FromQuery] string? channel)
     {
-        var challenge = await captchaService.GenerateChallengeAsync();
+        var challenge = luckyVerify.UsesCaptcha(scene, channel)
+            ? await luckyVerify.GenerateChallengeAsync(scene!)
+            : await captchaService.GenerateChallengeAsync();
         return ApiResponse<CaptchaChallengeDto>.Success(challenge, "获取验证挑战成功");
     }
 
@@ -315,7 +329,9 @@ public class AuthController(ILoginService loginService, IUserService userService
     [AllowAnonymous]
     public async Task<ApiResponse<string>> VerifyCaptcha([FromBody] VerifyCaptchaRequest request)
     {
-        var captchaToken = await captchaService.VerifyChallengeAsync(request.Token, request.X);
+        var captchaToken = luckyVerify.UsesCaptcha(request.Scene, request.Channel)
+            ? await luckyVerify.VerifyChallengeAsync(request.Scene!, request.Token, request.X)
+            : await captchaService.VerifyChallengeAsync(request.Token, request.X);
         if (captchaToken == null)
             throw new BusinessException(ErrorCode.VerificationCodeInvalid, "滑块验证失败，请重试");
 
@@ -514,6 +530,8 @@ public class ForgotPasswordRequest
 /// </summary>
 public class ResetPasswordRequest
 {
+    public string? Account { get; set; }
+
     /// <summary>
     /// 验证码或重置令牌
     /// </summary>
@@ -608,11 +626,20 @@ public class LoginByCodeRequest
     public string DeviceType { get; set; } = "Web";
 }
 
+public class SendRegistrationCodeRequest
+{
+    public string? RegToken { get; set; }
+    public string? CaptchaToken { get; set; }
+}
+
 public class VerifyCaptchaRequest
 {
+    public string? Scene { get; set; }
+    public string? Channel { get; set; }
+
     [Required(ErrorMessage = "验证令牌不能为空")]
     public string Token { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "滑块位置不能为空")]
+    [Range(0, 300, ErrorMessage = "滑块位置无效")]
     public int X { get; set; }
 }

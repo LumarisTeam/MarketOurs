@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../components/slider_captcha.dart';
+import '../../services/auth_service.dart' show CaptchaScene;
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/error_messages.dart';
@@ -89,6 +90,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       message: l10n.captchaDragSlider,
       content: Builder(
         builder: (dialogContext) => SliderCaptcha(
+          scene: CaptchaScene.login,
+          account: _accountController.text,
           onVerify: (token) => Navigator.of(dialogContext).pop(token),
           onCancel: () => Navigator.of(dialogContext).pop(),
         ),

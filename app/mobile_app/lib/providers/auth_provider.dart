@@ -341,10 +341,11 @@ class AuthController extends AsyncNotifier<AuthState> {
   Future<void> resetPassword({
     required String token,
     required String newPassword,
+    String? account,
   }) async {
     await _runGuestAction(
       () => _authService.resetPassword(
-        ResetPasswordRequest(token: token, newPassword: newPassword),
+        ResetPasswordRequest(token: token, newPassword: newPassword, account: account),
       ),
     );
   }

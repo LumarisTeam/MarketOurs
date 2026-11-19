@@ -72,7 +72,7 @@ public interface ILoginService
     /// <summary>
     /// 发送注册验证码 (基于注册令牌)
     /// </summary>
-    public Task<bool> SendRegistrationCodeAsync(string regToken);
+    public Task<bool> SendRegistrationCodeAsync(string regToken, string? captchaToken = null);
 
     /// <summary>
     /// 验证并最终完成注册 (创建用户)
@@ -84,7 +84,7 @@ public interface ILoginService
     /// </summary>
     /// <param name="account">邮箱或手机号</param>
     /// <returns>是否成功</returns>
-    public Task<bool> SendLoginCodeAsync(string account);
+    public Task<bool> SendLoginCodeAsync(string account, string? captchaToken = null);
 
     /// <summary>
     /// 使用验证码登录 (自动注册)
@@ -104,7 +104,9 @@ public class LoginService(
     IEmailService emailService,
     ISmsService smsService,
     SmsConfig smsConfig,
-    ILogger<LoginService> logger) : ILoginService
+    ILogger<LoginService> logger,
+    LuckyVerifyClient? luckyVerify = null,
+    ICaptchaService? captchaService = null) : ILoginService
 {
     private readonly IConnectionMultiplexer? _redis = redisEnumerable.FirstOrDefault();
 
@@ -336,7 +338,7 @@ public class LoginService(
     }
 
     /// <inheritdoc/>
-    public async Task<bool> SendRegistrationCodeAsync(string regToken)
+    public async Task<bool> SendRegistrationCodeAsync(string regToken, string? captchaToken = null)
     {
         if (_redis == null) throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用");
         var db = _redis.GetDatabase();
@@ -350,6 +352,15 @@ public class LoginService(
 
         var request = JsonSerializer.Deserialize<UserCreateDto>(json.ToString());
         if (request == null) throw new BusinessException(ErrorCode.DataProcessingFailed, "解析注册信息失败");
+
+        if (luckyVerify?.UsesEmailCode(VerificationScenes.Register, request.Account) == true)
+        {
+            await luckyVerify.SendEmailCodeAsync(VerificationScenes.Register, request.Account, captchaToken, regToken);
+            return true;
+        }
+
+        if (captchaToken != null && (captchaService == null || !await captchaService.ValidateCaptchaTokenAsync(captchaToken)))
+            throw new BusinessException(ErrorCode.VerificationCodeInvalid, "滑块验证已过期，请重新验证");
 
         // 2. 生成 6 位纯数字随机验证码
         var isEmail = request.Account.Contains('@');
@@ -404,14 +415,7 @@ public class LoginService(
         if (_redis == null) throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用");
         var db = _redis.GetDatabase();
 
-        // 1. 验证验证码
-        var cachedCode = await db.StringGetAsync(CacheKeys.RegistrationCode(regToken));
-        if (!cachedCode.HasValue || cachedCode.ToString() != code)
-        {
-            throw new AuthException(ErrorCode.VerificationCodeInvalid, "验证码无效或已过期");
-        }
-
-        // 2. 获取预注册数据
+        // 获取预注册数据，使用同一会话发送和验证验证码。
         var json = await db.StringGetAsync(CacheKeys.PreRegisterData(regToken));
         if (!json.HasValue)
         {
@@ -421,7 +425,13 @@ public class LoginService(
         var request = JsonSerializer.Deserialize<UserCreateDto>(json.ToString());
         if (request == null) throw new BusinessException(ErrorCode.DataProcessingFailed, "解析注册信息失败");
 
-        // 3. 创建用户并激活
+        var valid = luckyVerify?.UsesEmailCode(VerificationScenes.Register, request.Account) == true
+            ? await luckyVerify.VerifyEmailCodeAsync(VerificationScenes.Register, request.Account, code, regToken)
+            : await db.StringGetAsync(CacheKeys.RegistrationCode(regToken)) == code;
+        if (!valid)
+            throw new AuthException(ErrorCode.VerificationCodeInvalid, "验证码无效或已过期");
+
+        // 创建用户并激活
         var user = await userService.CreateAsync(request);
 
         // 4. 清理 Redis
@@ -433,10 +443,16 @@ public class LoginService(
     }
 
     /// <inheritdoc/>
-    public async Task<bool> SendLoginCodeAsync(string account)
+    public async Task<bool> SendLoginCodeAsync(string account, string? captchaToken = null)
     {
         if (_redis == null) throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用");
         var db = _redis.GetDatabase();
+
+        if (luckyVerify?.UsesEmailCode(VerificationScenes.Login, account) == true)
+        {
+            await luckyVerify.SendEmailCodeAsync(VerificationScenes.Login, account, captchaToken, account);
+            return true;
+        }
 
         // 1. 生成 6 位纯数字随机验证码
         var isEmail = account.Contains('@');
@@ -490,8 +506,10 @@ public class LoginService(
         var db = _redis.GetDatabase();
 
         // 1. 验证验证码
-        var cachedCode = await db.StringGetAsync(CacheKeys.LoginCode(account));
-        if (!cachedCode.HasValue || cachedCode.ToString() != code)
+        var valid = luckyVerify?.UsesEmailCode(VerificationScenes.Login, account) == true
+            ? await luckyVerify.VerifyEmailCodeAsync(VerificationScenes.Login, account, code, account)
+            : await db.StringGetAsync(CacheKeys.LoginCode(account)) == code;
+        if (!valid)
         {
             throw new AuthException(ErrorCode.VerificationCodeInvalid, "验证码无效或已过期");
         }

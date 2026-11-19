@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../components/slider_captcha.dart';
+import '../../services/auth_service.dart' show CaptchaScene;
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import 'auth_scaffold.dart';
@@ -32,16 +33,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       return;
     }
 
-    final captchaToken = await _showCaptcha();
-    if (captchaToken == null) return;
+    final account = _accountController.text.trim();
+    final captchaToken = await _showCaptcha(account);
+    if (captchaToken == null || !mounted) return;
 
     try {
       await ref
           .read(authControllerProvider.notifier)
-          .forgotPassword(
-            account: _accountController.text.trim(),
-            captchaToken: captchaToken,
-          );
+          .forgotPassword(account: account, captchaToken: captchaToken);
 
       if (!mounted) {
         return;
@@ -56,9 +55,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       }
       context.goNamed(
         AppRouteNames.resetPassword,
-        queryParameters: {'account': _accountController.text.trim()},
+        queryParameters: {'account': account},
       );
     } catch (_) {
+      if (!mounted) return;
       final errorMessage = ref
           .read(authControllerProvider)
           .asData
@@ -73,7 +73,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     }
   }
 
-  Future<String?> _showCaptcha() {
+  Future<String?> _showCaptcha(String account) {
     final l10n = AppLocalizations.of(context);
     return showMcDialog<String>(
       context: context,
@@ -82,6 +82,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       message: l10n.captchaDragSlider,
       content: Builder(
         builder: (dialogContext) => SliderCaptcha(
+          scene: CaptchaScene.passwordReset,
+          account: account,
           onVerify: (token) => Navigator.of(dialogContext).pop(token),
           onCancel: () => Navigator.of(dialogContext).pop(),
         ),
