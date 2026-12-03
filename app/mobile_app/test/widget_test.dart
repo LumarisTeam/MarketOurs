@@ -44,6 +44,55 @@ void main() {
     expect(find.text('还没有账号？去注册'), findsOneWidget);
   });
 
+  for (final width in [320.0, 390.0]) {
+    testWidgets('login form fits a $width pixel phone in both modes', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = Size(width, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStorageProvider.overrideWithValue(_TestAuthStorage()),
+            authServiceProvider.overrideWithValue(_FakeAuthService()),
+          ],
+          child: const MarketOursApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final loginButton = find.byType(McButton).first;
+      final accountField = find.byType(McField).first;
+      expect(
+        tester.getSize(loginButton).width,
+        tester.getSize(accountField).width,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('验证码登录'));
+      await tester.pumpAndSettle();
+      final codeField = find.byType(McField).last;
+      expect(
+        find.descendant(of: codeField, matching: find.text('发送验证码')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      // A validation message must grow below the field without squeezing the
+      // inline send action or overflowing the form.
+      await tester.tap(find.byIcon(CupertinoIcons.circle));
+      await tester.pump();
+      await tester.tap(loginButton);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('发送验证码'), findsOneWidget);
+    });
+  }
+
   testWidgets('shows home when token restore succeeds', (tester) async {
     final storage = _TestAuthStorage(
       session: AuthSession(accessToken: 'access', refreshToken: 'refresh'),

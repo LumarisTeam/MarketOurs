@@ -188,6 +188,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     return AuthScaffold(
       title: AppLocalizations.of(context).authLogin,
+      useCard: false,
       footer: Center(
         child: CupertinoButton(
           onPressed: isSubmitting
@@ -195,7 +196,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               : () => context.go(AppRoutePaths.register),
           child: Text(
             AppLocalizations.of(context).authNoAccount,
-            style: TextStyle(fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
           ),
         ),
       ),
@@ -205,16 +206,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             CupertinoSlidingSegmentedControl<_LoginMode>(
+              padding: const EdgeInsets.all(4),
               groupValue: _loginMode,
               onValueChanged: (value) {
                 if (value != null) setState(() => _loginMode = value);
               },
               children: {
-                _LoginMode.password: Text(
-                  AppLocalizations.of(context).authPasswordLogin,
+                _LoginMode.password: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    AppLocalizations.of(context).authPasswordLogin,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-                _LoginMode.otp: Text(
-                  AppLocalizations.of(context).authCodeLogin,
+                _LoginMode.otp: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    AppLocalizations.of(context).authCodeLogin,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               },
             ),
@@ -232,9 +248,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 color: context.mc.secondaryLabel,
                 size: 18,
               ),
-              textInputAction: _loginMode == _LoginMode.password
-                  ? TextInputAction.next
-                  : TextInputAction.done,
+              textInputAction: TextInputAction.next,
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
                   return AppLocalizations.of(context).validatorAccountRequired;
@@ -288,117 +302,133 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 style: context.mc.textLabel,
               ),
               const SizedBox(height: 8),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: McField.text(
-                      controller: _otpController,
-                      placeholder: AppLocalizations.of(context)
-                          .authCodePlaceholder,
-                      keyboardType: TextInputType.number,
-                      prefix: Icon(
-                        CupertinoIcons.shield_fill,
-                        color: context.mc.secondaryLabel,
-                        size: 18,
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return AppLocalizations.of(context)
-                              .validatorCodeRequired;
-                        }
-                        return null;
-                      },
+              McField.text(
+                controller: _otpController,
+                placeholder: AppLocalizations.of(context).authCodePlaceholder,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                maxLength: 6,
+                onFieldSubmitted: (_) => isSubmitting ? null : _submit(),
+                prefix: Icon(
+                  CupertinoIcons.shield,
+                  color: context.mc.secondaryLabel,
+                  size: 18,
+                ),
+                suffix: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: BorderDirectional(
+                      start: BorderSide(color: context.mc.border),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    height: 48,
-                    child: McButton.secondary(
-                      onPressed:
-                          isSubmitting || _isSendingCode || _countdown > 0
-                          ? null
-                          : _sendCode,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        _isSendingCode
-                            ? AppLocalizations.of(context).profileSaving
-                            : _countdown > 0
-                            ? '${_countdown}s'
-                            : AppLocalizations.of(context).authSendCode,
-                        style: const TextStyle(fontSize: 14),
+                  child: CupertinoButton(
+                    minimumSize: const Size(44, 44),
+                    padding: const EdgeInsetsDirectional.only(start: 12),
+                    onPressed: isSubmitting || _isSendingCode || _countdown > 0
+                        ? null
+                        : _sendCode,
+                    child: Text(
+                      _isSendingCode
+                          ? AppLocalizations.of(context).profileSaving
+                          : _countdown > 0
+                          ? '${_countdown}s'
+                          : AppLocalizations.of(context).authSendCode,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-                ],
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return AppLocalizations.of(context).validatorCodeRequired;
+                  }
+                  return null;
+                },
               ),
             ],
             const SizedBox(height: 24),
 
-            GestureDetector(
-              onTap: () => setState(() => _agreedToTerms = !_agreedToTerms),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    _agreedToTerms
-                        ? CupertinoIcons.checkmark_circle_fill
-                        : CupertinoIcons.circle,
-                    size: 20,
-                    color: _agreedToTerms
-                        ? context.mc.primary
-                        : context.mc.secondaryLabel,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: RichText(
-                      text: TextSpan(
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.mc.secondaryLabel,
-                        ),
-                        children: [
-                          TextSpan(
-                            text:
-                                '${AppLocalizations.of(context).authAgreeToTermsPrefix} ',
-                          ),
-                          TextSpan(
-                            text: AppLocalizations.of(context).termsOfService,
-                            style: TextStyle(
-                              color: context.mc.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            recognizer: TapGestureRecognizer()
-                              ..onTap = () => context.push(AppRoutePaths.terms),
-                          ),
-                          TextSpan(
-                            text: ' ${AppLocalizations.of(context).authAnd} ',
-                          ),
-                          TextSpan(
-                            text: AppLocalizations.of(context).privacyPolicy,
-                            style: TextStyle(
-                              color: context.mc.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            recognizer: TapGestureRecognizer()
-                              ..onTap = () =>
-                                  context.push(AppRoutePaths.privacy),
-                          ),
-                        ],
+            Semantics(
+              checked: _agreedToTerms,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _agreedToTerms = !_agreedToTerms),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        _agreedToTerms
+                            ? CupertinoIcons.checkmark_circle_fill
+                            : CupertinoIcons.circle,
+                        size: 20,
+                        color: _agreedToTerms
+                            ? context.mc.primary
+                            : context.mc.secondaryLabel,
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: RichText(
+                          text: TextSpan(
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.6,
+                              color: context.mc.secondaryLabel,
+                            ),
+                            children: [
+                              TextSpan(
+                                text:
+                                    '${AppLocalizations.of(context).authAgreeToTermsPrefix} ',
+                              ),
+                              TextSpan(
+                                text: AppLocalizations.of(context)
+                                    .termsOfService,
+                                style: TextStyle(
+                                  color: context.mc.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                recognizer: TapGestureRecognizer()
+                                  ..onTap = () =>
+                                      context.push(AppRoutePaths.terms),
+                              ),
+                              TextSpan(
+                                text:
+                                    ' ${AppLocalizations.of(context).authAnd} ',
+                              ),
+                              TextSpan(
+                                text: AppLocalizations.of(context)
+                                    .privacyPolicy,
+                                style: TextStyle(
+                                  color: context.mc.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                recognizer: TapGestureRecognizer()
+                                  ..onTap = () =>
+                                      context.push(AppRoutePaths.privacy),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
 
             McButton.primary(
               onPressed: isSubmitting || !_agreedToTerms ? null : _submit,
-              child: Text(
-                isSubmitting
-                    ? AppLocalizations.of(context).profileSaving
-                    : AppLocalizations.of(context).authLogin,
+              radius: 14,
+              child: SizedBox(
+                width: double.infinity,
+                child: Center(
+                  child: isSubmitting
+                      ? const CupertinoActivityIndicator()
+                      : Text(AppLocalizations.of(context).authLogin),
+                ),
               ),
             ),
             const SizedBox(height: 32),
@@ -414,10 +444,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
                     AppLocalizations.of(context).oauthOtherMethods,
-                    style: context.mc.textLabel.copyWith(
-                      fontSize: 11,
-                      letterSpacing: 1.2,
-                    ),
+                    style: context.mc.textLabel.copyWith(fontSize: 12),
                   ),
                 ),
                 Expanded(
@@ -437,16 +464,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   label: 'Ours',
                   onPressed: () => _handleOAuthLogin('Ours'),
                 ),
-                const SizedBox(width: 24),
+                const SizedBox(width: 32),
                 _SocialButton(
                   icon: CupertinoIcons.globe,
                   label: 'Google',
                   onPressed: () => _handleOAuthLogin('Google'),
                 ),
-                const SizedBox(width: 24),
+                const SizedBox(width: 32),
                 _SocialButton(
                   icon: CupertinoIcons.cloud,
-                  label: 'Github',
+                  label: 'GitHub',
                   onPressed: () => _handleOAuthLogin('Github'),
                 ),
               ],
@@ -470,26 +497,25 @@ class _SocialButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        CupertinoButton(
-          padding: EdgeInsets.zero,
-          onPressed: onPressed,
-          child: Container(
-            width: 48,
-            height: 48,
+    return CupertinoButton(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      onPressed: onPressed,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
-              border: Border.all(
-                color: context.mc.border.withValues(alpha: 0.5),
-              ),
-              borderRadius: BorderRadius.circular(McRadii.md),
+              color: context.mc.secondary,
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(icon, size: 24, color: context.mc.foreground),
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(label, style: context.mc.textLabel.copyWith(fontSize: 10)),
-      ],
+          const SizedBox(height: 8),
+          Text(label, style: context.mc.textLabel.copyWith(fontSize: 12)),
+        ],
+      ),
     );
   }
 }

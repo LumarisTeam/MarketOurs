@@ -9,11 +9,13 @@ class AuthScaffold extends StatelessWidget {
     required this.title,
     required this.child,
     this.footer,
+    this.useCard = true,
   });
 
   final String title;
   final Widget child;
   final Widget? footer;
+  final bool useCard;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +24,7 @@ class AuthScaffold extends StatelessWidget {
       child: SafeArea(
         child: Center(
           child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: AppResponsive.pagePadding(context, narrow: 20, wide: 28),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
@@ -29,13 +32,34 @@ class AuthScaffold extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(28),
+                    padding: useCard
+                        ? const EdgeInsets.all(28)
+                        : const EdgeInsets.only(top: 24, bottom: 32),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [Text(title, style: context.mc.textHero)],
+                      children: [
+                        if (!useCard) ...[
+                          Text(
+                            'MarketOurs',
+                            style: context.mc.textLabel.copyWith(
+                              color: context.mc.primary,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        Text(title, style: context.mc.textHero),
+                      ],
                     ),
                   ),
-                  McCard.glass(padding: const EdgeInsets.all(24), child: child),
+                  if (useCard)
+                    McCard.glass(
+                      padding: const EdgeInsets.all(24),
+                      child: child,
+                    )
+                  else
+                    child,
                   if (footer != null) ...[const SizedBox(height: 14), footer!],
                 ],
               ),
