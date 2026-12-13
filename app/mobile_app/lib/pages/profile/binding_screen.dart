@@ -448,13 +448,10 @@ class _UnbindThirdPartyDialogState
           ),
         ],
         const SizedBox(height: 12),
-        McField.text(
+        McCodeField(
           controller: _codeController,
-          placeholder: AppLocalizations.of(context).authCodePlaceholder,
-          keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.done,
           onFieldSubmitted: (_) => _submit(),
-          suffix: CupertinoButton(
+          footer: CupertinoButton(
             padding: EdgeInsets.zero,
             minimumSize: Size.zero,
             onPressed: _isSending || _countdown > 0 || channel == null

@@ -75,15 +75,15 @@ void main() {
 
       await tester.tap(find.text('验证码登录'));
       await tester.pumpAndSettle();
-      final codeField = find.byType(McField).last;
+      final codeField = find.byType(McCodeField);
       expect(
         find.descendant(of: codeField, matching: find.text('发送验证码')),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
 
-      // A validation message must grow below the field without squeezing the
-      // inline send action or overflowing the form.
+      // A validation message must preserve the six cells and resend action
+      // without overflowing the form.
       await tester.tap(find.byIcon(CupertinoIcons.circle));
       await tester.pump();
       await tester.tap(loginButton);

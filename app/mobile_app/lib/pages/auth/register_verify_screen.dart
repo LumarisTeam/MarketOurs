@@ -42,7 +42,7 @@ class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
   }
 
   void _onCodeChanged() {
-    final valid = _codeController.text.trim().length >= 4;
+    final valid = _codeController.text.trim().length == 6;
     if (valid != _isCodeValid && mounted) {
       setState(() => _isCodeValid = valid);
     }
@@ -192,21 +192,16 @@ class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
             ],
 
             // Code input
-            McField.text(
+            McCodeField(
               controller: _codeController,
-              placeholder: '------',
-              keyboardType: TextInputType.number,
-              prefix: Icon(
-                CupertinoIcons.shield_fill,
-                color: context.mc.secondaryLabel,
-                size: 18,
-              ),
+              enabled: !isSubmitting,
+              semanticLabel: AppLocalizations.of(context).authVerificationCode,
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
                   return AppLocalizations.of(context).validatorCodeRequired;
                 }
-                if (value.trim().length < 4) {
-                  return AppLocalizations.of(context).codeMinLength;
+                if (value.trim().length != 6) {
+                  return AppLocalizations.of(context).authCodePlaceholder;
                 }
                 return null;
               },

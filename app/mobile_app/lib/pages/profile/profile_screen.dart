@@ -328,10 +328,7 @@ class ProfileScreen extends ConsumerWidget {
                 style: context.mc.textSection,
               ),
               const SizedBox(height: 16),
-              McField.text(
-                controller: codeController,
-                placeholder: AppLocalizations.of(context).profileEnterCodeHint,
-              ),
+              McCodeField(controller: codeController),
               const SizedBox(height: 20),
               Row(
                 children: [

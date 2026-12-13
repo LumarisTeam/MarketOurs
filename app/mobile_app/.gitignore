@@ -46,3 +46,5 @@ app.*.map.json
 
 # FVM Version Cache
 .fvm/
+# Local shared UI development dependency
+pubspec_overrides.yaml

@@ -302,40 +302,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 style: context.mc.textLabel,
               ),
               const SizedBox(height: 8),
-              McField.text(
+              McCodeField(
                 controller: _otpController,
-                placeholder: AppLocalizations.of(context).authCodePlaceholder,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
-                maxLength: 6,
+                enabled: !isSubmitting,
+                semanticLabel: AppLocalizations.of(context)
+                    .authVerificationCode,
                 onFieldSubmitted: (_) => isSubmitting ? null : _submit(),
-                prefix: Icon(
-                  CupertinoIcons.shield,
-                  color: context.mc.secondaryLabel,
-                  size: 18,
-                ),
-                suffix: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: BorderDirectional(
-                      start: BorderSide(color: context.mc.border),
-                    ),
-                  ),
-                  child: CupertinoButton(
-                    minimumSize: const Size(44, 44),
-                    padding: const EdgeInsetsDirectional.only(start: 12),
-                    onPressed: isSubmitting || _isSendingCode || _countdown > 0
-                        ? null
-                        : _sendCode,
-                    child: Text(
-                      _isSendingCode
-                          ? AppLocalizations.of(context).profileSaving
-                          : _countdown > 0
-                          ? '${_countdown}s'
-                          : AppLocalizations.of(context).authSendCode,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
+                footer: CupertinoButton(
+                  minimumSize: const Size(44, 44),
+                  padding: const EdgeInsetsDirectional.only(start: 12),
+                  onPressed: isSubmitting || _isSendingCode || _countdown > 0
+                      ? null
+                      : _sendCode,
+                  child: Text(
+                    _isSendingCode
+                        ? AppLocalizations.of(context).profileSaving
+                        : _countdown > 0
+                        ? '${_countdown}s'
+                        : AppLocalizations.of(context).authSendCode,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
