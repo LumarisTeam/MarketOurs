@@ -149,36 +149,45 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           children: [
             Text(l10n.feedbackSubtitle, style: context.mc.textMuted),
             const SizedBox(height: 24),
-            _fieldLabel(context, l10n.feedbackContentLabel, required: true),
-            const SizedBox(height: 8),
-            McField.text(
-              controller: _contentController,
-              placeholder: l10n.feedbackContentPlaceholder,
-              maxLines: 6,
-              maxLength: _config.maxContentLength,
-              onChanged: (v) => setState(() {
-                _contentLength = v.length;
-                _requestId = null;
-              }),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 4, right: 4),
-                child: Text(
-                  '$_contentLength/${_config.maxContentLength}',
-                  style: context.mc.textLabel,
-                ),
+            McFormSection(
+              header: _fieldLabel(
+                context,
+                l10n.feedbackContentLabel,
+                required: true,
               ),
+              footer: Align(
+                alignment: Alignment.centerRight,
+                child: Text('$_contentLength/${_config.maxContentLength}'),
+              ),
+              children: [
+                McField.text(
+                  controller: _contentController,
+                  placeholder: l10n.feedbackContentPlaceholder,
+                  minLines: 5,
+                  maxLines: 6,
+                  maxLength: _config.maxContentLength,
+                  onChanged: (v) => setState(() {
+                    _contentLength = v.length;
+                    _requestId = null;
+                  }),
+                ),
+              ],
             ),
             const SizedBox(height: 20),
-            _fieldLabel(context, l10n.feedbackContactLabel, required: true),
-            const SizedBox(height: 8),
-            McField.text(
-              controller: _contactController,
-              placeholder: l10n.feedbackContactPlaceholder,
-              maxLength: _config.maxContactLength,
-              onChanged: (_) => _markDirty(),
+            McFormSection(
+              header: _fieldLabel(
+                context,
+                l10n.feedbackContactLabel,
+                required: true,
+              ),
+              children: [
+                McField.text(
+                  controller: _contactController,
+                  placeholder: l10n.feedbackContactPlaceholder,
+                  maxLength: _config.maxContactLength,
+                  onChanged: (_) => _markDirty(),
+                ),
+              ],
             ),
             const SizedBox(height: 20),
             _fieldLabel(context, l10n.feedbackImagesLabel),

@@ -101,44 +101,53 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            McField.text(
-              controller: _tokenController,
-              placeholder: AppLocalizations.of(context)
-                  .validatorCodeRequiredToken,
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return AppLocalizations.of(context)
-                      .validatorCodeRequiredToken;
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-            PasswordFormField(
-              controller: _passwordController,
-              placeholder: AppLocalizations.of(context).passwordNewPlaceholder,
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return AppLocalizations.of(context).validatorPasswordRequired;
-                }
-                if (value.length < 6) {
-                  return AppLocalizations.of(context)
-                      .validatorPasswordMinLength;
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-            PasswordFormField(
-              controller: _confirmPasswordController,
-              placeholder: AppLocalizations.of(context).authConfirmPassword,
-              validator: (value) {
-                if (value != _passwordController.text) {
-                  return AppLocalizations.of(context)
-                      .validatorConfirmPasswordMismatch;
-                }
-                return null;
-              },
+            McFormSection(
+              children: [
+                McField.text(
+                  controller: _tokenController,
+                  placeholder: AppLocalizations.of(context)
+                      .validatorCodeRequiredToken,
+                  textInputAction: TextInputAction.next,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return AppLocalizations.of(context)
+                          .validatorCodeRequiredToken;
+                    }
+                    return null;
+                  },
+                ),
+                PasswordFormField(
+                  controller: _passwordController,
+                  placeholder:
+                      AppLocalizations.of(context).passwordNewPlaceholder,
+                  textInputAction: TextInputAction.next,
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return AppLocalizations.of(
+                        context,
+                      ).validatorPasswordRequired;
+                    }
+                    if (value.length < 6) {
+                      return AppLocalizations.of(
+                        context,
+                      ).validatorPasswordMinLength;
+                    }
+                    return null;
+                  },
+                ),
+                PasswordFormField(
+                  controller: _confirmPasswordController,
+                  placeholder: AppLocalizations.of(context).authConfirmPassword,
+                  textInputAction: TextInputAction.done,
+                  validator: (value) {
+                    if (value != _passwordController.text) {
+                      return AppLocalizations.of(context)
+                          .validatorConfirmPasswordMismatch;
+                    }
+                    return null;
+                  },
+                ),
+              ],
             ),
             const SizedBox(height: 24),
             McButton.primary(

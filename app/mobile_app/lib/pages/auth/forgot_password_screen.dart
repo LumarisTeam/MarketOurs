@@ -114,15 +114,23 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            McField.text(
-              controller: _accountController,
-              placeholder: AppLocalizations.of(context).authAccountPlaceholder,
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return AppLocalizations.of(context).validatorAccountRequired;
-                }
-                return null;
-              },
+            McFormSection(
+              children: [
+                McField.text(
+                  controller: _accountController,
+                  label: AppLocalizations.of(context).authAccount,
+                  placeholder:
+                      AppLocalizations.of(context).authAccountPlaceholder,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return AppLocalizations.of(
+                        context,
+                      ).validatorAccountRequired;
+                    }
+                    return null;
+                  },
+                ),
+              ],
             ),
             const SizedBox(height: 24),
             McButton.primary(

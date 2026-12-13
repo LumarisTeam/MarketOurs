@@ -970,27 +970,36 @@ class _ProfileEditSheetState extends ConsumerState<_ProfileEditSheet> {
             ),
             const SizedBox(height: 16),
 
-            McField.text(
-              controller: _nameController,
-              placeholder: l10n.profileNickname,
-              maxLength: DtoLimits.userNameMax,
-              validator: (v) => optionalMaxValidator(
-                v,
-                max: DtoLimits.userNameMax,
-                maxMessage: l10n.validatorNameTooLong(DtoLimits.userNameMax),
-              ),
-            ),
-            const SizedBox(height: 12),
-            McField.text(
-              controller: _infoController,
-              placeholder: l10n.profileBioPlaceholder,
-              maxLines: 3,
-              maxLength: DtoLimits.userInfoMax,
-              validator: (v) => optionalMaxValidator(
-                v,
-                max: DtoLimits.userInfoMax,
-                maxMessage: l10n.profileBioTooLong(DtoLimits.userInfoMax),
-              ),
+            McFormSection(
+              labelWidth: 64,
+              children: [
+                McField.text(
+                  controller: _nameController,
+                  label: l10n.profileNickname,
+                  placeholder: l10n.profileNickname,
+                  maxLength: DtoLimits.userNameMax,
+                  textInputAction: TextInputAction.next,
+                  validator: (v) => optionalMaxValidator(
+                    v,
+                    max: DtoLimits.userNameMax,
+                    maxMessage: l10n.validatorNameTooLong(
+                      DtoLimits.userNameMax,
+                    ),
+                  ),
+                ),
+                McField.text(
+                  controller: _infoController,
+                  placeholder: l10n.profileBioPlaceholder,
+                  minLines: 2,
+                  maxLines: 3,
+                  maxLength: DtoLimits.userInfoMax,
+                  validator: (v) => optionalMaxValidator(
+                    v,
+                    max: DtoLimits.userInfoMax,
+                    maxMessage: l10n.profileBioTooLong(DtoLimits.userInfoMax),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 24),
             McButton.primary(

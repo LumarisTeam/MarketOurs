@@ -298,26 +298,24 @@ class PostEditorForm extends StatelessWidget {
   Widget _buildEditorCard(BuildContext context) {
     const contentMaxLines = 6;
 
-    return McCard.elevated(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          McField.text(
-            controller: titleController,
-            placeholder: AppLocalizations.of(context).postCreateTitle,
-            maxLength: DtoLimits.postTitleMax,
-            validator: titleValidator,
-          ),
-          const SizedBox(height: 16),
-          McField.text(
-            controller: contentController,
-            placeholder: AppLocalizations.of(context).postCreateContent,
-            maxLines: contentMaxLines,
-            maxLength: DtoLimits.postContentMax,
-            validator: contentValidator,
-          ),
-        ],
-      ),
+    return McFormSection(
+      children: [
+        McField.text(
+          controller: titleController,
+          placeholder: AppLocalizations.of(context).postCreateTitle,
+          maxLength: DtoLimits.postTitleMax,
+          textInputAction: TextInputAction.next,
+          validator: titleValidator,
+        ),
+        McField.text(
+          controller: contentController,
+          placeholder: AppLocalizations.of(context).postCreateContent,
+          minLines: 4,
+          maxLines: contentMaxLines,
+          maxLength: DtoLimits.postContentMax,
+          validator: contentValidator,
+        ),
+      ],
     );
   }
 

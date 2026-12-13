@@ -373,132 +373,100 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             ),
             const SizedBox(height: 20),
 
-            // Name
-            Text(
-              AppLocalizations.of(context).displayName,
-              style: context.mc.textLabel,
-            ),
-            const SizedBox(height: 8),
-            McField.text(
-              controller: _nameController,
-              placeholder: AppLocalizations.of(context).authNamePlaceholder,
-              maxLength: DtoLimits.userNameMax,
-              prefix: Icon(
-                CupertinoIcons.person,
-                color: context.mc.secondaryLabel,
-                size: 18,
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return AppLocalizations.of(context).validatorNameRequired;
-                }
-                if (value.trim().length > DtoLimits.userNameMax) {
-                  return AppLocalizations.of(context)
-                      .validatorNameTooLong(DtoLimits.userNameMax);
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 20),
-
-            // Account
-            Text(
-              AppLocalizations.of(context).authAccount,
-              style: context.mc.textLabel,
-            ),
-            const SizedBox(height: 8),
-            McField.text(
-              controller: _accountController,
-              placeholder: AppLocalizations.of(context).authAccountHint,
-              keyboardType: TextInputType.emailAddress,
-              maxLength: DtoLimits.userAccountMax,
-              prefix: Icon(
-                CupertinoIcons.mail,
-                color: context.mc.secondaryLabel,
-                size: 18,
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return AppLocalizations.of(context).validatorAccountRequired;
-                }
-                if (value.trim().length > DtoLimits.userAccountMax) {
-                  return AppLocalizations.of(context)
-                      .validatorAccountTooLong(DtoLimits.userAccountMax);
-                }
-                if (_isAccountDirty && !_isAccountValid) {
-                  return AppLocalizations.of(context)
-                      .validatorEmailOrPhoneRequired;
-                }
-                return null;
-              },
-              onChanged: (value) {
-                setState(() => _isAccountDirty = true);
-                _validateAccount(value);
-              },
-            ),
-            if (_isAccountDirty && !_isAccountValid)
-              Padding(
-                padding: const EdgeInsets.only(left: 4, top: 6),
-                child: Text(
-                  AppLocalizations.of(context).validatorEmailOrPhoneRequired,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: context.mc.destructive,
-                  ),
-                ),
-              ),
-            const SizedBox(height: 20),
-
-            // Password
-            Text(
-              AppLocalizations.of(context).authPassword,
-              style: context.mc.textLabel,
-            ),
-            const SizedBox(height: 8),
-            PasswordFormField(
-              controller: _passwordController,
-              placeholder: AppLocalizations.of(context).passwordRequirementHint,
-              maxLength: DtoLimits.userPasswordMax,
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return AppLocalizations.of(context).validatorPasswordRequired;
-                }
-                if (_isPasswordDirty && !_isPasswordValid) {
-                  return AppLocalizations.of(context).authPasswordRequirement;
-                }
-                return null;
-              },
-              onChanged: (value) {
-                setState(() => _isPasswordDirty = true);
-                _validatePassword(value);
-              },
-            ),
-            if (_isPasswordDirty && !_isPasswordValid)
-              Padding(
-                padding: const EdgeInsets.only(left: 4, top: 6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+            McFormSection(
+              labelWidth: 68,
+              footer: (_isPasswordDirty && !_isPasswordValid)
+                  ? Text(
                       AppLocalizations.of(context).authPasswordRequirement,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: context.mc.destructive,
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      AppLocalizations.of(context).authPasswordRequirement,
+                    )
+                  : (_isAccountDirty && !_isAccountValid)
+                  ? Text(
+                      AppLocalizations.of(context).validatorEmailOrPhoneRequired,
                       style: TextStyle(
-                        fontSize: 10,
-                        color: context.mc.secondaryLabel,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: context.mc.destructive,
                       ),
-                    ),
-                  ],
+                    )
+                  : null,
+              children: [
+                McField.text(
+                  controller: _nameController,
+                  label: AppLocalizations.of(context).displayName,
+                  placeholder: AppLocalizations.of(context).authNamePlaceholder,
+                  maxLength: DtoLimits.userNameMax,
+                  textInputAction: TextInputAction.next,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return AppLocalizations.of(context).validatorNameRequired;
+                    }
+                    if (value.trim().length > DtoLimits.userNameMax) {
+                      return AppLocalizations.of(context)
+                          .validatorNameTooLong(DtoLimits.userNameMax);
+                    }
+                    return null;
+                  },
                 ),
-              ),
+                McField.text(
+                  controller: _accountController,
+                  label: AppLocalizations.of(context).authAccount,
+                  placeholder: AppLocalizations.of(context).authAccountHint,
+                  keyboardType: TextInputType.emailAddress,
+                  maxLength: DtoLimits.userAccountMax,
+                  textInputAction: TextInputAction.next,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return AppLocalizations.of(
+                        context,
+                      ).validatorAccountRequired;
+                    }
+                    if (value.trim().length > DtoLimits.userAccountMax) {
+                      return AppLocalizations.of(context)
+                          .validatorAccountTooLong(DtoLimits.userAccountMax);
+                    }
+                    if (_isAccountDirty && !_isAccountValid) {
+                      return AppLocalizations.of(context)
+                          .validatorEmailOrPhoneRequired;
+                    }
+                    return null;
+                  },
+                  onChanged: (value) {
+                    setState(() => _isAccountDirty = true);
+                    _validateAccount(value);
+                  },
+                ),
+                PasswordFormField(
+                  controller: _passwordController,
+                  label: AppLocalizations.of(context).authPassword,
+                  placeholder:
+                      AppLocalizations.of(context).passwordRequirementHint,
+                  maxLength: DtoLimits.userPasswordMax,
+                  textInputAction: TextInputAction.done,
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return AppLocalizations.of(
+                        context,
+                      ).validatorPasswordRequired;
+                    }
+                    if (_isPasswordDirty && !_isPasswordValid) {
+                      return AppLocalizations.of(
+                        context,
+                      ).authPasswordRequirement;
+                    }
+                    return null;
+                  },
+                  onChanged: (value) {
+                    setState(() => _isPasswordDirty = true);
+                    _validatePassword(value);
+                  },
+                ),
+              ],
+            ),
             const SizedBox(height: 28),
 
             GestureDetector(

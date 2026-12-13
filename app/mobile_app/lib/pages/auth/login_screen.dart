@@ -235,71 +235,71 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               },
             ),
             const SizedBox(height: 24),
-            Text(
-              AppLocalizations.of(context).authAccount,
-              style: context.mc.textLabel,
-            ),
-            const SizedBox(height: 8),
-            McField.text(
-              controller: _accountController,
-              placeholder: AppLocalizations.of(context).authAccountPlaceholder,
-              prefix: Icon(
-                CupertinoIcons.mail,
-                color: context.mc.secondaryLabel,
-                size: 18,
-              ),
-              textInputAction: TextInputAction.next,
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return AppLocalizations.of(context).validatorAccountRequired;
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 20),
-            if (_loginMode == _LoginMode.password) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    AppLocalizations.of(context).authPassword,
-                    style: context.mc.textLabel,
+            McFormSection(
+              labelWidth: 68,
+              children: [
+                McField.text(
+                  controller: _accountController,
+                  label: AppLocalizations.of(context).authAccount,
+                  placeholder:
+                      AppLocalizations.of(context).authAccountPlaceholder,
+                  textInputAction: TextInputAction.next,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return AppLocalizations.of(
+                        context,
+                      ).validatorAccountRequired;
+                    }
+                    return null;
+                  },
+                ),
+                if (_loginMode == _LoginMode.password)
+                  PasswordFormField(
+                    controller: _passwordController,
+                    label: AppLocalizations.of(context).authPassword,
+                    placeholder: AppLocalizations.of(
+                      context,
+                    ).validatorPasswordRequired,
+                    onFieldSubmitted: (_) => isSubmitting ? null : _submit(),
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return AppLocalizations.of(
+                          context,
+                        ).validatorPasswordRequired;
+                      }
+                      return null;
+                    },
                   ),
-                  CupertinoButton(
-                    padding: EdgeInsets.zero,
-                    minimumSize: Size.zero,
-                    onPressed: isSubmitting
-                        ? null
-                        : () => context.go(AppRoutePaths.forgotPassword),
-                    child: Text(
-                      AppLocalizations.of(context).authForgotPasswordPrompt,
-                      style: TextStyle(
-                        color: context.mc.primary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
+              ],
+            ),
+            if (_loginMode == _LoginMode.password) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: CupertinoButton(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 4,
+                  ),
+                  minimumSize: Size.zero,
+                  onPressed: isSubmitting
+                      ? null
+                      : () => context.go(AppRoutePaths.forgotPassword),
+                  child: Text(
+                    AppLocalizations.of(context).authForgotPasswordPrompt,
+                    style: TextStyle(
+                      color: context.mc.primary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              PasswordFormField(
-                controller: _passwordController,
-                placeholder: AppLocalizations.of(context)
-                    .validatorPasswordRequired,
-                onFieldSubmitted: (_) => isSubmitting ? null : _submit(),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return AppLocalizations.of(context)
-                        .validatorPasswordRequired;
-                  }
-                  return null;
-                },
+                ),
               ),
             ] else ...[
+              const SizedBox(height: 20),
               Text(
                 AppLocalizations.of(context).authVerificationCode,
-                style: context.mc.textLabel,
+                style: McTextStyles.footnote(context),
               ),
               const SizedBox(height: 8),
               McCodeField(

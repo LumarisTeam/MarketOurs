@@ -197,37 +197,35 @@ class _EditDialogContent extends StatelessWidget {
             style: context.mc.textMuted,
           ),
           const SizedBox(height: 14),
-          McField.text(
-            controller: teacherController,
-            placeholder: l10n.teacherCommentsTeacherPlaceholder,
-            prefix: const Icon(CupertinoIcons.person, size: 18),
-          ),
-          const SizedBox(height: 10),
-          McField.text(
-            controller: courseController,
-            placeholder: l10n.teacherCommentsCoursePlaceholder,
-            prefix: const Icon(CupertinoIcons.book, size: 18),
-          ),
-          const SizedBox(height: 10),
-          Row(
+          McFormSection(
             children: [
-              Text(
-                l10n.teacherCommentsStarLabel,
-                style: context.mc.textLabel,
+              McField.text(
+                controller: teacherController,
+                placeholder: l10n.teacherCommentsTeacherPlaceholder,
+                prefix: const Icon(CupertinoIcons.person),
+                textInputAction: TextInputAction.next,
               ),
-              const SizedBox(width: 12),
-              TeacherCommentStarRating(
-                value: star,
-                onChanged: onStarChanged,
+              McField.text(
+                controller: courseController,
+                placeholder: l10n.teacherCommentsCoursePlaceholder,
+                prefix: const Icon(CupertinoIcons.book),
+                textInputAction: TextInputAction.next,
+              ),
+              McFormRow(
+                prefix: Text(l10n.teacherCommentsStarLabel),
+                child: TeacherCommentStarRating(
+                  value: star,
+                  onChanged: onStarChanged,
+                ),
+              ),
+              McField.text(
+                controller: commentController,
+                placeholder: l10n.teacherCommentsCommentPlaceholder,
+                minLines: 3,
+                maxLines: 4,
+                maxLength: kTeacherCommentMaxLength,
               ),
             ],
-          ),
-          const SizedBox(height: 10),
-          McField.text(
-            controller: commentController,
-            placeholder: l10n.teacherCommentsCommentPlaceholder,
-            maxLines: 4,
-            maxLength: kTeacherCommentMaxLength,
           ),
           const SizedBox(height: 14),
           SizedBox(

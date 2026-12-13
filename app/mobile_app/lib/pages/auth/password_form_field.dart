@@ -1,53 +1,51 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
-class PasswordFormField extends StatefulWidget {
+class PasswordFormField extends StatelessWidget {
   const PasswordFormField({
     super.key,
     this.controller,
+    this.label,
     this.placeholder,
+    this.helper,
+    this.prefix,
     this.validator,
     this.onFieldSubmitted,
     this.onChanged,
     this.textInputAction,
     this.maxLength,
+    this.labelWidth,
+    this.style,
   });
 
   final TextEditingController? controller;
+  final String? label;
   final String? placeholder;
+  final String? helper;
+  final Widget? prefix;
   final FormFieldValidator<String>? validator;
   final ValueChanged<String>? onFieldSubmitted;
   final ValueChanged<String>? onChanged;
   final TextInputAction? textInputAction;
   final int? maxLength;
-
-  @override
-  State<PasswordFormField> createState() => _PasswordFormFieldState();
-}
-
-class _PasswordFormFieldState extends State<PasswordFormField> {
-  bool _obscureText = true;
+  final double? labelWidth;
+  final McFieldStyle? style;
 
   @override
   Widget build(BuildContext context) {
-    return McField.text(
-      controller: widget.controller,
-      placeholder: widget.placeholder,
-      suffix: CupertinoButton(
-        padding: EdgeInsets.zero,
-        minimumSize: Size.zero,
-        onPressed: () => setState(() => _obscureText = !_obscureText),
-        child: Icon(
-          _obscureText ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
-          size: 18,
-        ),
-      ),
-      validator: widget.validator,
-      onFieldSubmitted: widget.onFieldSubmitted,
-      onChanged: widget.onChanged,
-      textInputAction: widget.textInputAction,
-      obscureText: _obscureText,
-      maxLength: widget.maxLength,
+    return McField.password(
+      controller: controller,
+      label: label,
+      placeholder: placeholder,
+      helper: helper,
+      prefix: prefix,
+      validator: validator,
+      onFieldSubmitted: onFieldSubmitted,
+      onChanged: onChanged,
+      textInputAction: textInputAction,
+      maxLength: maxLength,
+      labelWidth: labelWidth,
+      style: style,
     );
   }
 }
