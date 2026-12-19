@@ -1,149 +1,32 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
-import 'package:mobile_app/l10n/app_localizations.dart';
-import 'package:go_router/go_router.dart';
 
 import '../models/post.dart';
-import '../router/app_router.dart';
-import '../ui/app_responsive.dart';
+import '../l10n/app_localizations.dart';
+import 'post_card.dart';
 
-/// Ranked post list used by the home 热榜 tab.
 class HotPostList extends StatelessWidget {
   const HotPostList({super.key, required this.posts});
-
   final List<PostDto> posts;
 
   @override
-  Widget build(BuildContext context) {
-    final columns = AppResponsive.listColumnCount(context);
-    if (columns == 1) {
-      return Column(
-        key: const ValueKey('hot-feed-columns-1'),
-        children: [
-          for (final entry in posts.indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: _HotPostCard(post: entry.$2, rank: entry.$1 + 1),
-            ),
-        ],
-      );
-    }
-
-    return LayoutBuilder(
-      key: const ValueKey('hot-feed-columns-2'),
-      builder: (context, constraints) {
-        const spacing = 16.0;
-        final itemWidth = (constraints.maxWidth - spacing) / 2;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (final entry in posts.indexed)
-              SizedBox(
-                width: itemWidth,
-                child: _HotPostCard(post: entry.$2, rank: entry.$1 + 1),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _HotPostCard extends StatelessWidget {
-  const _HotPostCard({required this.post, required this.rank});
-
-  final PostDto post;
-  final int rank;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final title = post.title?.trim().isNotEmpty == true
-        ? post.title!.trim()
-        : l10n.postUnnamed;
-    final isTop3 = rank <= 3;
-    final rankColor = isTop3 ? context.mc.hot : context.mc.secondaryLabel;
-    final hot = post.heat ?? 0;
-
-    return McCard.elevated(
-      padding: EdgeInsets.zero,
-      onPressed: () => context.push(buildPostDetailLocation(post.id)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final (index, post) in posts.indexed)
+        Column(
+          key: ValueKey(post.id),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: isTop3
-                        ? context.mc.hot.withValues(alpha: 0.12)
-                        : context.mc.muted,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    '$rank',
-                    style: TextStyle(
-                      color: rankColor,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: context.mc.textSection.copyWith(fontSize: 20),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(64, 12, 16, 0),
+              child: Text(
+                '${index + 1} · ${AppLocalizations.of(context).hotWatch(post.heat ?? 0)}',
+                style: context.mc.textLabel.copyWith(color: context.mc.hot),
+              ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(CupertinoIcons.flame, color: rankColor, size: 14),
-                    const SizedBox(width: 4),
-                    Text(
-                      l10n.hotWatch(hot),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: rankColor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  'IP属地: ${post.ipLocation?.isNotEmpty == true ? post.ipLocation! : '未知'}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: context.mc.secondaryLabel,
-                  ),
-                ),
-                const Spacer(),
-                Icon(
-                  CupertinoIcons.chevron_right,
-                  color: context.mc.secondaryLabel,
-                  size: 14,
-                ),
-              ],
-            ),
+            PostCard(post: post),
           ],
         ),
-      ),
-    );
-  }
+    ],
+  );
 }

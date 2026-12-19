@@ -332,6 +332,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ]
               : [
                   AppResponsiveSliverPadding(
+                    maxWidth: 720,
+                    padding: const EdgeInsets.only(bottom: 24),
                     child: HotPostList(posts: state.posts),
                   ),
                 ],
@@ -422,6 +424,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       ),
       AppResponsiveSliverPadding(
+        maxWidth: 720,
+        padding: const EdgeInsets.only(bottom: 24),
         child: PostFeedList(
           posts: state.posts,
           isLoadingMore: state.isLoadingMore,

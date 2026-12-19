@@ -301,7 +301,9 @@ void main() {
     expect(tester.getTopLeft(tabBar).dy, closeTo(44, 1));
   });
 
-  testWidgets('uses two column home feed on desktop width', (tester) async {
+  testWidgets('uses a readable single column home feed on desktop width', (
+    tester,
+  ) async {
     tester.view
       ..physicalSize = const Size(1366, 900)
       ..devicePixelRatio = 1;
@@ -331,7 +333,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('home-feed-columns-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-feed-columns-1')), findsOneWidget);
     expect(find.text('桌面响应式帖子 A'), findsOneWidget);
     expect(find.text('桌面响应式帖子 B'), findsOneWidget);
     expect(find.byType(McSidebar), findsOneWidget);

@@ -111,6 +111,77 @@ void main() {
     },
   );
 
+  testWidgets('right swipe reveals course action and waits for a tap', (
+    tester,
+  ) async {
+    final service = _FakeService();
+    final router = _router();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(_app(service, router));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CourseSummaryCard), const Offset(180, 0));
+    await tester.pumpAndSettle();
+    expect(service.lastCourse, isNull);
+    expect(find.byType(CourseRatingSummary), findsNothing);
+    await tester.tap(find.text('浏览评价'));
+    await tester.pumpAndSettle();
+    expect(service.lastCourse, _course);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('course long press opens menu without navigating', (
+    tester,
+  ) async {
+    final service = _FakeService();
+    final router = _router();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(_app(service, router));
+    await tester.pumpAndSettle();
+    final press = await tester.startGesture(
+      tester.getCenter(find.text(_course)),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(seconds: 1));
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(CupertinoContextMenuAction), findsWidgets);
+    expect(service.lastCourse, isNull);
+    await tester.tap(find.text('浏览评价'));
+    await tester.pumpAndSettle();
+    expect(service.lastCourse, _course);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final authenticated in [false, true]) {
+    testWidgets('long press review respects ownership ($authenticated)', (
+      tester,
+    ) async {
+      final service = _FakeService();
+      final router = _router(detail: true);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        _app(service, router, authenticated: authenticated),
+      );
+      await tester.pumpAndSettle();
+      final press = await tester.startGesture(
+        tester.getCenter(find.text('first review')),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(seconds: 1));
+      await press.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(CupertinoContextMenuAction), findsWidgets);
+      expect(find.text('编辑'), authenticated ? findsOneWidget : findsNothing);
+      expect(find.text('删除'), authenticated ? findsOneWidget : findsNothing);
+      expect(tester.takeException(), isNull);
+      Navigator.of(
+        tester.element(find.byType(CupertinoContextMenuAction).first),
+        rootNavigator: true,
+      ).pop();
+      await tester.pumpAndSettle();
+    });
+  }
+
   testWidgets('late search response cannot overwrite a newer search', (
     tester,
   ) async {
