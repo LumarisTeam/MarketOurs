@@ -17,10 +17,12 @@ class ImageViewerScreen extends StatefulWidget {
     super.key,
     required this.images,
     this.initialIndex = 0,
+    this.heroTagBuilder,
   });
 
   final List<String> images;
   final int initialIndex;
+  final Object Function(int index, String url)? heroTagBuilder;
 
   @override
   State<ImageViewerScreen> createState() => _ImageViewerScreenState();
@@ -404,7 +406,11 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                   ),
                   minScale: PhotoViewComputedScale.contained,
                   maxScale: PhotoViewComputedScale.covered * 3,
-                  heroAttributes: PhotoViewHeroAttributes(tag: 'image_$url'),
+                  heroAttributes: PhotoViewHeroAttributes(
+                    tag:
+                        widget.heroTagBuilder?.call(index, url) ??
+                        'image_$url',
+                  ),
                 );
               }
               return PhotoViewGalleryPageOptions(
@@ -412,7 +418,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                 imageProvider: CachedNetworkImageProvider(url),
                 minScale: PhotoViewComputedScale.contained,
                 maxScale: PhotoViewComputedScale.covered * 3,
-                heroAttributes: PhotoViewHeroAttributes(tag: 'image_$url'),
+                heroAttributes: PhotoViewHeroAttributes(
+                  tag:
+                      widget.heroTagBuilder?.call(index, url) ?? 'image_$url',
+                ),
               );
             },
             itemCount: widget.images.length,

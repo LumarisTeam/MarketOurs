@@ -204,6 +204,56 @@ class PostCard extends ConsumerWidget {
           onPressed: () => _handleShare(context),
         ),
       ],
+      media: post.images?.isNotEmpty == true
+          ? Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: PostImageGrid(
+                images: post.images!,
+                compact: true,
+                padding: const EdgeInsets.only(
+                  left: ThreadFeedItem.defaultContentIndent,
+                  right: 16,
+                ),
+                heroTagPrefix: 'feed_${post.id}_',
+              ),
+            )
+          : null,
+      footer: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Wrap(
+          spacing: 20,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _StatItem(
+              icon: post.isLiked == true
+                  ? CupertinoIcons.heart_fill
+                  : CupertinoIcons.heart,
+              label: '${post.likes ?? 0}',
+              active: post.isLiked == true,
+            ),
+            CupertinoButton(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(44, 44),
+              onPressed: openPost,
+              child: _StatItem(
+                icon: CupertinoIcons.chat_bubble,
+                label: '${post.commentsCount ?? 0}',
+              ),
+            ),
+            _StatItem(icon: CupertinoIcons.eye, label: '${post.watch ?? 0}'),
+            CupertinoButton(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(44, 44),
+              onPressed: () => _handleShare(context),
+              child: Icon(
+                CupertinoIcons.share,
+                size: 18,
+                color: context.mc.secondaryLabel,
+              ),
+            ),
+          ],
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -224,48 +274,6 @@ class PostCard extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ],
-          if (post.images?.isNotEmpty == true) ...[
-            const SizedBox(height: 10),
-            PostImageGrid(
-              images: post.images!,
-              enableViewer: false,
-              compact: true,
-            ),
-          ],
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 20,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _StatItem(
-                icon: post.isLiked == true
-                    ? CupertinoIcons.heart_fill
-                    : CupertinoIcons.heart,
-                label: '${post.likes ?? 0}',
-                active: post.isLiked == true,
-              ),
-              CupertinoButton(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(44, 44),
-                onPressed: openPost,
-                child: _StatItem(
-                  icon: CupertinoIcons.chat_bubble,
-                  label: '${post.commentsCount ?? 0}',
-                ),
-              ),
-              _StatItem(icon: CupertinoIcons.eye, label: '${post.watch ?? 0}'),
-              CupertinoButton(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(44, 44),
-                onPressed: () => _handleShare(context),
-                child: Icon(
-                  CupertinoIcons.share,
-                  size: 18,
-                  color: context.mc.secondaryLabel,
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
