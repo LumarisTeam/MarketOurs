@@ -1710,4 +1710,53 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get courseCommentsEmpty =>
       'Aucun cours avec des avis approuvés trouvé.';
+
+  @override
+  String get appVersionTitle => 'Version de l\'application';
+
+  @override
+  String appVersionCheckSubtitle(String version) {
+    return 'Version $version · Appuyez pour vérifier les mises à jour';
+  }
+
+  @override
+  String appVersionCurrentSubtitle(String version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get appUpdateChecking => 'Vérification des mises à jour…';
+
+  @override
+  String appUpdateAvailableTitle(String version) {
+    return 'Nouvelle version disponible ($version)';
+  }
+
+  @override
+  String get appUpdateNoNotes =>
+      'Cette version inclut des améliorations et des corrections de bugs.';
+
+  @override
+  String get appUpdateDownload => 'Télécharger';
+
+  @override
+  String get appUpdateLater => 'Plus tard';
+
+  @override
+  String get appUpdateIgnoreVersion => 'Ignorer cette version';
+
+  @override
+  String get appUpdateUpToDate => 'Vous utilisez déjà la dernière version';
+
+  @override
+  String get appUpdateCheckFailed =>
+      'Échec de la vérification des mises à jour. Veuillez réessayer plus tard.';
+
+  @override
+  String get appUpdateOpenDownloadFailed =>
+      'Impossible d\'ouvrir le lien de téléchargement.';
+
+  @override
+  String get appUpdateDownloadOpened =>
+      'Lien de téléchargement ouvert dans le navigateur';
 }

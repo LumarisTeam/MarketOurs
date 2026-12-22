@@ -558,5 +558,39 @@
         "type": "int"
       }
     }
-  }
+  },
+  "appVersionTitle": "Версия приложения",
+  "appVersionCheckSubtitle": "Версия {version} · Нажмите, чтобы проверить обновления",
+  "@appVersionCheckSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appVersionCurrentSubtitle": "Версия {version}",
+  "@appVersionCurrentSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateChecking": "Проверка обновлений…",
+  "appUpdateAvailableTitle": "Доступна новая версия ({version})",
+  "@appUpdateAvailableTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateNoNotes": "Это обновление включает улучшения и исправления ошибок.",
+  "appUpdateDownload": "Скачать",
+  "appUpdateLater": "Позже",
+  "appUpdateIgnoreVersion": "Пропустить эту версию",
+  "appUpdateUpToDate": "У вас установлена последняя версия",
+  "appUpdateCheckFailed": "Не удалось проверить обновления. Попробуйте позже.",
+  "appUpdateOpenDownloadFailed": "Не удалось открыть ссылку для скачивания.",
+  "appUpdateDownloadOpened": "Ссылка для скачивания открыта в браузере"
 }

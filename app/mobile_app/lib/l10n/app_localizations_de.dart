@@ -1706,4 +1706,52 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get courseCommentsEmpty =>
       'Keine Kurse mit freigegebenen Bewertungen gefunden.';
+
+  @override
+  String get appVersionTitle => 'App-Version';
+
+  @override
+  String appVersionCheckSubtitle(String version) {
+    return 'Version $version · Tippen, um nach Updates zu suchen';
+  }
+
+  @override
+  String appVersionCurrentSubtitle(String version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get appUpdateChecking => 'Suche nach Updates…';
+
+  @override
+  String appUpdateAvailableTitle(String version) {
+    return 'Neue Version verfügbar ($version)';
+  }
+
+  @override
+  String get appUpdateNoNotes =>
+      'Dieses Update enthält Verbesserungen und Fehlerbehebungen.';
+
+  @override
+  String get appUpdateDownload => 'Herunterladen';
+
+  @override
+  String get appUpdateLater => 'Später';
+
+  @override
+  String get appUpdateIgnoreVersion => 'Diese Version ignorieren';
+
+  @override
+  String get appUpdateUpToDate => 'Sie verwenden bereits die neueste Version';
+
+  @override
+  String get appUpdateCheckFailed =>
+      'Update-Prüfung fehlgeschlagen. Bitte versuchen Sie es später erneut.';
+
+  @override
+  String get appUpdateOpenDownloadFailed =>
+      'Download-Link konnte nicht geöffnet werden.';
+
+  @override
+  String get appUpdateDownloadOpened => 'Download-Link im Browser geöffnet';
 }

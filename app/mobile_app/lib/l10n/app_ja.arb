@@ -558,5 +558,39 @@
         "type": "int"
       }
     }
-  }
+  },
+  "appVersionTitle": "アプリバージョン",
+  "appVersionCheckSubtitle": "バージョン {version}・タップして更新を確認",
+  "@appVersionCheckSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appVersionCurrentSubtitle": "バージョン {version}",
+  "@appVersionCurrentSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateChecking": "更新を確認しています…",
+  "appUpdateAvailableTitle": "新しいバージョン {version}",
+  "@appUpdateAvailableTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateNoNotes": "このアップデートには機能改善と不具合修正が含まれています。",
+  "appUpdateDownload": "ダウンロード",
+  "appUpdateLater": "あとで",
+  "appUpdateIgnoreVersion": "このバージョンを無視",
+  "appUpdateUpToDate": "すでに最新バージョンです",
+  "appUpdateCheckFailed": "更新の確認に失敗しました。しばらくしてからお試しください。",
+  "appUpdateOpenDownloadFailed": "ダウンロードリンクを開けませんでした。",
+  "appUpdateDownloadOpened": "ブラウザでダウンロードリンクを開きました"
 }

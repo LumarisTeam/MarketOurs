@@ -1667,4 +1667,49 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get courseCommentsEmpty => '承認済み評価のある授業はありません。';
+
+  @override
+  String get appVersionTitle => 'アプリバージョン';
+
+  @override
+  String appVersionCheckSubtitle(String version) {
+    return 'バージョン $version・タップして更新を確認';
+  }
+
+  @override
+  String appVersionCurrentSubtitle(String version) {
+    return 'バージョン $version';
+  }
+
+  @override
+  String get appUpdateChecking => '更新を確認しています…';
+
+  @override
+  String appUpdateAvailableTitle(String version) {
+    return '新しいバージョン $version';
+  }
+
+  @override
+  String get appUpdateNoNotes => 'このアップデートには機能改善と不具合修正が含まれています。';
+
+  @override
+  String get appUpdateDownload => 'ダウンロード';
+
+  @override
+  String get appUpdateLater => 'あとで';
+
+  @override
+  String get appUpdateIgnoreVersion => 'このバージョンを無視';
+
+  @override
+  String get appUpdateUpToDate => 'すでに最新バージョンです';
+
+  @override
+  String get appUpdateCheckFailed => '更新の確認に失敗しました。しばらくしてからお試しください。';
+
+  @override
+  String get appUpdateOpenDownloadFailed => 'ダウンロードリンクを開けませんでした。';
+
+  @override
+  String get appUpdateDownloadOpened => 'ブラウザでダウンロードリンクを開きました';
 }

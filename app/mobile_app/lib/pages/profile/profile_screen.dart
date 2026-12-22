@@ -8,12 +8,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
 import '../../components/app_avatar.dart';
+import '../../components/app_update_dialog.dart';
 import '../../models/user.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/app_permissions_service.dart';
+import '../../services/app_update_service.dart';
 import '../../ui/app_responsive.dart';
 import '../../utils/dto_validation.dart';
 import 'change_password_sheet.dart';
@@ -202,6 +204,7 @@ class ProfileScreen extends ConsumerWidget {
                               .profilePrivacyDesc,
                           onTap: () => context.push(AppRoutePaths.privacy),
                         ),
+                        const _AppVersionRow(),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -503,6 +506,84 @@ class _NavRow extends StatelessWidget {
         size: 14,
         color: context.mc.secondaryLabel,
       ),
+    );
+  }
+}
+
+class _AppVersionRow extends StatefulWidget {
+  const _AppVersionRow();
+
+  @override
+  State<_AppVersionRow> createState() => _AppVersionRowState();
+}
+
+class _AppVersionRowState extends State<_AppVersionRow> {
+  String _versionLabel = '';
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    try {
+      final version = await AppUpdateService.instance.getCurrentVersionLabel();
+      if (mounted) {
+        setState(() => _versionLabel = version);
+      }
+    } catch (_) {
+      // 忽略测试环境或不支持平台获取版本号失败
+    }
+  }
+
+  Future<void> _checkUpdates() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    try {
+      final result = await AppUpdateService.instance.checkForUpdate(
+        manual: true,
+      );
+      if (!mounted) return;
+      final latest = result.latestRelease;
+      if (result.hasUpdate && latest != null) {
+        await showAppUpdateDialog(context, release: latest);
+      } else {
+        await McFeedback.showInfo(
+          context,
+          message: AppLocalizations.of(context).appUpdateUpToDate,
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      await McFeedback.showError(
+        context,
+        message: AppLocalizations.of(context).appUpdateCheckFailed,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _checking = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final canCheck = AppUpdateService.shouldCheckForUpdates();
+    final versionText = _versionLabel.isEmpty ? '...' : 'v$_versionLabel';
+    final subtitle = _checking
+        ? l10n.appUpdateChecking
+        : canCheck
+        ? l10n.appVersionCheckSubtitle(versionText)
+        : l10n.appVersionCurrentSubtitle(versionText);
+
+    return _NavRow(
+      icon: CupertinoIcons.arrow_down_circle,
+      title: l10n.appVersionTitle,
+      subtitle: subtitle,
+      onTap: canCheck && !_checking ? _checkUpdates : null,
     );
   }
 }

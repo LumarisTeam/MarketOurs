@@ -558,5 +558,39 @@
         "type": "int"
       }
     }
-  }
+  },
+  "appVersionTitle": "Version de l''application",
+  "appVersionCheckSubtitle": "Version {version} · Appuyez pour vérifier les mises à jour",
+  "@appVersionCheckSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appVersionCurrentSubtitle": "Version {version}",
+  "@appVersionCurrentSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateChecking": "Vérification des mises à jour…",
+  "appUpdateAvailableTitle": "Nouvelle version disponible ({version})",
+  "@appUpdateAvailableTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateNoNotes": "Cette version inclut des améliorations et des corrections de bugs.",
+  "appUpdateDownload": "Télécharger",
+  "appUpdateLater": "Plus tard",
+  "appUpdateIgnoreVersion": "Ignorer cette version",
+  "appUpdateUpToDate": "Vous utilisez déjà la dernière version",
+  "appUpdateCheckFailed": "Échec de la vérification des mises à jour. Veuillez réessayer plus tard.",
+  "appUpdateOpenDownloadFailed": "Impossible d''ouvrir le lien de téléchargement.",
+  "appUpdateDownloadOpened": "Lien de téléchargement ouvert dans le navigateur"
 }

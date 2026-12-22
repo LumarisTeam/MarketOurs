@@ -1,0 +1,280 @@
+name: Release App
+
+# 推送 tag（如 1.0.1 或 v1.0.1）时自动打包并发布光汇 App：
+#   prepare       解析 tag、校验与 app/mobile_app/pubspec.yaml 的版本一致
+#   build-android / build-linux  并行构建
+#   publish       上传自建发布平台（Downloader），成功之后才创建 GitHub Release
+# Apple（iOS / macOS）的签名依赖本机证书和 Xcode 登录的开发者账号，不适合放在 CI：
+# 用 app/mobile_app/scripts/release-apple.sh 在 macOS 上构建并上传 App Store Connect。
+# 手动触发（workflow_dispatch）时必须选中一个 tag，否则 prepare 会直接失败。
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - '[0-9]*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: '3.47.9'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Resolve and verify version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      description: ${{ steps.version.outputs.description }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve version from tag
+        id: version
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
+            echo "::error::发布必须由 tag 触发（当前 ref：${GITHUB_REF}）。手动运行请在界面中选择一个 tag。"
+            exit 1
+          fi
+          tag="${GITHUB_REF#refs/tags/}"
+          version="${tag#v}"
+          # tag 可能是附注 tag，先把说明取出来作为发布说明；取不到就留空。
+          git fetch --depth=1 origin "+refs/tags/${tag}:refs/tags/${tag}" 2>/dev/null || true
+          description="$(git tag -l --format='%(contents)' "${tag}" 2>/dev/null || true)"
+          {
+            echo "tag=${tag}"
+            echo "version=${version}"
+            echo "description<<RELEASE_DESCRIPTION_EOF"
+            echo "${description}"
+            echo "RELEASE_DESCRIPTION_EOF"
+          } >> "${GITHUB_OUTPUT}"
+          echo "版本：${version}"
+
+      # Downloader 的 releaseId 取自 tag，App 内上报的版本取自 app/mobile_app/pubspec.yaml，
+      # 两者不一致会让更新检查失效，所以在这里先拦下来，且要在任何上传之前。
+      - name: Verify tag matches pubspec version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          pubspec_version="$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' app/mobile_app/pubspec.yaml | head -1)"
+          if [[ "${pubspec_version}" != "${VERSION}" ]]; then
+            echo "::error::tag 版本 ${VERSION} 与 app/mobile_app/pubspec.yaml 的 ${pubspec_version} 不一致，请先同步版本号再重新打 tag"
+            exit 1
+          fi
+          echo "版本校验通过：${VERSION}"
+
+  build-android:
+    name: Build Android (APK + AAB)
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # app/mobile_app/android/app/build.gradle.kts 的 release 签名从 android/key.properties 读取，
+      # 密钥库本身不入库。这里从 Secrets 还原，保证产物是可用于覆盖安装的正式签名包。
+      - name: Restore Android signing and push config
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
+          AGCONNECT_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_AGCONNECT_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${KEYSTORE_BASE64}" ]]; then
+            echo "::error::缺少 Secrets：ANDROID_KEYSTORE_BASE64"
+            exit 1
+          fi
+          mkdir -p app/mobile_app/android/keys
+          printf '%s' "${KEYSTORE_BASE64}" | base64 -d > app/mobile_app/android/keys/upload-keystore.jks
+          cat > app/mobile_app/android/key.properties <<EOF
+          storeFile=keys/upload-keystore.jks
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+          chmod 600 app/mobile_app/android/key.properties app/mobile_app/android/keys/upload-keystore.jks
+
+          if [[ -n "${GOOGLE_SERVICES_JSON_BASE64}" ]]; then
+            printf '%s' "${GOOGLE_SERVICES_JSON_BASE64}" | base64 -d > app/mobile_app/android/app/google-services.json
+          fi
+          if [[ -n "${AGCONNECT_SERVICES_JSON_BASE64}" ]]; then
+            printf '%s' "${AGCONNECT_SERVICES_JSON_BASE64}" | base64 -d > app/mobile_app/android/app/agconnect-services.json
+          fi
+
+      # 第一次调用会执行 flutter clean + flutter pub get，第二次跳过以复用 Gradle 增量产物。
+      - name: Build APK and AAB
+        env:
+          DOWNLOADER_API_URL: ${{ secrets.RELEASE_SERVER_API }}
+          DOWNLOADER_APP_ID: ${{ secrets.RELEASE_APP_ID }}
+          DOWNLOADER_ANDROID_CHANNEL_ID: ${{ secrets.RELEASE_CHANNEL_ID }}
+          JPUSH_APPKEY: ${{ secrets.JPUSH_APPKEY }}
+          JPUSH_CHANNEL: ${{ secrets.JPUSH_CHANNEL }}
+          XIAOMI_APPID: ${{ secrets.XIAOMI_APPID }}
+          XIAOMI_APPKEY: ${{ secrets.XIAOMI_APPKEY }}
+          VIVO_APPID: ${{ secrets.VIVO_APPID }}
+          VIVO_APPKEY: ${{ secrets.VIVO_APPKEY }}
+          OPPO_APPID: ${{ secrets.OPPO_APPID }}
+          OPPO_APPKEY: ${{ secrets.OPPO_APPKEY }}
+          OPPO_APPSECRET: ${{ secrets.OPPO_APPSECRET }}
+          HONOR_APPID: ${{ secrets.HONOR_APPID }}
+        run: |
+          bash app/mobile_app/scripts/release.sh build android-apk --output-dir dist
+          bash app/mobile_app/scripts/release.sh build android-aab --output-dir dist --skip-clean
+          ls -l dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-dist
+          path: dist/*
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux (x64 bundle)
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # libsecret-1-dev 供 flutter_secure_storage_linux 使用
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev \
+            libsecret-1-dev
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Enable Linux desktop
+        run: flutter config --enable-linux-desktop
+
+      - name: Build Linux bundle
+        run: |
+          bash app/mobile_app/scripts/release.sh build linux --output-dir dist
+          ls -l dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-dist
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish to Downloader and GitHub
+    needs: [prepare, build-android, build-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      # 顺序很重要：先传 Downloader 自建平台，成功后才建 GitHub Release，
+      # 避免出现「用户看得到版本、App 内却检查不到更新」的状态。
+      # 用发布范围的 API Key 认证（请求头 X-API-Key），拿到权限最小化且可随时停用。
+      - name: Upload to Downloader
+        env:
+          RELEASE_SERVER_API: ${{ secrets.RELEASE_SERVER_API }}
+          RELEASE_SERVER_API_KEY: ${{ secrets.RELEASE_SERVER_API_KEY }}
+          RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
+          RELEASE_CHANNEL_ID: ${{ secrets.RELEASE_CHANNEL_ID }}
+          RELEASE_ID: ${{ needs.prepare.outputs.version }}
+          RELEASE_NAME: ${{ needs.prepare.outputs.version }}
+          RELEASE_DESCRIPTION: ${{ needs.prepare.outputs.description }}
+        run: bash app/mobile_app/scripts/release.sh upload-server --output-dir dist
+
+      # release.sh 产出的文件名偏通用，这里复制成带版本号的副本挂到 GitHub Release 上。
+      # Downloader 平台用的仍是 dist/ 里的原始文件名。
+      - name: Stage GitHub release assets
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p release-assets
+          for f in dist/*.apk; do
+            case "$(basename "${f}")" in
+              *arm64-v8a*) abi=arm64-v8a ;;
+              *armeabi-v7a*) abi=armeabi-v7a ;;
+              *x86_64*) abi=x86_64 ;;
+              *) abi=universal ;;
+            esac
+            cp "${f}" "release-assets/marketours-${VERSION}-android-${abi}.apk"
+          done
+          for f in dist/*.aab; do
+            cp "${f}" "release-assets/marketours-${VERSION}-android.aab"
+          done
+          for f in dist/*.tar.gz; do
+            cp "${f}" "release-assets/$(basename "${f}" .tar.gz)-${VERSION}.tar.gz"
+          done
+          ls -l release-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: ${{ needs.prepare.outputs.tag }}
+          body: ${{ needs.prepare.outputs.description }}
+          generate_release_notes: true
+          prerelease: ${{ contains(needs.prepare.outputs.tag, '-') }}
+          files: release-assets/*
+          fail_on_unmatched_files: true
+
+      - name: Summary
+        run: |
+          {
+            echo "### 发布完成：${{ needs.prepare.outputs.tag }}"
+            echo
+            echo "Android / Linux 产物已上传到 Downloader 发布平台，并在 GitHub 创建 Release。"
+            echo "iOS / macOS 由本地 app/mobile_app/scripts/release-apple.sh 构建后上传 App Store Connect（需在 ASC 侧提交审核）。"
+            echo
+            echo "| 文件 | 大小 |"
+            echo "| --- | --- |"
+            for f in dist/*; do
+              printf '| %s | %s |\n' "$(basename "${f}")" "$(du -h "${f}" | cut -f1)"
+            done
+          } >> "${GITHUB_STEP_SUMMARY}"

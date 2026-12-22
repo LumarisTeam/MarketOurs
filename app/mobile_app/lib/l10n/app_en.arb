@@ -590,5 +590,39 @@
         "type": "int"
       }
     }
-  }
+  },
+  "appVersionTitle": "App Version",
+  "appVersionCheckSubtitle": "Version {version} · Tap to check for updates",
+  "@appVersionCheckSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appVersionCurrentSubtitle": "Version {version}",
+  "@appVersionCurrentSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateChecking": "Checking for updates…",
+  "appUpdateAvailableTitle": "Update Available ({version})",
+  "@appUpdateAvailableTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateNoNotes": "This release includes improvements and bug fixes.",
+  "appUpdateDownload": "Download",
+  "appUpdateLater": "Later",
+  "appUpdateIgnoreVersion": "Ignore This Version",
+  "appUpdateUpToDate": "You''re already on the latest version",
+  "appUpdateCheckFailed": "Failed to check for updates. Please try again later.",
+  "appUpdateOpenDownloadFailed": "Could not open the download link. Please try again later.",
+  "appUpdateDownloadOpened": "Opened download link in browser"
 }

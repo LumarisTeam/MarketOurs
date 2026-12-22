@@ -3255,6 +3255,84 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'暂无符合条件的课程评价。'**
   String get courseCommentsEmpty;
+
+  /// No description provided for @appVersionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'应用版本'**
+  String get appVersionTitle;
+
+  /// No description provided for @appVersionCheckSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前版本 {version}，点击检查更新'**
+  String appVersionCheckSubtitle(String version);
+
+  /// No description provided for @appVersionCurrentSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前版本 {version}'**
+  String appVersionCurrentSubtitle(String version);
+
+  /// No description provided for @appUpdateChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检查更新…'**
+  String get appUpdateChecking;
+
+  /// No description provided for @appUpdateAvailableTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现新版本 {version}'**
+  String appUpdateAvailableTitle(String version);
+
+  /// No description provided for @appUpdateNoNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'本次更新包含功能改进与问题修复。'**
+  String get appUpdateNoNotes;
+
+  /// No description provided for @appUpdateDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往下载'**
+  String get appUpdateDownload;
+
+  /// No description provided for @appUpdateLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍后再说'**
+  String get appUpdateLater;
+
+  /// No description provided for @appUpdateIgnoreVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略此版本'**
+  String get appUpdateIgnoreVersion;
+
+  /// No description provided for @appUpdateUpToDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前已是最新版本'**
+  String get appUpdateUpToDate;
+
+  /// No description provided for @appUpdateCheckFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查更新失败，请稍后重试'**
+  String get appUpdateCheckFailed;
+
+  /// No description provided for @appUpdateOpenDownloadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开下载链接，请稍后重试'**
+  String get appUpdateOpenDownloadFailed;
+
+  /// No description provided for @appUpdateDownloadOpened.
+  ///
+  /// In zh, this message translates to:
+  /// **'已在浏览器中打开下载链接'**
+  String get appUpdateDownloadOpened;
 }
 
 class _AppLocalizationsDelegate

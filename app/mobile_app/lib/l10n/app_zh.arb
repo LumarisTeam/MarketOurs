@@ -634,5 +634,39 @@
         "type": "int"
       }
     }
-  }
+  },
+  "appVersionTitle": "应用版本",
+  "appVersionCheckSubtitle": "当前版本 {version}，点击检查更新",
+  "@appVersionCheckSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appVersionCurrentSubtitle": "当前版本 {version}",
+  "@appVersionCurrentSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateChecking": "正在检查更新…",
+  "appUpdateAvailableTitle": "发现新版本 {version}",
+  "@appUpdateAvailableTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateNoNotes": "本次更新包含功能改进与问题修复。",
+  "appUpdateDownload": "前往下载",
+  "appUpdateLater": "稍后再说",
+  "appUpdateIgnoreVersion": "忽略此版本",
+  "appUpdateUpToDate": "当前已是最新版本",
+  "appUpdateCheckFailed": "检查更新失败，请稍后重试",
+  "appUpdateOpenDownloadFailed": "无法打开下载链接，请稍后重试",
+  "appUpdateDownloadOpened": "已在浏览器中打开下载链接"
 }

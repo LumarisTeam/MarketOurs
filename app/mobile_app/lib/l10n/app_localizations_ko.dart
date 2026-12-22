@@ -1667,4 +1667,49 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get courseCommentsEmpty => '승인된 평가가 있는 강의가 없습니다.';
+
+  @override
+  String get appVersionTitle => '앱 버전';
+
+  @override
+  String appVersionCheckSubtitle(String version) {
+    return '버전 $version · 탭하여 업데이트 확인';
+  }
+
+  @override
+  String appVersionCurrentSubtitle(String version) {
+    return '버전 $version';
+  }
+
+  @override
+  String get appUpdateChecking => '업데이트 확인 중…';
+
+  @override
+  String appUpdateAvailableTitle(String version) {
+    return '새 버전 $version';
+  }
+
+  @override
+  String get appUpdateNoNotes => '이번 업데이트에는 기능 개선 및 버그 수정이 포함되어 있습니다.';
+
+  @override
+  String get appUpdateDownload => '다운로드';
+
+  @override
+  String get appUpdateLater => '나중에';
+
+  @override
+  String get appUpdateIgnoreVersion => '이 버전 무시';
+
+  @override
+  String get appUpdateUpToDate => '이미 최신 버전입니다';
+
+  @override
+  String get appUpdateCheckFailed => '업데이트 확인에 실패했습니다. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get appUpdateOpenDownloadFailed => '다운로드 링크를 열 수 없습니다.';
+
+  @override
+  String get appUpdateDownloadOpened => '브라우저에서 다운로드 링크를 열었습니다';
 }

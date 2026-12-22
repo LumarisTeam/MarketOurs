@@ -1690,4 +1690,53 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get courseCommentsEmpty => 'Курсы с одобренными отзывами не найдены.';
+
+  @override
+  String get appVersionTitle => 'Версия приложения';
+
+  @override
+  String appVersionCheckSubtitle(String version) {
+    return 'Версия $version · Нажмите, чтобы проверить обновления';
+  }
+
+  @override
+  String appVersionCurrentSubtitle(String version) {
+    return 'Версия $version';
+  }
+
+  @override
+  String get appUpdateChecking => 'Проверка обновлений…';
+
+  @override
+  String appUpdateAvailableTitle(String version) {
+    return 'Доступна новая версия ($version)';
+  }
+
+  @override
+  String get appUpdateNoNotes =>
+      'Это обновление включает улучшения и исправления ошибок.';
+
+  @override
+  String get appUpdateDownload => 'Скачать';
+
+  @override
+  String get appUpdateLater => 'Позже';
+
+  @override
+  String get appUpdateIgnoreVersion => 'Пропустить эту версию';
+
+  @override
+  String get appUpdateUpToDate => 'У вас установлена последняя версия';
+
+  @override
+  String get appUpdateCheckFailed =>
+      'Не удалось проверить обновления. Попробуйте позже.';
+
+  @override
+  String get appUpdateOpenDownloadFailed =>
+      'Не удалось открыть ссылку для скачивания.';
+
+  @override
+  String get appUpdateDownloadOpened =>
+      'Ссылка для скачивания открыта в браузере';
 }

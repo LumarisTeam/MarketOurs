@@ -559,5 +559,39 @@
         "type": "int"
       }
     }
-  }
+  },
+  "appVersionTitle": "App-Version",
+  "appVersionCheckSubtitle": "Version {version} · Tippen, um nach Updates zu suchen",
+  "@appVersionCheckSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appVersionCurrentSubtitle": "Version {version}",
+  "@appVersionCurrentSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateChecking": "Suche nach Updates…",
+  "appUpdateAvailableTitle": "Neue Version verfügbar ({version})",
+  "@appUpdateAvailableTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateNoNotes": "Dieses Update enthält Verbesserungen und Fehlerbehebungen.",
+  "appUpdateDownload": "Herunterladen",
+  "appUpdateLater": "Später",
+  "appUpdateIgnoreVersion": "Diese Version ignorieren",
+  "appUpdateUpToDate": "Sie verwenden bereits die neueste Version",
+  "appUpdateCheckFailed": "Update-Prüfung fehlgeschlagen. Bitte versuchen Sie es später erneut.",
+  "appUpdateOpenDownloadFailed": "Download-Link konnte nicht geöffnet werden.",
+  "appUpdateDownloadOpened": "Download-Link im Browser geöffnet"
 }

@@ -1654,4 +1654,49 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get courseCommentsEmpty => '暂无符合条件的课程评价。';
+
+  @override
+  String get appVersionTitle => '应用版本';
+
+  @override
+  String appVersionCheckSubtitle(String version) {
+    return '当前版本 $version，点击检查更新';
+  }
+
+  @override
+  String appVersionCurrentSubtitle(String version) {
+    return '当前版本 $version';
+  }
+
+  @override
+  String get appUpdateChecking => '正在检查更新…';
+
+  @override
+  String appUpdateAvailableTitle(String version) {
+    return '发现新版本 $version';
+  }
+
+  @override
+  String get appUpdateNoNotes => '本次更新包含功能改进与问题修复。';
+
+  @override
+  String get appUpdateDownload => '前往下载';
+
+  @override
+  String get appUpdateLater => '稍后再说';
+
+  @override
+  String get appUpdateIgnoreVersion => '忽略此版本';
+
+  @override
+  String get appUpdateUpToDate => '当前已是最新版本';
+
+  @override
+  String get appUpdateCheckFailed => '检查更新失败，请稍后重试';
+
+  @override
+  String get appUpdateOpenDownloadFailed => '无法打开下载链接，请稍后重试';
+
+  @override
+  String get appUpdateDownloadOpened => '已在浏览器中打开下载链接';
 }

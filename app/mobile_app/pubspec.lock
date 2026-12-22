@@ -905,11 +905,9 @@ packages:
   luamris_ui:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "v0.5.7"
-      resolved-ref: ac91ba34a14c5f9c086337a7dc7cd9a3a2d3f2ef
-      url: "https://github.com/LumarisTeam/luamris_ui.git"
-    source: git
+      path: "../../../FlutterProjects/luamris_ui"
+      relative: true
+    source: path
     version: "0.5.7"
   matcher:
     dependency: transitive
@@ -1000,7 +998,7 @@ packages:
     source: hosted
     version: "2.2.0"
   package_info_plus:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: package_info_plus
       sha256: "468c26b4254ab01979fa5e4a98cb343ea3631b9acee6f21028997419a80e1a20"
@@ -1766,4 +1764,4 @@ packages:
     version: "3.1.3"
 sdks:
   dart: ">=3.13.0 <4.0.0"
-  flutter: ">=3.47.7"
+  flutter: ">=3.47.0"

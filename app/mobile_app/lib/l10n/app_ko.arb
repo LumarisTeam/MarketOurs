@@ -558,5 +558,39 @@
         "type": "int"
       }
     }
-  }
+  },
+  "appVersionTitle": "앱 버전",
+  "appVersionCheckSubtitle": "버전 {version} · 탭하여 업데이트 확인",
+  "@appVersionCheckSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appVersionCurrentSubtitle": "버전 {version}",
+  "@appVersionCurrentSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateChecking": "업데이트 확인 중…",
+  "appUpdateAvailableTitle": "새 버전 {version}",
+  "@appUpdateAvailableTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateNoNotes": "이번 업데이트에는 기능 개선 및 버그 수정이 포함되어 있습니다.",
+  "appUpdateDownload": "다운로드",
+  "appUpdateLater": "나중에",
+  "appUpdateIgnoreVersion": "이 버전 무시",
+  "appUpdateUpToDate": "이미 최신 버전입니다",
+  "appUpdateCheckFailed": "업데이트 확인에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+  "appUpdateOpenDownloadFailed": "다운로드 링크를 열 수 없습니다.",
+  "appUpdateDownloadOpened": "브라우저에서 다운로드 링크를 열었습니다"
 }

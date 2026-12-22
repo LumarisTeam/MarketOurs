@@ -8,8 +8,10 @@ import 'package:mobile_app/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../components/app_update_dialog.dart';
 import '../providers/notification_provider.dart';
 import '../providers/post_feed_provider.dart';
+import '../services/app_update_service.dart';
 import '../ui/app_responsive.dart';
 import '../ui/macos_window.dart';
 
@@ -25,6 +27,7 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell>
     with WidgetsBindingObserver {
   static const _exitWindow = Duration(seconds: 2);
+  static bool _hasCheckedUpdateThisSession = false;
   Timer? _unreadRefreshTimer;
   final _sidebarController = McSidebarController();
 
@@ -37,6 +40,22 @@ class _MainShellState extends ConsumerState<MainShell>
     _unreadRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       unawaited(ref.read(unreadNotificationCountProvider.notifier).refresh());
     });
+    if (!_hasCheckedUpdateThisSession &&
+        AppUpdateService.shouldCheckForUpdates()) {
+      _hasCheckedUpdateThisSession = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_checkForUpdatesOnStartup());
+      });
+    }
+  }
+
+  Future<void> _checkForUpdatesOnStartup() async {
+    final result = await AppUpdateService.instance.checkForUpdate();
+    final latest = result.latestRelease;
+    if (!mounted || !result.hasUpdate || latest == null) {
+      return;
+    }
+    await showAppUpdateDialog(context, release: latest);
   }
 
   @override
