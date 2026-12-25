@@ -592,5 +592,8 @@
   "appUpdateUpToDate": "У вас установлена последняя версия",
   "appUpdateCheckFailed": "Не удалось проверить обновления. Попробуйте позже.",
   "appUpdateOpenDownloadFailed": "Не удалось открыть ссылку для скачивания.",
-  "appUpdateDownloadOpened": "Ссылка для скачивания открыта в браузере"
+  "appUpdateDownloadOpened": "Ссылка для скачивания открыта в браузере",
+  "settingsLiquidGlass": "Liquid Glass",
+  "settingsLiquidGlassDesc": "Использовать преломляющие поверхности Liquid Glass",
+  "settingsLiquidGlassUnsupported": "Недоступно на этом устройстве или при текущих настройках контрастности; используется матовое стекло"
 }

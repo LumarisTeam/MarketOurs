@@ -1756,11 +1756,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get appUpdateDownloadOpened => 'Download-Link im Browser geöffnet';
 
   @override
-  String get settingsLiquidGlass => '液态玻璃';
+  String get settingsLiquidGlass => 'Liquid Glass';
 
   @override
-  String get settingsLiquidGlassDesc => '开启后使用液态玻璃视觉效果';
+  String get settingsLiquidGlassDesc =>
+      'Lichtbrechende Liquid-Glass-Oberflächen verwenden';
 
   @override
-  String get settingsLiquidGlassUnsupported => '当前设备或系统设置不支持，将使用毛玻璃效果';
+  String get settingsLiquidGlassUnsupported =>
+      'Auf diesem Gerät oder bei dieser Kontrasteinstellung nicht verfügbar; es wird Milchglas verwendet';
 }

@@ -1761,11 +1761,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Lien de téléchargement ouvert dans le navigateur';
 
   @override
-  String get settingsLiquidGlass => '液态玻璃';
+  String get settingsLiquidGlass => 'Liquid Glass';
 
   @override
-  String get settingsLiquidGlassDesc => '开启后使用液态玻璃视觉效果';
+  String get settingsLiquidGlassDesc =>
+      'Utiliser des surfaces Liquid Glass réfractives';
 
   @override
-  String get settingsLiquidGlassUnsupported => '当前设备或系统设置不支持，将使用毛玻璃效果';
+  String get settingsLiquidGlassUnsupported =>
+      'Indisponible sur cet appareil ou avec ce réglage de contraste ; l\'effet verre dépoli est utilisé';
 }

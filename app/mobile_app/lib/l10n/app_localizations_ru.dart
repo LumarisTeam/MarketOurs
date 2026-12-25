@@ -1741,11 +1741,13 @@ class AppLocalizationsRu extends AppLocalizations {
       'Ссылка для скачивания открыта в браузере';
 
   @override
-  String get settingsLiquidGlass => '液态玻璃';
+  String get settingsLiquidGlass => 'Liquid Glass';
 
   @override
-  String get settingsLiquidGlassDesc => '开启后使用液态玻璃视觉效果';
+  String get settingsLiquidGlassDesc =>
+      'Использовать преломляющие поверхности Liquid Glass';
 
   @override
-  String get settingsLiquidGlassUnsupported => '当前设备或系统设置不支持，将使用毛玻璃效果';
+  String get settingsLiquidGlassUnsupported =>
+      'Недоступно на этом устройстве или при текущих настройках контрастности; используется матовое стекло';
 }

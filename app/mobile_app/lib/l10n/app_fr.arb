@@ -592,5 +592,8 @@
   "appUpdateUpToDate": "Vous utilisez déjà la dernière version",
   "appUpdateCheckFailed": "Échec de la vérification des mises à jour. Veuillez réessayer plus tard.",
   "appUpdateOpenDownloadFailed": "Impossible d''ouvrir le lien de téléchargement.",
-  "appUpdateDownloadOpened": "Lien de téléchargement ouvert dans le navigateur"
+  "appUpdateDownloadOpened": "Lien de téléchargement ouvert dans le navigateur",
+  "settingsLiquidGlass": "Liquid Glass",
+  "settingsLiquidGlassDesc": "Utiliser des surfaces Liquid Glass réfractives",
+  "settingsLiquidGlassUnsupported": "Indisponible sur cet appareil ou avec ce réglage de contraste ; l''effet verre dépoli est utilisé"
 }

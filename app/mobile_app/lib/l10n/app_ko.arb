@@ -592,5 +592,8 @@
   "appUpdateUpToDate": "이미 최신 버전입니다",
   "appUpdateCheckFailed": "업데이트 확인에 실패했습니다. 잠시 후 다시 시도해 주세요.",
   "appUpdateOpenDownloadFailed": "다운로드 링크를 열 수 없습니다.",
-  "appUpdateDownloadOpened": "브라우저에서 다운로드 링크를 열었습니다"
+  "appUpdateDownloadOpened": "브라우저에서 다운로드 링크를 열었습니다",
+  "settingsLiquidGlass": "Liquid Glass",
+  "settingsLiquidGlassDesc": "빛이 굴절되는 Liquid Glass 효과 사용",
+  "settingsLiquidGlassUnsupported": "현재 기기 또는 대비 설정에서는 지원되지 않아 반투명 유리 효과가 사용됩니다"
 }

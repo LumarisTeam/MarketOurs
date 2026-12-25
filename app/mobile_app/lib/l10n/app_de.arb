@@ -593,5 +593,8 @@
   "appUpdateUpToDate": "Sie verwenden bereits die neueste Version",
   "appUpdateCheckFailed": "Update-Prüfung fehlgeschlagen. Bitte versuchen Sie es später erneut.",
   "appUpdateOpenDownloadFailed": "Download-Link konnte nicht geöffnet werden.",
-  "appUpdateDownloadOpened": "Download-Link im Browser geöffnet"
+  "appUpdateDownloadOpened": "Download-Link im Browser geöffnet",
+  "settingsLiquidGlass": "Liquid Glass",
+  "settingsLiquidGlassDesc": "Lichtbrechende Liquid-Glass-Oberflächen verwenden",
+  "settingsLiquidGlassUnsupported": "Auf diesem Gerät oder bei dieser Kontrasteinstellung nicht verfügbar; es wird Milchglas verwendet"
 }

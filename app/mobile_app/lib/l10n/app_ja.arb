@@ -592,5 +592,8 @@
   "appUpdateUpToDate": "すでに最新バージョンです",
   "appUpdateCheckFailed": "更新の確認に失敗しました。しばらくしてからお試しください。",
   "appUpdateOpenDownloadFailed": "ダウンロードリンクを開けませんでした。",
-  "appUpdateDownloadOpened": "ブラウザでダウンロードリンクを開きました"
+  "appUpdateDownloadOpened": "ブラウザでダウンロードリンクを開きました",
+  "settingsLiquidGlass": "Liquid Glass",
+  "settingsLiquidGlassDesc": "屈折効果のあるLiquid Glassサーフェスを使用",
+  "settingsLiquidGlassUnsupported": "このデバイスまたはコントラスト設定では利用できないため、すりガラス効果を使用します"
 }

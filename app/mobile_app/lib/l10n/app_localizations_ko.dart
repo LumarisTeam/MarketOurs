@@ -1714,11 +1714,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get appUpdateDownloadOpened => '브라우저에서 다운로드 링크를 열었습니다';
 
   @override
-  String get settingsLiquidGlass => '液态玻璃';
+  String get settingsLiquidGlass => 'Liquid Glass';
 
   @override
-  String get settingsLiquidGlassDesc => '开启后使用液态玻璃视觉效果';
+  String get settingsLiquidGlassDesc => '빛이 굴절되는 Liquid Glass 효과 사용';
 
   @override
-  String get settingsLiquidGlassUnsupported => '当前设备或系统设置不支持，将使用毛玻璃效果';
+  String get settingsLiquidGlassUnsupported =>
+      '현재 기기 또는 대비 설정에서는 지원되지 않아 반투명 유리 효과가 사용됩니다';
 }
