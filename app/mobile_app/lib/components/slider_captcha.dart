@@ -166,21 +166,21 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
       children: [
         if (_error != null) ...[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(
+              horizontal: McSpacing.sm,
+              vertical: McSpacing.xs,
+            ),
             decoration: BoxDecoration(
               color: context.mc.destructive.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(McRadii.md),
             ),
             child: Text(
               _error!,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: context.mc.destructive,
-              ),
+              style: McTextStyles.footnote(context)
+                  .copyWith(color: context.mc.destructive),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: McSpacing.sm),
         ],
         if (_loading)
           const SizedBox(
@@ -195,38 +195,28 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
             offset: _sliderValue,
             width: width,
           ),
-        const SizedBox(height: 16),
+        const SizedBox(height: McSpacing.md),
         if (!_loading && _challenge != null) _buildSlider(width),
-        const SizedBox(height: 12),
+        const SizedBox(height: McSpacing.sm),
         if (!_loading)
           Row(
             children: [
               Expanded(
-                child: CupertinoButton(
-                  padding: EdgeInsets.zero,
+                child: McButton.ghost(
+                  size: McButtonSize.large,
+                  padding: const EdgeInsets.symmetric(horizontal: McSpacing.xs),
+                  expand: true,
                   onPressed: _verifying ? null : () => _fetchChallenge(),
-                  child: Text(
-                    AppLocalizations.of(context).captchaRefreshLabel,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: _verifying
-                          ? context.mc.secondaryLabel.withValues(alpha: 0.4)
-                          : context.mc.secondaryLabel,
-                    ),
-                  ),
+                  child: Text(AppLocalizations.of(context).captchaRefreshLabel),
                 ),
               ),
               Expanded(
-                child: CupertinoButton(
-                  padding: EdgeInsets.zero,
+                child: McButton.ghost(
+                  size: McButtonSize.large,
+                  padding: const EdgeInsets.symmetric(horizontal: McSpacing.xs),
+                  expand: true,
                   onPressed: widget.onCancel,
-                  child: Text(
-                    AppLocalizations.of(context).cancel,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: context.mc.secondaryLabel,
-                    ),
-                  ),
+                  child: Text(AppLocalizations.of(context).cancel),
                 ),
               ),
             ],
@@ -249,8 +239,11 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
             width: width,
             height: 48,
             decoration: BoxDecoration(
-              color: context.mc.muted.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(16),
+              // The muted fill has no visible edge on Liquid Glass.
+              color: McGlass.isInside(context)
+                  ? McGlass.trackFillOf(context)
+                  : context.mc.muted.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(McRadii.lg),
             ),
             clipBehavior: Clip.hardEdge,
             child: Stack(
@@ -263,7 +256,7 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
                       child: Container(
                         decoration: BoxDecoration(
                           color: context.mc.primary.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(McRadii.lg),
                         ),
                       ),
                     ),
@@ -273,11 +266,8 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
                   Center(
                     child: Text(
                       AppLocalizations.of(context).captchaDragComplete,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: context.mc.tertiaryLabel,
-                      ),
+                      style: McTextStyles.footnote(context)
+                          .copyWith(color: context.mc.tertiaryLabel),
                     ),
                   ),
               ],
@@ -306,7 +296,7 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
                 height: 48,
                 decoration: BoxDecoration(
                   color: context.mc.primary,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(McRadii.lg),
                   boxShadow: [
                     BoxShadow(
                       color: context.mc.primary.withValues(alpha: 0.3),
@@ -368,7 +358,7 @@ class _CaptchaCanvas extends StatelessWidget {
       width: width,
       height: displayHeight,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(McRadii.md),
         child: CustomPaint(
           painter: _CaptchaPainter(
             bgImage: bgImage,

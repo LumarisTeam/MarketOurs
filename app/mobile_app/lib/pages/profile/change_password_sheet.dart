@@ -74,22 +74,19 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
     final isSubmitting = authState?.isSubmitting ?? false;
 
     return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Form(
         key: _formKey,
-        child: ListView(
-          shrinkWrap: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               l10n.profileChangePasswordTitle,
-              style: context.mc.textSection,
+              textAlign: TextAlign.center,
+              style: McTextStyles.navTitle(context),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: McSpacing.md),
             McFormSection(
               children: [
                 PasswordFormField(
@@ -134,9 +131,11 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: McSpacing.md),
             McButton.primary(
-              onPressed: isSubmitting ? null : _submit,
+              expand: true,
+              loading: isSubmitting,
+              onPressed: _submit,
               child: Text(isSubmitting ? l10n.profileSubmitting : l10n.save),
             ),
           ],

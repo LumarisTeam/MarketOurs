@@ -1,13 +1,37 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
-    hide GlobalCupertinoLocalizations;
+    show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:mobile_app/components/thread_feed_item.dart';
 import 'package:mobile_app/l10n/app_localizations.dart';
 
 void main() {
-  Widget buildApp({required McColors colors, VoidCallback? onAction}) {
+  Widget buildApp({
+    required McColors colors,
+    VoidCallback? onAction,
+    bool scrollable = false,
+  }) {
+    final item = ThreadFeedItem(
+      leading: const SizedBox(width: 36, height: 36),
+      heading: const Text('sujun'),
+      actions: [
+        McContextMenuAction(
+          label: '详情',
+          icon: CupertinoIcons.text_bubble,
+          onPressed: onAction ?? () {},
+        ),
+        McContextMenuAction(
+          label: '屏蔽',
+          icon: CupertinoIcons.person_crop_circle_badge_xmark,
+          isDestructive: true,
+          onPressed: () {},
+        ),
+      ],
+      swipeActions: const [],
+      child: const Text('测试帖子内容'),
+    );
     return CupertinoApp(
       locale: const Locale('zh'),
       supportedLocales: const [Locale('zh')],
@@ -24,31 +48,13 @@ void main() {
       ),
       home: CupertinoPageScaffold(
         child: SafeArea(
-          child: ThreadFeedItem(
-            leading: const SizedBox(width: 36, height: 36),
-            heading: const Text('sujun'),
-            actions: [
-              McContextMenuAction(
-                label: '详情',
-                icon: CupertinoIcons.text_bubble,
-                onPressed: onAction ?? () {},
-              ),
-              McContextMenuAction(
-                label: '屏蔽',
-                icon: CupertinoIcons.person_crop_circle_badge_xmark,
-                isDestructive: true,
-                onPressed: () {},
-              ),
-            ],
-            swipeActions: const [],
-            child: const Text('测试帖子内容'),
-          ),
+          child: scrollable ? SingleChildScrollView(child: item) : item,
         ),
       ),
     );
   }
 
-  testWidgets('long-press preview clips with rounded corners and hides divider', (
+  testWidgets('long-press preview clips with rounded corners', (
     tester,
   ) async {
     await tester.pumpWidget(buildApp(colors: McColors.light));
@@ -66,21 +72,14 @@ void main() {
 
     expect(find.byType(CupertinoContextMenuAction), findsNWidgets(2));
 
-    final previewClips = tester
-        .widgetList<ClipRSuperellipse>(find.byType(ClipRSuperellipse))
-        .where(
-          (clip) => clip.borderRadius == BorderRadius.circular(McRadii.panel),
-        )
-        .toList();
-    expect(previewClips, hasLength(1));
-
-    final previewClipFinder = find.byWidget(previewClips.single);
-    final previewContainer = tester.widget<Container>(
-      find.descendant(of: previewClipFinder, matching: find.byType(Container)),
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is ClipRSuperellipse &&
+            widget.borderRadius == BorderRadius.circular(McRadii.card),
+      ),
+      findsOneWidget,
     );
-    final border = (previewContainer.decoration as BoxDecoration?)?.border
-        as Border?;
-    expect(border?.bottom.color.a, closeTo(0.0, 0.001));
 
     Navigator.of(
       tester.element(find.byType(CupertinoContextMenuAction).first),
@@ -107,7 +106,7 @@ void main() {
     final previewClip = tester
         .widgetList<ClipRSuperellipse>(find.byType(ClipRSuperellipse))
         .singleWhere(
-          (clip) => clip.borderRadius == BorderRadius.circular(McRadii.panel),
+          (clip) => clip.borderRadius == BorderRadius.circular(McRadii.card),
         );
     final previewSurface = tester.widget<ColoredBox>(
       find
@@ -124,6 +123,53 @@ void main() {
       rootNavigator: true,
     ).pop();
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Liquid Glass long press lifts a rounded card and slides to select', (
+    tester,
+  ) async {
+    McGlassTheme.debugLiquidSupportedOverride = true;
+    addTearDown(() => McGlassTheme.debugLiquidSupportedOverride = null);
+    var ran = 0;
+    await tester.pumpWidget(
+      buildApp(
+        colors: McColors.dark,
+        onAction: () => ran++,
+        // Natural height, as in a feed: the menu needs space next to the row.
+        scrollable: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ClipRSuperellipse), findsNothing);
+
+    final press = await tester.startGesture(
+      tester.getCenter(find.text('测试帖子内容')),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+
+    final lifted = find.byWidgetPredicate(
+      (widget) =>
+          widget is ClipRSuperellipse &&
+          widget.borderRadius == BorderRadius.circular(McRadii.liquidCard),
+    );
+    expect(
+      find.descendant(of: lifted, matching: find.text('测试帖子内容')),
+      findsOneWidget,
+    );
+    final surface = tester.widget<ColoredBox>(
+      find.descendant(of: lifted, matching: find.byType(ColoredBox)).first,
+    );
+    expect(surface.color, McColors.dark.card);
+
+    await press.moveTo(tester.getCenter(find.text('详情')));
+    await tester.pump();
+    await press.up();
+    await tester.pumpAndSettle();
+
+    expect(ran, 1);
+    expect(find.text('详情'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

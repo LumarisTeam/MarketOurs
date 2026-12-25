@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
-    hide GlobalCupertinoLocalizations;
+    show GlobalWidgetsLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:mobile_app/l10n/app_localizations.dart';
 import 'package:mobile_app/models/api_response.dart';
 import 'package:mobile_app/models/auth_session.dart';
@@ -89,6 +90,10 @@ void main() {
   testWidgets(
     'detail pagination retains whole course statistics and retries append failure',
     (tester) async {
+      // Room for both pages, because rows are built lazily.
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final service = _FakeService()..failSecondPage = true;
       final router = _router(detail: true);
       addTearDown(router.dispose);
@@ -101,6 +106,7 @@ void main() {
       expect(find.text('重试'), findsOneWidget);
       service.failSecondPage = false;
       await tester.ensureVisible(find.text('重试'));
+      await tester.pump();
       await tester.tap(find.text('重试'));
       await tester.pumpAndSettle();
       expect(service.pages, [1, 2, 2]);
@@ -227,7 +233,7 @@ void main() {
     addTearDown(router.dispose);
     await tester.pumpWidget(_app(service, router, authenticated: true));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(CupertinoIcons.plus_circle_fill));
+    await tester.tap(find.byIcon(CupertinoIcons.plus));
     await tester.pumpAndSettle();
     final inputs = tester
         .widgetList<EditableText>(find.byType(EditableText))

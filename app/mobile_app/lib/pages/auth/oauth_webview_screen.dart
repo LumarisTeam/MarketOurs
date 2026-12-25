@@ -4,6 +4,7 @@ import 'package:app_links/app_links.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show IconButton;
 
 import '../../l10n/app_localizations.dart';
 
@@ -13,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/auth_service.dart';
+import '../../ui/app_responsive.dart';
 
 class OAuthWebViewScreen extends ConsumerStatefulWidget {
   const OAuthWebViewScreen({
@@ -208,55 +210,59 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
         ? l10n.oauthBindProvider(widget.provider)
         : l10n.oauthLoginProvider(widget.provider);
 
-    return CupertinoPageScaffold(
-      navigationBar: CupertinoNavigationBar(
-        middle: Text(title),
-        leading: CupertinoButton(
-          padding: EdgeInsets.zero,
-          onPressed: () => context.pop(),
-          child: const Icon(CupertinoIcons.xmark),
-        ),
+    return McPageScaffold.builder(
+      title: title,
+      leading: McGlassActionGroup(
+        children: [
+          IconButton(
+            icon: const Icon(CupertinoIcons.xmark),
+            tooltip: l10n.close,
+            onPressed: () => context.pop(),
+          ),
+        ],
       ),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const CupertinoActivityIndicator(radius: 16),
-              const SizedBox(height: 20),
-              Text(
-                _isLaunching
-                    ? l10n.oauthWebViewOpenBrowser
-                    : l10n.oauthWebViewAuthorizeInBrowser,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _statusMessage ?? l10n.oauthWebViewAutoReturn,
-                textAlign: TextAlign.center,
-                style: context.mc.textMuted,
-              ),
-              const SizedBox(height: 28),
-              McButton.primary(
-                onPressed: _isLaunching ? null : _startOAuth,
-                child: Text(
+      bodyBuilder: (context, safePadding) => Center(
+        child: SingleChildScrollView(
+          padding: AppResponsive.pagePadding(context) + safePadding,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const CupertinoActivityIndicator(radius: 16),
+                const SizedBox(height: McSpacing.md),
+                Text(
                   _isLaunching
-                      ? AppLocalizations.of(context).oauthWebViewOpening
-                      : AppLocalizations.of(context).oauthWebViewReopen,
+                      ? l10n.oauthWebViewOpenBrowser
+                      : l10n.oauthWebViewAuthorizeInBrowser,
+                  textAlign: TextAlign.center,
+                  style: McTextStyles.sectionTitle(context),
                 ),
-              ),
-              const SizedBox(height: 12),
-              CupertinoButton(
-                onPressed: () => context.pop(),
-                child: Text(AppLocalizations.of(context).cancel),
-              ),
-            ],
+                const SizedBox(height: McSpacing.xs),
+                Text(
+                  _statusMessage ?? l10n.oauthWebViewAutoReturn,
+                  textAlign: TextAlign.center,
+                  style: context.mc.textMuted,
+                ),
+                const SizedBox(height: McSpacing.xl),
+                McButton.primary(
+                  onPressed: _isLaunching ? null : _startOAuth,
+                  expand: true,
+                  child: Text(
+                    _isLaunching
+                        ? AppLocalizations.of(context).oauthWebViewOpening
+                        : AppLocalizations.of(context).oauthWebViewReopen,
+                  ),
+                ),
+                const SizedBox(height: McSpacing.sm),
+                McButton.ghost(
+                  size: McButtonSize.large,
+                  onPressed: () => context.pop(),
+                  expand: true,
+                  child: Text(AppLocalizations.of(context).cancel),
+                ),
+              ],
+            ),
           ),
         ),
       ),

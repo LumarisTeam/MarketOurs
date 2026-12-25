@@ -58,11 +58,9 @@ void main() {
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
 
-    // ignore: avoid_print
-    print('back buttons: ${find.byType(CupertinoNavigationBarBackButton).evaluate().length}');
-    expect(find.byType(CupertinoNavigationBarBackButton), findsOneWidget);
+    expect(find.byIcon(CupertinoIcons.chevron_back), findsOneWidget);
 
-    await tester.tap(find.byType(CupertinoNavigationBarBackButton));
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_back));
     await tester.pumpAndSettle();
     expect(find.text('home'), findsWidgets);
   });

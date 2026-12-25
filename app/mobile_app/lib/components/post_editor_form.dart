@@ -63,42 +63,37 @@ class PostEditorForm extends StatelessWidget {
   final ValueChanged<String>? onRemoveImageEntry;
 
   @override
-  Widget build(BuildContext context) {
-    if (layout == PostEditorLayout.page) {
-      return _buildComposerPage(context);
-    }
+  Widget build(BuildContext context) => switch (layout) {
+    PostEditorLayout.page => _buildPage(context),
+    PostEditorLayout.sheet => _buildSheet(context),
+  };
 
+  Widget _buildSheet(BuildContext context) {
     return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (headerText != null) ...[
-            Text(headerText!, style: context.mc.textSection),
-            const SizedBox(height: 16),
+            Text(
+              headerText!,
+              textAlign: TextAlign.center,
+              style: McTextStyles.navTitle(context),
+            ),
+            const SizedBox(height: McSpacing.md),
           ],
-          _buildEditorCard(context),
-          const SizedBox(height: 12),
-          _buildImageCard(context),
-          const SizedBox(height: 12),
-          _buildTagCard(context),
-          if (uploadProgress != null) ...[
-            const SizedBox(height: 12),
-            _buildUploadProgress(context),
-          ],
-          const SizedBox(height: 20),
-          McButton.primary(onPressed: onSubmit, child: Text(submitLabel)),
+          ..._buildSections(context),
+          const SizedBox(height: McSpacing.md),
+          ..._buildSubmit(context),
         ],
       ),
     );
   }
 
-  Widget _buildComposerPage(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final muted = context.mc.secondaryLabel;
-    final hasImages = reorderableEntries != null
-        ? reorderableEntries!.isNotEmpty
-        : existingImages.isNotEmpty || localImages.isNotEmpty;
+  Widget _buildPage(BuildContext context) {
+    // The page extends behind the app bar and down to the screen edge.
+    final safe = MediaQuery.paddingOf(context);
 
     return Align(
       alignment: Alignment.topCenter,
@@ -107,186 +102,33 @@ class PostEditorForm extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // The viewport starts below the bar, so that scrolling to the caret
+            // never leaves it behind the bar. Content still paints up there.
+            SizedBox(height: safe.top),
             Expanded(
-              child: ListView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                children: [
-                  CupertinoTextFormFieldRow(
-                    controller: titleController,
-                    padding: EdgeInsets.zero,
-                    enabled: !isSubmitting,
-                    placeholder: l10n.postCreateTitle,
-                    placeholderStyle: TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.w600,
-                      color: muted.withValues(alpha: 0.65),
-                    ),
-                    style: TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.w600,
-                      color: context.mc.label,
-                    ),
-                    maxLength: DtoLimits.postTitleMax,
-                    maxLines: null,
-                    textInputAction: TextInputAction.next,
-                    validator: titleValidator,
+              child: ClipRect(
+                clipper: _ExtendedTopClipper(safe.top),
+                child: SingleChildScrollView(
+                  clipBehavior: Clip.none,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _buildSections(context),
                   ),
-                  const SizedBox(height: 14),
-                  CupertinoTextFormFieldRow(
-                    controller: contentController,
-                    padding: EdgeInsets.zero,
-                    enabled: !isSubmitting,
-                    placeholder: l10n.postCreateContent,
-                    placeholderStyle: TextStyle(
-                      fontSize: 17,
-                      height: 1.7,
-                      color: muted.withValues(alpha: 0.65),
-                    ),
-                    style: TextStyle(
-                      fontSize: 17,
-                      height: 1.7,
-                      color: context.mc.label,
-                    ),
-                    minLines: 5,
-                    maxLines: null,
-                    maxLength: DtoLimits.postContentMax,
-                    keyboardType: TextInputType.multiline,
-                    validator: contentValidator,
-                  ),
-                  const SizedBox(height: 24),
-                  if (hasImages) ...[
-                    EditableImageWrap(
-                      existingImages: existingImages,
-                      localImages: localImages,
-                      onRemoveExisting: onRemoveExistingImage,
-                      onRemoveLocal: onRemoveLocalImage,
-                      reorderable: reorderableEntries != null,
-                      entries: reorderableEntries,
-                      onReorder: onReorderImages,
-                      onRemoveEntry: onRemoveImageEntry,
-                      tileSize: 96,
-                      spacing: 12,
-                      runSpacing: 12,
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: CupertinoButton(
-                      padding: EdgeInsets.zero,
-                      onPressed: onPickImages,
-                      child: Container(
-                        width: 120,
-                        height: 144,
-                        decoration: BoxDecoration(
-                          color: context.mc.secondary.withValues(alpha: 0.45),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              CupertinoIcons.plus,
-                              size: 30,
-                              color: muted.withValues(alpha: 0.65),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              l10n.postCreateAddImages,
-                              style: TextStyle(fontSize: 14, color: muted),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Container(
-                    height: 0.5,
-                    color: context.mc.separator.withValues(alpha: 0.35),
-                  ),
-                  CupertinoButton(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 16,
-                      horizontal: 4,
-                    ),
-                    onPressed: onPickTag,
-                    child: Row(
-                      children: [
-                        Icon(CupertinoIcons.tag, size: 21, color: muted),
-                        const SizedBox(width: 12),
-                        Text(
-                          l10n.postCreateTag,
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: context.mc.label,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Text(
-                            selectedTag?.name ?? tagEmptyText,
-                            textAlign: TextAlign.end,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 14, color: muted),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          CupertinoIcons.chevron_right,
-                          size: 14,
-                          color: muted,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              padding: EdgeInsets.fromLTRB(16, 12, 16, safe.bottom + 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (uploadProgress != null) ...[
-                    _buildUploadProgress(context),
-                    const SizedBox(height: 12),
-                  ],
-                  CupertinoButton(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 16,
-                    ),
-                    color: context.mc.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(18),
-                    onPressed: onSubmit,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (isSubmitting)
-                          const CupertinoActivityIndicator()
-                        else
-                          Icon(
-                            CupertinoIcons.paperplane_fill,
-                            size: 20,
-                            color: context.mc.primary,
-                          ),
-                        const SizedBox(width: 10),
-                        Text(
-                          submitLabel,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                            color: context.mc.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                children: _buildSubmit(
+                  context,
+                  icon: const Icon(CupertinoIcons.paperplane_fill),
+                ),
               ),
             ),
           ],
@@ -295,109 +137,104 @@ class PostEditorForm extends StatelessWidget {
     );
   }
 
-  Widget _buildEditorCard(BuildContext context) {
-    const contentMaxLines = 6;
+  List<Widget> _buildSections(BuildContext context) => [
+    _buildFields(context),
+    const SizedBox(height: McSpacing.xl),
+    _buildImages(context),
+    const SizedBox(height: McSpacing.xl),
+    PostTagSection(
+      tag: selectedTag,
+      emptyText: tagEmptyText,
+      onPressed: onPickTag,
+    ),
+  ];
+
+  List<Widget> _buildSubmit(BuildContext context, {Widget? icon}) => [
+    if (uploadProgress != null) ...[
+      _buildUploadProgress(context),
+      const SizedBox(height: McSpacing.sm),
+    ],
+    McButton.primary(
+      expand: true,
+      loading: isSubmitting,
+      icon: icon,
+      onPressed: onSubmit,
+      child: Text(submitLabel),
+    ),
+  ];
+
+  Widget _buildFields(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final isPage = layout == PostEditorLayout.page;
 
     return McFormSection(
       children: [
         McField.text(
           controller: titleController,
-          placeholder: AppLocalizations.of(context).postCreateTitle,
+          enabled: !isSubmitting,
+          placeholder: l10n.postCreateTitle,
+          minLines: 1,
+          maxLines: 3,
           maxLength: DtoLimits.postTitleMax,
           textInputAction: TextInputAction.next,
+          clearButtonMode: OverlayVisibilityMode.editing,
           validator: titleValidator,
         ),
         McField.text(
           controller: contentController,
-          placeholder: AppLocalizations.of(context).postCreateContent,
-          minLines: 4,
-          maxLines: contentMaxLines,
+          enabled: !isSubmitting,
+          placeholder: l10n.postCreateContent,
+          minLines: isPage ? 8 : 4,
+          // On the page the field grows with its text, which cannot have more
+          // lines than characters.
+          maxLines: isPage ? DtoLimits.postContentMax : 6,
           maxLength: DtoLimits.postContentMax,
+          keyboardType: TextInputType.multiline,
           validator: contentValidator,
         ),
       ],
     );
   }
 
-  Widget _buildImageCard(BuildContext context) {
+  Widget _buildImages(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final useReorderable = reorderableEntries != null;
     final hasImages = useReorderable
         ? reorderableEntries!.isNotEmpty
-        : (existingImages.isNotEmpty || localImages.isNotEmpty);
+        : existingImages.isNotEmpty || localImages.isNotEmpty;
 
-    return McCard.elevated(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                AppLocalizations.of(context).postCreateImages,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              CupertinoButton(
-                padding: EdgeInsets.zero,
-                onPressed: onPickImages,
-                child: Text(
-                  AppLocalizations.of(context).postCreateAddImages,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (!hasImages)
-            Container(
-              height: 120,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: context.mc.secondary,
-                borderRadius: BorderRadius.circular(McRadii.md),
-              ),
-              child: Text(
-                AppLocalizations.of(context).postCreateNoImages,
-                style: TextStyle(color: context.mc.secondaryLabel),
-              ),
-            )
-          else if (useReorderable)
-            EditableImageWrap(
-              reorderable: true,
-              entries: reorderableEntries,
-              onReorder: onReorderImages,
-              onRemoveEntry: onRemoveImageEntry,
-              tileSize: 90,
-              spacing: 12,
-            )
-          else
-            EditableImageWrap(
+    return McSection(
+      header: Text(l10n.postCreateImages),
+      children: [
+        if (hasImages)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: EditableImageWrap(
               existingImages: existingImages,
               localImages: localImages,
               onRemoveExisting: onRemoveExistingImage,
               onRemoveLocal: onRemoveLocalImage,
+              reorderable: useReorderable,
+              entries: reorderableEntries,
+              onReorder: onReorderImages,
+              onRemoveEntry: onRemoveImageEntry,
               tileSize: 90,
-              spacing: 12,
-              runSpacing: 12,
+              spacing: McSpacing.sm,
+              runSpacing: McSpacing.sm,
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTagCard(BuildContext context) {
-    return PostTagSelectorCard(
-      tag: selectedTag,
-      onPressed: onPickTag,
-      enabled: onPickTag != null,
-      emptyText: tagEmptyText,
-      label: AppLocalizations.of(context).postCreateTag,
+          ),
+        McListTile(
+          enabled: onPickImages != null,
+          leading: Icon(
+            CupertinoIcons.photo,
+            color: onPickImages == null
+                ? context.mc.tertiaryLabel
+                : context.mc.primary,
+          ),
+          title: Text(l10n.postCreateAddImages),
+          onTap: onPickImages,
+        ),
+      ],
     );
   }
 
@@ -405,30 +242,22 @@ class PostEditorForm extends StatelessWidget {
     final fraction = uploadProgress ?? 0;
     final percent = (fraction * 100).round();
     return McCard.elevated(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                AppLocalizations.of(context).postUploading,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: context.mc.secondaryLabel,
+              Expanded(
+                child: Text(
+                  AppLocalizations.of(context).postUploading,
+                  style: McTextStyles.footnote(context),
                 ),
               ),
-              Text(
-                '$percent%',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              Text('$percent%', style: McTextStyles.footnote(context)),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: McSpacing.xs),
           ClipRRect(
             borderRadius: BorderRadius.circular(McRadii.sm),
             child: Container(
@@ -445,4 +274,18 @@ class PostEditorForm extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Clips like the default, but [extent] further up.
+class _ExtendedTopClipper extends CustomClipper<Rect> {
+  const _ExtendedTopClipper(this.extent);
+
+  final double extent;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, -extent, size.width, size.height);
+
+  @override
+  bool shouldReclip(_ExtendedTopClipper oldClipper) =>
+      extent != oldClipper.extent;
 }

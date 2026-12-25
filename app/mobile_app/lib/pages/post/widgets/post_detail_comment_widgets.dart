@@ -10,6 +10,7 @@ import '../image_viewer_screen.dart';
 
 const int postDetailMaxCommentImages = 3;
 
+/// Section row with a comment and, indented to its text, the replies.
 class PostDetailCommentThread extends StatelessWidget {
   const PostDetailCommentThread({
     super.key,
@@ -51,73 +52,59 @@ class PostDetailCommentThread extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final flatReplies = _flattenReplies(comment);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _CommentCard(
-          comment: comment,
-          onAuthorTap: comment.userId == null
-              ? null
-              : () => onAuthorTapForUser(comment.userId!),
-          onReply: onReply,
-          onEdit: onEdit,
-          onDelete: onDelete,
-          onReport: onReport == null ? null : () => onReport!(comment),
-          onLike: onLike,
-          onDislike: onDislike,
-          isLiked: likedComments.contains(comment.id),
-          isDisliked: dislikedComments.contains(comment.id),
-        ),
-        if (flatReplies.isNotEmpty) ...[
-          Container(
-            margin: const EdgeInsets.only(left: 44, top: 12),
-            padding: const EdgeInsets.only(left: 12),
-            decoration: BoxDecoration(
-              border: Border(
-                left: BorderSide(
-                  color: context.mc.border.withValues(alpha: 0.3),
-                  width: 2,
-                ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _CommentCard(
+            comment: comment,
+            onAuthorTap: comment.userId == null
+                ? null
+                : () => onAuthorTapForUser(comment.userId!),
+            onReply: onReply,
+            onEdit: onEdit,
+            onDelete: onDelete,
+            onReport: onReport == null ? null : () => onReport!(comment),
+            onLike: onLike,
+            onDislike: onDislike,
+            isLiked: likedComments.contains(comment.id),
+            isDisliked: dislikedComments.contains(comment.id),
+          ),
+          for (final flat in flatReplies)
+            Padding(
+              padding: const EdgeInsets.only(
+                left: _CommentCard.textIndent,
+                top: McSpacing.md,
+              ),
+              child: _CommentCard(
+                comment: flat.comment,
+                isReply: true,
+                replyToName: flat.replyTo?.author?.name,
+                onAuthorTap: flat.comment.userId == null
+                    ? null
+                    : () => onAuthorTapForUser(flat.comment.userId!),
+                onReply: () => onReplyChild(flat.comment),
+                onEdit: currentUserId == flat.comment.userId
+                    ? () => onEditChild?.call(flat.comment)
+                    : null,
+                onDelete: currentUserId == flat.comment.userId
+                    ? () => onDeleteChild?.call(flat.comment)
+                    : null,
+                onReport:
+                    currentUserId != null &&
+                        currentUserId != flat.comment.userId &&
+                        onReport != null
+                    ? () => onReport!(flat.comment)
+                    : null,
+                onLike: () => onLikeChild(flat.comment),
+                onDislike: () => onDislikeChild(flat.comment),
+                isLiked: likedComments.contains(flat.comment.id),
+                isDisliked: dislikedComments.contains(flat.comment.id),
               ),
             ),
-            child: Column(
-              children: [
-                for (final flat in flatReplies) ...[
-                  _CommentCard(
-                    comment: flat.comment,
-                    isReply: true,
-                    replyToName: flat.replyTo?.author?.name,
-                    onAuthorTap: flat.comment.userId == null
-                        ? null
-                        : () => onAuthorTapForUser(flat.comment.userId!),
-                    onReply: () => onReplyChild(flat.comment),
-                    onEdit: currentUserId == flat.comment.userId
-                        ? () => onEditChild?.call(flat.comment)
-                        : null,
-                    onDelete: currentUserId == flat.comment.userId
-                        ? () => onDeleteChild?.call(flat.comment)
-                        : null,
-                    onReport:
-                        currentUserId != null &&
-                            currentUserId != flat.comment.userId &&
-                            onReport != null
-                        ? () => onReport!(flat.comment)
-                        : null,
-                    onLike: () => onLikeChild(flat.comment),
-                    onDislike: () => onDislikeChild(flat.comment),
-                    isLiked: likedComments.contains(flat.comment.id),
-                    isDisliked: dislikedComments.contains(flat.comment.id),
-                  ),
-                  if (flat != flatReplies.last) const SizedBox(height: 16),
-                ],
-              ],
-            ),
-          ),
         ],
-        const SizedBox(height: 16),
-        Container(height: 1, color: context.mc.border.withValues(alpha: 0.3)),
-        const SizedBox(height: 16),
-      ],
+      ),
     );
   }
 }
@@ -168,6 +155,11 @@ class _CommentCard extends StatelessWidget {
     this.replyToName,
   });
 
+  static const double _avatarSize = 32;
+
+  /// Where the text of a top-level comment starts.
+  static const double textIndent = _avatarSize + McSpacing.sm;
+
   final CommentDto comment;
   final VoidCallback? onAuthorTap;
   final VoidCallback onReply;
@@ -183,139 +175,124 @@ class _CommentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final meta = McTextStyles.footnote(context);
+
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: onReply,
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              AppAvatar(
-                url: comment.author?.avatar,
-                name: comment.author?.name,
-                size: isReply ? 28 : 32,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+          AppAvatar(
+            url: comment.author?.avatar,
+            name: comment.author?.name,
+            size: isReply ? 24 : _avatarSize,
+          ),
+          SizedBox(width: isReply ? McSpacing.xs : McSpacing.sm),
+          Expanded(
+            child: McSeparatorAnchor(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          comment.author?.name ?? l10n.anonymousUser,
+                          style: McTextStyles.subhead(context)
+                              .copyWith(fontWeight: FontWeight.w600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: McSpacing.xs),
+                      _CommentActionIcon(
+                        icon: isLiked
+                            ? CupertinoIcons.heart_fill
+                            : CupertinoIcons.heart,
+                        label: '${comment.likes ?? 0}',
+                        onTap: onLike,
+                        active: isLiked,
+                        activeColor: context.mc.pink,
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: McSpacing.xs,
+                    children: [
+                      Text(
+                        formatEditedRelativeDateTime(
+                          comment.createdAt,
+                          comment.updatedAt,
+                          l10n: l10n,
+                        ),
+                        style: meta,
+                      ),
+                      Text(
+                        'IP属地: ${comment.ipLocation?.isNotEmpty == true ? comment.ipLocation! : '未知'}',
+                        style: meta,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: McSpacing.xxs),
+                  Text.rich(
+                    TextSpan(
                       children: [
-                        Flexible(
-                          child: Text(
-                            comment.author?.name ??
-                                AppLocalizations.of(context).anonymousUser,
+                        if (replyToName != null && replyToName!.isNotEmpty)
+                          TextSpan(
+                            text: '@$replyToName ',
                             style: TextStyle(
-                              fontSize: isReply ? 13 : 14,
                               fontWeight: FontWeight.w600,
+                              color: context.mc.primary,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'IP属地: ${comment.ipLocation?.isNotEmpty == true ? comment.ipLocation! : '未知'}',
-                          style: TextStyle(
-                            fontSize: isReply ? 9 : 10,
-                            color: context.mc.secondaryLabel,
-                          ),
-                        ),
+                        TextSpan(text: comment.content ?? ''),
                       ],
                     ),
-                    Text(
-                      formatEditedRelativeDateTime(
-                        comment.createdAt,
-                        comment.updatedAt,
-                        l10n: AppLocalizations.of(context),
-                      ),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: context.mc.secondaryLabel,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _CommentActionIcon(
-                icon: isLiked
-                    ? CupertinoIcons.heart_fill
-                    : CupertinoIcons.heart,
-                label: '${comment.likes ?? 0}',
-                onTap: onLike,
-                active: isLiked,
-                activeColor: context.mc.pink,
-              ),
-            ],
-          ),
-          Padding(
-            padding: EdgeInsets.only(left: isReply ? 38 : 42, top: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text.rich(
-                  TextSpan(
+                    style: McTextStyles.subhead(context),
+                  ),
+                  CommentImageGrid(images: comment.images ?? const []),
+                  const SizedBox(height: McSpacing.xs),
+                  Row(
                     children: [
-                      if (replyToName != null && replyToName!.isNotEmpty)
-                        TextSpan(
-                          text: '@$replyToName ',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: context.mc.primary,
-                          ),
+                      Expanded(
+                        child: Wrap(
+                          spacing: McSpacing.md,
+                          runSpacing: McSpacing.xxs,
+                          children: [
+                            if (onEdit != null)
+                              _TextAction(
+                                label: l10n.editPostAction,
+                                onTap: onEdit!,
+                              ),
+                            if (onDelete != null)
+                              _TextAction(
+                                label: l10n.deletePostAction,
+                                onTap: onDelete!,
+                                destructive: true,
+                              ),
+                            if (onReport != null)
+                              _TextAction(
+                                label: '举报',
+                                onTap: onReport!,
+                                destructive: true,
+                              ),
+                          ],
                         ),
-                      TextSpan(text: comment.content ?? ''),
+                      ),
+                      _CommentActionIcon(
+                        icon: isDisliked
+                            ? CupertinoIcons.hand_thumbsdown_fill
+                            : CupertinoIcons.hand_thumbsdown,
+                        onTap: onDislike,
+                        active: isDisliked,
+                      ),
                     ],
                   ),
-                  style: TextStyle(
-                    fontSize: 15,
-                    height: 1.5,
-                    color: context.mc.foreground,
-                  ),
-                ),
-                CommentImageGrid(images: comment.images ?? const []),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    if (onEdit != null) ...[
-                      _TextAction(
-                        label: AppLocalizations.of(context).editPostAction,
-                        onTap: onEdit!,
-                      ),
-                      const SizedBox(width: 16),
-                    ],
-                    if (onDelete != null) ...[
-                      _TextAction(
-                        label: AppLocalizations.of(context).deletePostAction,
-                        onTap: onDelete!,
-                        activeColor: context.mc.destructive,
-                        active: true,
-                      ),
-                      const SizedBox(width: 16),
-                    ],
-                    if (onReport != null) ...[
-                      _TextAction(
-                        label: '举报',
-                        onTap: onReport!,
-                        activeColor: context.mc.destructive,
-                        active: true,
-                      ),
-                      const SizedBox(width: 16),
-                    ],
-                    const Spacer(),
-                    _CommentActionIcon(
-                      icon: isDisliked
-                          ? CupertinoIcons.hand_thumbsdown_fill
-                          : CupertinoIcons.hand_thumbsdown,
-                      onTap: onDislike,
-                      active: isDisliked,
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -335,7 +312,7 @@ class CommentImageGrid extends StatelessWidget {
 
     final previewSize = images.length == 1 ? 132.0 : 82.0;
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: McSpacing.xs),
       child: Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -409,11 +386,7 @@ class _CommentActionIcon extends StatelessWidget {
             const SizedBox(width: 4),
             Text(
               label!,
-              style: TextStyle(
-                fontSize: 12,
-                color: color,
-                fontWeight: FontWeight.w600,
-              ),
+              style: McTextStyles.label(context).copyWith(color: color),
             ),
           ],
         ],
@@ -426,30 +399,23 @@ class _TextAction extends StatelessWidget {
   const _TextAction({
     required this.label,
     required this.onTap,
-    this.active = false,
-    this.activeColor,
+    this.destructive = false,
   });
 
   final String label;
   final VoidCallback onTap;
-  final bool active;
-  final Color? activeColor;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
-    final resolvedMuted = context.mc.secondaryLabel;
-    final resolvedActive = activeColor ?? context.mc.primary;
-
-    return CupertinoButton(
+    return McButton.ghost(
       padding: EdgeInsets.zero,
-      minimumSize: Size.zero,
       onPressed: onTap,
       child: Text(
         label,
-        style: TextStyle(
-          color: active ? resolvedActive : resolvedMuted,
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
+        style: McTextStyles.footnote(context).copyWith(
+          fontWeight: FontWeight.w600,
+          color: destructive ? context.mc.destructive : null,
         ),
       ),
     );

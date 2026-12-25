@@ -10,6 +10,8 @@ import '../../../models/post.dart';
 import '../../../router/app_router.dart';
 import '../../../utils/date_formatters.dart';
 
+/// Section row with the post itself. It pads itself, so that the image strip can
+/// scroll to the edges of the card.
 class PostDetailHero extends StatelessWidget {
   const PostDetailHero({
     super.key,
@@ -28,65 +30,60 @@ class PostDetailHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (post.author != null)
+    final l10n = AppLocalizations.of(context);
+    final meta = McTextStyles.footnote(context);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Row(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () {
-                      if (post.userId != null && post.userId!.isNotEmpty) {
-                        context.push(buildPublicProfileLocation(post.userId!));
-                      }
-                    },
-                    child: Row(
-                      children: [
-                        AppAvatar(
-                          url: post.author?.avatar,
-                          name: post.author?.name,
-                          size: 40,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                if (post.author != null) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            if (post.userId != null &&
+                                post.userId!.isNotEmpty) {
+                              context.push(
+                                buildPublicProfileLocation(post.userId!),
+                              );
+                            }
+                          },
+                          child: Row(
                             children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      post.author?.name ??
-                                          AppLocalizations.of(context)
-                                              .anonymousUser,
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                              AppAvatar(
+                                url: post.author?.avatar,
+                                name: post.author?.name,
+                                size: 40,
+                              ),
+                              const SizedBox(width: McSpacing.sm),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      post.author?.name ?? l10n.anonymousUser,
+                                      style: McTextStyles.navTitle(context),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'IP属地: ${post.ipLocation?.isNotEmpty == true ? post.ipLocation! : '未知'}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: context.mc.secondaryLabel,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                formatEditedRelativeDateTime(
-                                  post.createdAt,
-                                  post.updatedAt,
-                                  l10n: AppLocalizations.of(context),
-                                  //editedLabel: AppLocalizations.of(context).editedLabel,
-                                  /*
+                                    Wrap(
+                                      spacing: McSpacing.xs,
+                                      children: [
+                                        Text(
+                                          formatEditedRelativeDateTime(
+                                            post.createdAt,
+                                            post.updatedAt,
+                                            l10n: l10n,
+                                            //editedLabel: AppLocalizations.of(context).editedLabel,
+                                            /*
                                   editedLabel 默认值是硬编码 'Edited'：
                                   post_card.dart 和 post_detail_comment_widgets.dart 虽然传了 l10n 但没传 editedLabel，
                                   帖子被编辑后中文环境会显示"5天前 (Edited)"。
@@ -95,78 +92,74 @@ class PostDetailHero extends StatelessWidget {
                                   formatRelativeDateTime / formatEditedRelativeDateTime 的 AppLocalizations? l10n 改成必填参数
                                   （去掉 ? 和英文兜底），这样以后谁漏传直接编译报错，而不是悄悄显示英文。
                                    */
-                                ),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: context.mc.secondaryLabel,
+                                          ),
+                                          style: meta,
+                                        ),
+                                        Text(
+                                          'IP属地: ${post.ipLocation?.isNotEmpty == true ? post.ipLocation! : '未知'}',
+                                          style: meta,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: McSpacing.xs),
+                      McButton.secondary(
+                        onPressed: isMe ? onAuthorTap : onFollowToggle,
+                        size: McButtonSize.small,
+                        child: Text(
+                          isMe
+                              ? l10n.myProfile
+                              : isFollowingAuthor
+                              ? l10n.profileUnfollow
+                              : l10n.profileFollow,
+                          style: TextStyle(
+                            color: isFollowingAuthor && !isMe
+                                ? context.mc.secondaryLabel
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: McSpacing.md),
+                ],
+                Text(
+                  post.title?.trim().isNotEmpty == true
+                      ? post.title!.trim()
+                      : l10n.postUnnamed,
+                  style: McTextStyles.navTitle(context).copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    height: 1.35,
                   ),
                 ),
-                McButton.secondary(
-                  onPressed: isMe ? onAuthorTap : onFollowToggle,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
-                  ),
-                  child: Text(
-                    isMe
-                        ? AppLocalizations.of(context).myProfile
-                        : isFollowingAuthor
-                        ? AppLocalizations.of(context).profileUnfollow
-                        : AppLocalizations.of(context).profileFollow,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isFollowingAuthor && !isMe
-                          ? context.mc.secondaryLabel
-                          : null,
-                    ),
-                  ),
-                ),
+                if (post.tag != null) ...[
+                  const SizedBox(height: McSpacing.sm),
+                  PostTagPill(tag: post.tag, emptyText: l10n.postCreateNoTag),
+                ],
+                if (post.content?.trim().isNotEmpty == true) ...[
+                  const SizedBox(height: McSpacing.sm),
+                  Text(post.content!.trim(), style: McTextStyles.body(context)),
+                ],
               ],
             ),
           ),
-        Text(
-          post.title?.trim().isNotEmpty == true
-              ? post.title!.trim()
-              : AppLocalizations.of(context).postUnnamed,
-          style: TextStyle(
-            fontSize: 22,
-            height: 1.3,
-            fontWeight: FontWeight.w700,
-            color: context.mc.foreground,
-          ),
-        ),
-        if (post.tag != null) ...[
-          const SizedBox(height: 12),
-          PostTagPill(
-            tag: post.tag,
-            emptyText: AppLocalizations.of(context).postCreateNoTag,
-          ),
-        ],
-        const SizedBox(height: 16),
-        if (post.content?.trim().isNotEmpty == true)
-          Text(
-            post.content!.trim(),
-            style: TextStyle(
-              fontSize: 17,
-              height: 1.6,
-              color: context.mc.foreground.withValues(alpha: 0.9),
+          if (post.images?.isNotEmpty == true) ...[
+            const SizedBox(height: McSpacing.md),
+            PostImageGrid(
+              images: post.images!,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              heroTagPrefix: 'detail_${post.id}_',
             ),
-          ),
-        if (post.images?.isNotEmpty == true) ...[
-          const SizedBox(height: 20),
-          PostImageGrid(
-            images: post.images!,
-            heroTagPrefix: 'detail_${post.id}_',
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

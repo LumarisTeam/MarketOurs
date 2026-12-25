@@ -14,21 +14,21 @@ Future<PostTagDto?> showPostTagPicker(
 
   return showCupertinoModalPopup<PostTagDto?>(
     context: context,
-    builder: (ctx) => CupertinoActionSheet(
+    builder: (ctx) => McActionSheet(
       title: Text(AppLocalizations.of(context).postSelectTag),
       message: Text(AppLocalizations.of(context).postTagAdminPreset),
       actions: [
-        CupertinoActionSheetAction(
+        McActionSheetAction(
           onPressed: () => Navigator.of(ctx).pop(null),
           child: Text(AppLocalizations.of(context).postCreateNoTag),
         ),
         for (final tag in tags)
-          CupertinoActionSheetAction(
+          McActionSheetAction(
             onPressed: () => Navigator.of(ctx).pop(tag),
             child: Text(tag.name ?? AppLocalizations.of(context).unnamedTag),
           ),
       ],
-      cancelButton: CupertinoActionSheetAction(
+      cancelButton: McActionSheetAction(
         onPressed: () => Navigator.of(ctx).pop(selectedTag),
         child: Text(AppLocalizations.of(context).cancel),
       ),
@@ -36,54 +36,56 @@ Future<PostTagDto?> showPostTagPicker(
   );
 }
 
-class PostTagSelectorCard extends StatelessWidget {
-  const PostTagSelectorCard({
+/// Section with a single row that shows the tag of a post and opens the picker.
+class PostTagSection extends StatelessWidget {
+  const PostTagSection({
     super.key,
     required this.tag,
+    required this.emptyText,
     required this.onPressed,
-    this.emptyText = '',
-    this.enabled = true,
-    this.label = 'Tag',
   });
 
   final PostTagDto? tag;
-  final VoidCallback? onPressed;
   final String emptyText;
-  final bool enabled;
-  final String label;
+
+  /// Null disables the row.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return McCard.elevated(
-      padding: const EdgeInsets.all(20),
-      onPressed: enabled ? onPressed : null,
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
+    final enabled = onPressed != null;
+    final name = tag?.name?.trim() ?? '';
+
+    return McSection(
+      children: [
+        McListTile(
+          enabled: enabled,
+          leading: Icon(
+            CupertinoIcons.tag,
+            color: enabled ? context.mc.primary : context.mc.tertiaryLabel,
+          ),
+          title: Text(AppLocalizations.of(context).postCreateTag),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  name.isEmpty ? emptyText : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 6),
-                PostTagPill(tag: tag, emptyText: emptyText, clickable: false),
-              ],
-            ),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                CupertinoIcons.chevron_right,
+                size: 18,
+                color: context.mc.tertiaryLabel,
+              ),
+            ],
           ),
-          Icon(
-            CupertinoIcons.chevron_down,
-            size: 18,
-            color: enabled
-                ? context.mc.secondaryLabel
-                : context.mc.secondaryLabel.withValues(alpha: 0.5),
-          ),
-        ],
-      ),
+          onTap: onPressed,
+        ),
+      ],
     );
   }
 }
@@ -119,11 +121,7 @@ class PostTagInlineSelector extends StatelessWidget {
         ),
         const Spacer(),
         if (enabled)
-          CupertinoButton(
-            padding: EdgeInsets.zero,
-            onPressed: onPressed,
-            child: Text(actionLabel),
-          ),
+          McButton.ghost(onPressed: onPressed, child: Text(actionLabel)),
       ],
     );
   }

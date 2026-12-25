@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:gal/gal.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show IconButton;
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
 import 'package:share_plus/share_plus.dart';
@@ -179,20 +180,20 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       context: context,
       builder: (sheetContext) {
         final l10n = AppLocalizations.of(sheetContext);
-        return CupertinoActionSheet(
+        return McActionSheet(
           title: Text(l10n.imageActions),
           message: Text(
             l10n.imageCurrentPosition(_currentIndex + 1, widget.images.length),
           ),
           actions: [
-            CupertinoActionSheetAction(
+            McActionSheetAction(
               onPressed: () async {
                 Navigator.of(sheetContext).pop();
                 await _saveCurrentImage(imageUrl);
               },
               child: Text(l10n.saveImageAction),
             ),
-            CupertinoActionSheetAction(
+            McActionSheetAction(
               onPressed: () async {
                 Navigator.of(sheetContext).pop();
                 await _shareCurrentImage(imageUrl);
@@ -200,7 +201,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
               child: Text(l10n.forwardImage),
             ),
           ],
-          cancelButton: CupertinoActionSheetAction(
+          cancelButton: McActionSheetAction(
             onPressed: () => Navigator.of(sheetContext).pop(),
             child: Text(l10n.cancel),
           ),
@@ -252,13 +253,14 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   }
 
   Future<void> _shareCurrentImage(String imageUrl) async {
+    final forwardTitle = AppLocalizations.of(context).forwardImageTitle;
     try {
       final downloaded = await _downloadImageFile(imageUrl);
       try {
         await SharePlus.instance.share(
           ShareParams(
             files: [XFile(downloaded.file.path, mimeType: downloaded.mimeType)],
-            title: AppLocalizations.of(context).forwardImageTitle,
+            title: forwardTitle,
             sharePositionOrigin: _sharePositionOrigin,
           ),
         );
@@ -377,9 +379,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoPageScaffold(
+    return McPageScaffold.builder(
       backgroundColor: CupertinoColors.black,
-      child: Stack(
+      bodyBuilder: (context, _) => Stack(
         children: [
           PhotoViewGallery.builder(
             scrollPhysics: const BouncingScrollPhysics(),
@@ -444,13 +446,16 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
           Positioned(
             top: MediaQuery.of(context).padding.top + 8,
             left: 8,
-            child: CupertinoButton(
-              padding: const EdgeInsets.all(8),
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Icon(
-                CupertinoIcons.xmark_circle_fill,
-                color: CupertinoColors.white,
-                size: 32,
+            child: _ViewerGlass(
+              radius: 24,
+              child: IconButton(
+                tooltip: AppLocalizations.of(context).close,
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(
+                  CupertinoIcons.xmark,
+                  color: CupertinoColors.white,
+                  size: 20,
+                ),
               ),
             ),
           ),
@@ -459,18 +464,50 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
               bottom: MediaQuery.of(context).padding.bottom + 20,
               left: 0,
               right: 0,
-              child: Center(
-                child: Text(
-                  '${_currentIndex + 1} / ${widget.images.length}',
-                  style: const TextStyle(
-                    color: CupertinoColors.white,
-                    fontSize: 16,
+              // The capsule must not take swipes and taps from the gallery.
+              child: IgnorePointer(
+                child: Center(
+                  child: _ViewerGlass(
+                    radius: 18,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        '${_currentIndex + 1} / ${widget.images.length}',
+                        style: const TextStyle(
+                          color: CupertinoColors.white,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Dark glass in both themes, because the viewer is always black.
+class _ViewerGlass extends StatelessWidget {
+  const _ViewerGlass({required this.radius, required this.child});
+
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return McGlass(
+      radius: radius,
+      smoothCorners: false,
+      brightness: Brightness.dark,
+      density: McGlassDensity.regular,
+      color: McColors.dark.secondary.withValues(alpha: 0.6),
+      child: child,
     );
   }
 }

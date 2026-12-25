@@ -120,9 +120,32 @@ class _MainShellState extends ConsumerState<MainShell>
     final shouldInterceptExit =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-    final scaffold = CupertinoPageScaffold(
-      backgroundColor: context.mc.background,
-      child: isDesktop
+    // Phones: pages reach behind the bar, so its glass has content to refract.
+    // They read the space to keep clear from MediaQuery.paddingOf.
+    final scaffold = McPageScaffold.builder(
+      bottomNavigationBar: isTablet
+          ? null
+          : McBottomBar(
+              selectedIndex: widget.navigationShell.currentIndex,
+              onItemSelected: (index) => _onTap(context, index),
+              items: [
+                for (final entry in items.indexed)
+                  McBottomBarItem(
+                    icon: _navigationIcon(
+                      context,
+                      entry.$2.icon,
+                      hasUnread: entry.$1 == 2 && unreadCount > 0,
+                    ),
+                    selectedIcon: _navigationIcon(
+                      context,
+                      entry.$2.activeIcon,
+                      hasUnread: entry.$1 == 2 && unreadCount > 0,
+                    ),
+                    label: entry.$2.label,
+                  ),
+              ],
+            ),
+      bodyBuilder: (context, _) => isDesktop
           ? SafeArea(
               top: !MacosWindow.isMacOS,
               child: McSidebarShell(
@@ -165,43 +188,7 @@ class _MainShellState extends ConsumerState<MainShell>
                 Expanded(child: widget.navigationShell),
               ],
             )
-          : Column(
-              children: [
-                Expanded(child: widget.navigationShell),
-                CupertinoTabBar(
-                  backgroundColor: context.mc.background.withValues(alpha: 0.8),
-                  activeColor: context.mc.primary,
-                  inactiveColor: context.mc.secondaryLabel.withValues(
-                    alpha: 0.8,
-                  ),
-                  border: Border(
-                    top: BorderSide(
-                      color: context.mc.border.withValues(alpha: 0.3),
-                      width: 0.5,
-                    ),
-                  ),
-                  currentIndex: widget.navigationShell.currentIndex,
-                  onTap: (index) => _onTap(context, index),
-                  items: _navigationItems(context).indexed
-                      .map(
-                        (entry) => BottomNavigationBarItem(
-                          icon: _navigationIcon(
-                            context,
-                            entry.$2.icon,
-                            hasUnread: entry.$1 == 2 && unreadCount > 0,
-                          ),
-                          activeIcon: _navigationIcon(
-                            context,
-                            entry.$2.activeIcon,
-                            hasUnread: entry.$1 == 2 && unreadCount > 0,
-                          ),
-                          label: entry.$2.label,
-                        ),
-                      )
-                      .toList(),
-                ),
-              ],
-            ),
+          : widget.navigationShell,
     );
 
     return PopScope(
@@ -380,7 +367,7 @@ Widget _navigationIcon(
   IconData icon, {
   required bool hasUnread,
   Color? color,
-  double size = 24,
+  double? size,
 }) {
   final iconWidget = Icon(icon, color: color, size: size);
   if (!hasUnread) return iconWidget;

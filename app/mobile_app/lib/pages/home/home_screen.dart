@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show IconButton, Theme;
 
 import '../../components/hot_post_list.dart';
 import '../../components/post_feed_list.dart';
@@ -15,6 +16,7 @@ import '../../providers/post_feed_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/error_messages.dart';
 import '../../ui/app_responsive.dart';
+import '../../ui/app_slivers.dart';
 import 'widgets/home_tab_bar.dart';
 
 /// Home page with Zhihu-style top tabs: 最新, 热榜 and one tab per active tag.
@@ -30,8 +32,11 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  static const double _searchPinThreshold = 40;
+
   late final ScrollController _scrollController;
   final _searchController = TextEditingController();
+  final ValueNotifier<bool> _showSearchInAppBar = ValueNotifier<bool>(false);
   final Map<String, double> _scrollOffsets = {};
   late String _activeTabKey;
 
@@ -47,6 +52,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   void dispose() {
+    _showSearchInAppBar.dispose();
     _searchController.dispose();
     _scrollController
       ..removeListener(_handleScroll)
@@ -83,6 +89,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     _activeTabKey = next.key;
     _setSearchText(_keywordFor(next));
+    if (next.isHot) {
+      _showSearchInAppBar.value = false;
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
@@ -94,6 +103,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if ((_scrollController.offset - target).abs() > 0.5) {
         _scrollController.jumpTo(target);
       }
+      _showSearchInAppBar.value = !next.isHot && target > _searchPinThreshold;
     });
   }
 
@@ -101,9 +111,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (!_scrollController.hasClients) return;
 
     final position = _scrollController.position;
+    final tab = _selectedTab;
+    final shouldShowInAppBar =
+        !tab.isHot && position.pixels > _searchPinThreshold;
+    if (_showSearchInAppBar.value != shouldShowInAppBar) {
+      _showSearchInAppBar.value = shouldShowInAppBar;
+    }
+
     if (position.pixels < position.maxScrollExtent - 480) return;
 
-    final tab = _selectedTab;
     switch (tab.kind) {
       case HomeTabKind.latest:
         unawaited(ref.read(homeFeedProvider.notifier).loadMore());
@@ -217,75 +233,90 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final authState = ref.watch(authControllerProvider).asData?.value;
     final isAuthenticated = authState?.status == AuthStatus.authenticated;
 
-    return CupertinoPageScaffold(
-      backgroundColor: context.mc.background,
-      child: CustomScrollView(
-        controller: _scrollController,
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
+    return Theme(
+      data: Theme.of(
+        context,
+      ).copyWith(scaffoldBackgroundColor: context.mc.background),
+      child: McPageScaffold(
+        backgroundColor: context.mc.background,
+      navigationBarStyle: McNavigationBarStyle.compact,
+      title: l10n.tabHome,
+      titleWidget: ValueListenableBuilder<bool>(
+        valueListenable: _showSearchInAppBar,
+        builder: (context, showSearch, _) {
+          final pinned = showSearch && !selected.isHot;
+          return AnimatedSwitcher(
+            duration: McMotion.reduceMotionOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: pinned
+                ? McSearchField(
+                    key: const ValueKey('home-appbar-search-field'),
+                    controller: _searchController,
+                    placeholder: selected.isTag
+                        ? l10n.tagSearchPlaceholder
+                        : l10n.homeSearchPlaceholder,
+                    onSubmitted: _submitSearch,
+                    onChanged: _handleSearchChanged,
+                  )
+                : Text(
+                    l10n.tabHome,
+                    key: const ValueKey('home-appbar-title'),
+                    style: McAppBar.titleStyle,
+                  ),
+          );
+        },
+      ),
+      scrollController: _scrollController,
+      onRefresh: _refreshActiveTab,
+      trailing: IconButton(
+        tooltip: l10n.postCreate,
+        color: context.mc.primary,
+        icon: const Icon(CupertinoIcons.plus),
+        onPressed: () {
+          if (isAuthenticated) {
+            context.push(AppRoutePaths.createPost);
+          } else {
+            context.go(AppRoutePaths.login);
+          }
+        },
+      ),
+      bottom: HomeTabBarSlot(
+        child: HomeTabBar(
+          key: const ValueKey('home-tab-bar'),
+          tabs: tabs,
+          selectedKey: selected.key,
+          isLoadingTags: tagsAsync.isLoading && !tagsAsync.hasValue,
+          hasTagError: tagsAsync.hasError,
+          onRetryTags: () => ref.invalidate(postTagsProvider),
+          onSelected: (tab) =>
+              ref.read(homeTabControllerProvider.notifier).select(tab),
         ),
-        slivers: [
-          CupertinoSliverNavigationBar(
-            largeTitle: Text(l10n.tabHome),
-            backgroundColor: context.mc.background.withValues(alpha: 0.94),
-            border: null,
-            trailing: CupertinoButton(
-              padding: EdgeInsets.zero,
-              onPressed: () {
-                if (isAuthenticated) {
-                  context.push(AppRoutePaths.createPost);
-                } else {
-                  context.go(AppRoutePaths.login);
-                }
-              },
-              child: Icon(
-                CupertinoIcons.plus_circle_fill,
-                size: 28,
-                color: context.mc.primary,
+      ),
+      slivers: [
+        if (!selected.isHot)
+          SliverToBoxAdapter(
+            child: AppResponsiveCenter(
+              padding: AppResponsive.sliverPagePadding(
+                context,
+                top: McSpacing.sm,
+                bottom: McSpacing.sm,
+              ),
+              child: McSearchField(
+                key: const ValueKey('home-responsive-search-field'),
+                controller: _searchController,
+                placeholder: selected.isTag
+                    ? l10n.tagSearchPlaceholder
+                    : l10n.homeSearchPlaceholder,
+                onSubmitted: _submitSearch,
+                onChanged: _handleSearchChanged,
               ),
             ),
           ),
-          CupertinoSliverRefreshControl(onRefresh: _refreshActiveTab),
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: HomeTabBarHeaderDelegate(
-              backgroundColor: context.mc.background.withValues(alpha: 0.98),
-              child: HomeTabBar(
-                key: const ValueKey('home-tab-bar'),
-                tabs: tabs,
-                selectedKey: selected.key,
-                isLoadingTags: tagsAsync.isLoading && !tagsAsync.hasValue,
-                hasTagError: tagsAsync.hasError,
-                onRetryTags: () => ref.invalidate(postTagsProvider),
-                onSelected: (tab) =>
-                    ref.read(homeTabControllerProvider.notifier).select(tab),
-              ),
-            ),
-          ),
-          if (!selected.isHot) ...[
-            SliverToBoxAdapter(
-              child: AppResponsiveCenter(
-                padding: AppResponsive.sliverPagePadding(
-                  context,
-                  top: 12,
-                  bottom: 8,
-                ),
-                child: CupertinoSearchTextField(
-                  key: const ValueKey('home-responsive-search-field'),
-                  controller: _searchController,
-                  placeholder: selected.isTag
-                      ? l10n.tagSearchPlaceholder
-                      : l10n.homeSearchPlaceholder,
-                  borderRadius: BorderRadius.circular(McRadii.md),
-                  backgroundColor: context.mc.secondary,
-                  onSubmitted: _submitSearch,
-                  onChanged: _handleSearchChanged,
-                ),
-              ),
-            ),
-          ],
-          ..._buildFeedSlivers(context, selected),
-        ],
+        ..._buildFeedSlivers(context, selected),
+      ],
       ),
     );
   }
@@ -331,11 +362,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ]
               : [
-                  AppResponsiveSliverPadding(
-                    maxWidth: 720,
-                    padding: const EdgeInsets.only(bottom: 24),
-                    child: HotPostList(posts: state.posts),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: McSpacing.sm),
                   ),
+                  HotPostList(posts: state.posts),
                 ],
           loading: () => [_loadingSliver()],
           error: (error, _) => [
@@ -412,33 +442,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     return [
-      SliverToBoxAdapter(
-        child: AppResponsiveCenter(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+      if (state.isRefreshing)
+        SliverToBoxAdapter(
           child: _SearchLoadingIndicator(
-            isVisible: state.isRefreshing,
             label: state.keyword.isEmpty
                 ? (isTagTab ? l10n.tagRefreshingPosts : l10n.refreshingPosts)
                 : (isTagTab ? l10n.tagSearching : l10n.searching),
           ),
         ),
+      PostFeedList(
+        posts: state.posts,
+        keyPrefix: isTagTab ? 'tag-feed' : 'home-feed',
       ),
-      AppResponsiveSliverPadding(
-        maxWidth: 720,
-        padding: const EdgeInsets.only(bottom: 24),
-        child: PostFeedList(
-          posts: state.posts,
-          isLoadingMore: state.isLoadingMore,
-          keyPrefix: isTagTab ? 'tag-feed' : 'home-feed',
+      if (state.isLoadingMore)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: McSpacing.xl),
+            child: CupertinoActivityIndicator(),
+          ),
         ),
-      ),
     ];
   }
 
   Widget _loadingSliver() {
-    return const SliverFillRemaining(
-      hasScrollBody: false,
-      child: Center(child: CupertinoActivityIndicator(radius: 14)),
+    return const AppCenteredSliver(
+      child: CupertinoActivityIndicator(radius: 14),
     );
   }
 
@@ -447,16 +475,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required String title,
     required String description,
   }) {
-    return SliverFillRemaining(
-      hasScrollBody: false,
+    return AppCenteredSliver(
       child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Center(
-          child: McEmpty.placeholder(
-            icon: icon,
-            title: title,
-            description: description,
-          ),
+        padding: const EdgeInsets.all(McSpacing.md),
+        child: McEmpty.placeholder(
+          icon: icon,
+          title: title,
+          description: description,
         ),
       ),
     );
@@ -467,20 +492,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required String message,
     required Future<void> Function() onRetry,
   }) {
-    return SliverFillRemaining(
-      hasScrollBody: false,
+    return AppCenteredSliver(
       child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Center(
-          child: McEmpty.placeholder(
-            icon: CupertinoIcons.exclamationmark_triangle,
-            title: AppLocalizations.of(context).loadingFailed,
-            description: message,
-            action: McButton.primary(
-              onPressed: onRetry,
-              child: Text(AppLocalizations.of(context).retry),
-            ),
-          ),
+        padding: const EdgeInsets.all(McSpacing.md),
+        child: McEmpty.retry(
+          title: AppLocalizations.of(context).loadingFailed,
+          description: message,
+          retryLabel: AppLocalizations.of(context).retry,
+          onRetry: onRetry,
         ),
       ),
     );
@@ -488,24 +507,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 }
 
 class _SearchLoadingIndicator extends StatelessWidget {
-  const _SearchLoadingIndicator({required this.isVisible, required this.label});
+  const _SearchLoadingIndicator({required this.label});
 
-  final bool isVisible;
   final String label;
 
   @override
   Widget build(BuildContext context) {
-    if (!isVisible) {
-      return const SizedBox.shrink();
-    }
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const CupertinoActivityIndicator(radius: 8),
-        const SizedBox(width: 8),
-        Text(label, style: context.mc.textLabel),
-      ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        McSpacing.md,
+        0,
+        McSpacing.md,
+        McSpacing.sm,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const CupertinoActivityIndicator(radius: 8),
+          const SizedBox(width: McSpacing.xs),
+          Flexible(child: Text(label, style: McTextStyles.footnote(context))),
+        ],
+      ),
     );
   }
 }

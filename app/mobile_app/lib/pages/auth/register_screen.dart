@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:flutter/gestures.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 import 'package:mobile_app/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +17,7 @@ import '../../services/app_permissions_service.dart';
 import '../../services/file_service.dart';
 import '../../services/image_compression_service.dart';
 import '../../utils/dto_validation.dart';
+import 'auth_agreement.dart';
 import 'auth_scaffold.dart';
 import 'password_form_field.dart';
 
@@ -129,24 +129,24 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   void _showAvatarOptions() {
     showCupertinoModalPopup<void>(
       context: context,
-      builder: (ctx) => CupertinoActionSheet(
+      builder: (ctx) => McActionSheet(
         title: Text(AppLocalizations.of(context).authSelectAvatar),
         actions: [
-          CupertinoActionSheetAction(
+          McActionSheetAction(
             onPressed: () {
               Navigator.pop(ctx);
               _generateRandomAvatar();
             },
             child: Text(AppLocalizations.of(context).authRandomAvatar),
           ),
-          CupertinoActionSheetAction(
+          McActionSheetAction(
             onPressed: () {
               Navigator.pop(ctx);
               _pickFromGallery();
             },
             child: Text(AppLocalizations.of(context).authPickFromGallery),
           ),
-          CupertinoActionSheetAction(
+          McActionSheetAction(
             onPressed: () {
               Navigator.pop(ctx);
               _takePhoto();
@@ -154,7 +154,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             child: Text(AppLocalizations.of(context).authTakePhoto),
           ),
         ],
-        cancelButton: CupertinoActionSheetAction(
+        cancelButton: McActionSheetAction(
           isDefaultAction: true,
           onPressed: () => Navigator.pop(ctx),
           child: Text(AppLocalizations.of(context).cancel),
@@ -285,14 +285,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     return AuthScaffold(
       title: AppLocalizations.of(context).authRegister,
       footer: Center(
-        child: CupertinoButton(
+        child: McButton.ghost(
+          size: McButtonSize.large,
           onPressed: isSubmitting
               ? null
               : () => context.go(AppRoutePaths.login),
-          child: Text(
-            AppLocalizations.of(context).authAlreadyHaveAccount,
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
+          child: Text(AppLocalizations.of(context).authAlreadyHaveAccount),
         ),
       ),
       child: Form(
@@ -364,34 +362,26 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: McSpacing.xs),
             Center(
               child: Text(
                 AppLocalizations.of(context).profileClickToChangeAvatar,
-                style: context.mc.textLabel.copyWith(fontSize: 11),
+                style: McTextStyles.footnote(context),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: McSpacing.xl),
 
             McFormSection(
-              labelWidth: 68,
+              labelWidth: 84,
               footer: (_isPasswordDirty && !_isPasswordValid)
                   ? Text(
                       AppLocalizations.of(context).authPasswordRequirement,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: context.mc.destructive,
-                      ),
+                      style: TextStyle(color: context.mc.destructive),
                     )
                   : (_isAccountDirty && !_isAccountValid)
                   ? Text(
                       AppLocalizations.of(context).validatorEmailOrPhoneRequired,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: context.mc.destructive,
-                      ),
+                      style: TextStyle(color: context.mc.destructive),
                     )
                   : null,
               children: [
@@ -467,68 +457,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 28),
-
-            GestureDetector(
-              onTap: () => setState(() => _agreedToTerms = !_agreedToTerms),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    _agreedToTerms
-                        ? CupertinoIcons.checkmark_circle_fill
-                        : CupertinoIcons.circle,
-                    size: 20,
-                    color: _agreedToTerms
-                        ? context.mc.primary
-                        : context.mc.secondaryLabel,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: RichText(
-                      text: TextSpan(
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.mc.secondaryLabel,
-                        ),
-                        children: [
-                          TextSpan(
-                            text:
-                                '${AppLocalizations.of(context).authAgreeToTermsPrefix} ',
-                          ),
-                          TextSpan(
-                            text: AppLocalizations.of(context).termsOfService,
-                            style: TextStyle(
-                              color: context.mc.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            recognizer: TapGestureRecognizer()
-                              ..onTap = () => context.push(AppRoutePaths.terms),
-                          ),
-                          TextSpan(
-                            text: ' ${AppLocalizations.of(context).authAnd} ',
-                          ),
-                          TextSpan(
-                            text: AppLocalizations.of(context).privacyPolicy,
-                            style: TextStyle(
-                              color: context.mc.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            recognizer: TapGestureRecognizer()
-                              ..onTap = () =>
-                                  context.push(AppRoutePaths.privacy),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            const SizedBox(height: McSpacing.sm),
+            AuthAgreement(
+              value: _agreedToTerms,
+              onChanged: (value) => setState(() => _agreedToTerms = value),
             ),
-            const SizedBox(height: 20),
-
+            const SizedBox(height: McSpacing.sm),
             McButton.primary(
               onPressed: submitDisabled ? null : _submit,
+              loading: isSubmitting,
+              expand: true,
               child: Text(
                 isSubmitting
                     ? AppLocalizations.of(context).profileSaving

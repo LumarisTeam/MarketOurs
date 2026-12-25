@@ -16,10 +16,14 @@ import 'app_avatar.dart';
 import 'post_image_grid.dart';
 import 'thread_feed_item.dart';
 
+/// Feed row of a post. Place it in a section, which draws the card.
 class PostCard extends ConsumerWidget {
-  const PostCard({super.key, required this.post});
+  const PostCard({super.key, required this.post, this.subtitle});
 
   final PostDto post;
+
+  /// Extra line between the author and the title, such as a rank.
+  final Widget? subtitle;
   static const _shareService = ShareService();
 
   Future<void> _handleShare(BuildContext context) async {
@@ -174,7 +178,8 @@ class PostCard extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
             style: context.mc.textBody.copyWith(fontWeight: FontWeight.w600),
           ),
-          Row(
+          Wrap(
+            spacing: McSpacing.xs,
             children: [
               Text(
                 formatEditedRelativeDateTime(
@@ -182,37 +187,26 @@ class PostCard extends ConsumerWidget {
                   post.updatedAt,
                   l10n: l10n,
                 ),
-                style: context.mc.textLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                style: McTextStyles.footnote(context),
               ),
               if (post.ipLocation?.isNotEmpty == true)
-                ...[
-                  const SizedBox(width: 8),
-                  Text(post.ipLocation!, style: context.mc.textLabel)
-                ],
+                Text(post.ipLocation!, style: McTextStyles.footnote(context)),
             ],
           ),
         ],
       ),
+      subtitle: subtitle,
       onTap: openPost,
       actions: actions,
-      swipeActions: [
-        McSwipeActionItem(
-          label: l10n.share,
-          icon: CupertinoIcons.share,
-          onPressed: () => _handleShare(context),
-        ),
-      ],
       media: post.images?.isNotEmpty == true
           ? Padding(
-              padding: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.only(top: McSpacing.sm),
               child: PostImageGrid(
                 images: post.images!,
                 compact: true,
                 padding: const EdgeInsets.only(
                   left: ThreadFeedItem.defaultContentIndent,
-                  right: 16,
+                  right: McSpacing.md,
                 ),
                 heroTagPrefix: 'feed_${post.id}_',
               ),
@@ -221,7 +215,7 @@ class PostCard extends ConsumerWidget {
       footer: Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Wrap(
-          spacing: 20,
+          spacing: McSpacing.md,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _StatItem(
@@ -232,8 +226,8 @@ class PostCard extends ConsumerWidget {
               active: post.isLiked == true,
             ),
             CupertinoButton(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(44, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              minimumSize: Size.zero,
               onPressed: openPost,
               child: _StatItem(
                 icon: CupertinoIcons.chat_bubble,
@@ -242,12 +236,12 @@ class PostCard extends ConsumerWidget {
             ),
             _StatItem(icon: CupertinoIcons.eye, label: '${post.watch ?? 0}'),
             CupertinoButton(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(44, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              minimumSize: Size.zero,
               onPressed: () => _handleShare(context),
               child: Icon(
                 CupertinoIcons.share,
-                size: 18,
+                size: 16,
                 color: context.mc.secondaryLabel,
               ),
             ),
@@ -257,19 +251,13 @@ class PostCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 2),
-          Text(
-            title,
-            style: context.mc.textBody.copyWith(
-              fontWeight: FontWeight.w600,
-              height: 1.35,
-            ),
-          ),
+          const SizedBox(height: 6),
+          Text(title, style: McTextStyles.navTitle(context)),
           if (excerpt != null) ...[
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             Text(
               excerpt,
-              style: context.mc.textBody.copyWith(height: 1.5),
+              style: context.mc.textBody,
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
             ),
@@ -304,17 +292,14 @@ class _StatItem extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            color: resolvedColor,
-          ),
+          style: McTextStyles.footnote(context).copyWith(color: resolvedColor),
         ),
       ],
     );
   }
 }
 
+/// Post row without its author. Place it in a section, which draws the card.
 class SimplePostCard extends StatelessWidget {
   const SimplePostCard({super.key, required this.post});
 
@@ -324,92 +309,103 @@ class SimplePostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return McCard.elevated(
-      padding: EdgeInsets.zero,
-      onPressed: () => context.push(buildPostDetailLocation(post.id)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  post.title?.trim().isNotEmpty == true
-                      ? post.title!.trim()
-                      : l10n.postUnnamed,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: context.mc.foreground,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (post.content?.trim().isNotEmpty == true)
-                  Text(
-                    post.content!.trim(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      height: 1.5,
-                      color: context.mc.secondaryLabel,
+    final content = post.content?.trim() ?? '';
+    final images = post.images ?? const <String>[];
+
+    return McFadeButton(
+      onTap: () => context.push(buildPostDetailLocation(post.id)),
+      child: ColoredBox(
+        color: context.mc.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                McSpacing.md,
+                14,
+                McSpacing.md,
+                0,
+              ),
+              child: McSeparatorAnchor(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      post.title?.trim().isNotEmpty == true
+                          ? post.title!.trim()
+                          : l10n.postUnnamed,
+                      style: McTextStyles.navTitle(context),
                     ),
-                  )
-                else if (post.images?.isNotEmpty == true)
-                  PostImageGrid(
-                    images: post.images!,
-                    enableViewer: false,
-                    compact: true,
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(
-                  color: context.mc.border.withValues(alpha: 0.3),
+                    if (content.isNotEmpty) ...[
+                      const SizedBox(height: McSpacing.xxs),
+                      Text(
+                        content,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: McTextStyles.subhead(context)
+                            .copyWith(color: context.mc.secondaryLabel),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
-            child: Row(
-              children: [
-                _StatItem(
-                  icon: CupertinoIcons.heart,
-                  label: '${post.likes ?? 0}',
-                  active: false,
+            if (content.isEmpty && images.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: McSpacing.sm),
+                child: PostImageGrid(
+                  images: images,
+                  enableViewer: false,
+                  compact: true,
+                  padding: const EdgeInsets.symmetric(horizontal: McSpacing.md),
                 ),
-                const SizedBox(width: 24),
-                _StatItem(
-                  icon: CupertinoIcons.eye,
-                  label: '${post.watch ?? 0}',
-                ),
-                const SizedBox(width: 24),
-                Text(
-                  'IP属地: ${post.ipLocation?.isNotEmpty == true ? post.ipLocation! : '未知'}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: context.mc.secondaryLabel,
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                McSpacing.md,
+                0,
+                McSpacing.md,
+                McSpacing.xxs,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: McSpacing.lg,
+                      runSpacing: McSpacing.xxs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _StatItem(
+                          icon: CupertinoIcons.heart,
+                          label: '${post.likes ?? 0}',
+                        ),
+                        _StatItem(
+                          icon: CupertinoIcons.eye,
+                          label: '${post.watch ?? 0}',
+                        ),
+                        Text(
+                          'IP属地: ${post.ipLocation?.isNotEmpty == true ? post.ipLocation! : '未知'}',
+                          style: McTextStyles.footnote(context),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const Spacer(),
-                CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  minimumSize: Size.zero,
-                  onPressed: () => _handleShare(context),
-                  child: Icon(
-                    CupertinoIcons.share,
-                    size: 18,
-                    color: context.mc.secondaryLabel,
+                  CupertinoButton(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size.square(McSpacing.minTouchTarget),
+                    alignment: AlignmentDirectional.centerEnd,
+                    onPressed: () => _handleShare(context),
+                    child: Icon(
+                      CupertinoIcons.share,
+                      size: 18,
+                      color: context.mc.secondaryLabel,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

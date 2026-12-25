@@ -65,7 +65,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final loginButton = find.byType(McButton).first;
+      final loginButton = find.widgetWithText(McButton, '登录');
       final accountField = find.byType(McField).first;
       expect(
         tester.getSize(loginButton).width,
@@ -117,7 +117,7 @@ void main() {
 
     expect(find.text('首页'), findsWidgets);
     expect(find.text('热榜'), findsWidgets);
-    expect(find.byIcon(CupertinoIcons.plus_circle_fill), findsOneWidget);
+    expect(find.byIcon(CupertinoIcons.plus), findsOneWidget);
   });
 
   testWidgets('uses bottom navigation on phone width', (tester) async {
@@ -148,7 +148,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoTabBar), findsOneWidget);
+    expect(find.byType(McBottomBar), findsOneWidget);
     expect(
       find.byKey(const ValueKey('main-shell-tablet-side-navigation')),
       findsNothing,
@@ -190,7 +190,7 @@ void main() {
     );
 
     expect(sideNavigation, findsOneWidget);
-    expect(find.byType(CupertinoTabBar), findsNothing);
+    expect(find.byType(McBottomBar), findsNothing);
     expect(
       find.descendant(of: sideNavigation, matching: find.text('热榜')),
       findsNothing,
@@ -296,9 +296,9 @@ void main() {
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
     await tester.pumpAndSettle();
 
-    // The collapsed Cupertino navigation bar is 44 logical pixels tall, and
-    // the pinned tab bar must sit right below it instead of overlapping it.
-    expect(tester.getTopLeft(tabBar).dy, closeTo(44, 1));
+    // McAppBar is 56 logical pixels tall, and the pinned tab bar must sit right
+    // below it instead of overlapping it.
+    expect(tester.getTopLeft(tabBar).dy, closeTo(56, 1));
   });
 
   testWidgets('uses a readable single column home feed on desktop width', (
@@ -767,44 +767,42 @@ class _FakeTagFeedNotifier extends TagFeedNotifier {
 }
 
 class _TestAuthStorage implements AuthStorage {
-  _TestAuthStorage({AuthSession? session}) : _session = session;
+  _TestAuthStorage({this.session});
 
-  AuthSession? _session;
-
-  AuthSession? get session => _session;
+  AuthSession? session;
 
   @override
   Future<void> clear() async {
-    _session = null;
+    session = null;
   }
 
   @override
   Future<String?> readAccessToken() async {
-    return _session?.accessToken;
+    return session?.accessToken;
   }
 
   @override
   Future<String?> readRefreshToken() async {
-    return _session?.refreshToken;
+    return session?.refreshToken;
   }
 
   @override
   Future<AuthSession?> readSession() async {
-    return _session;
+    return session;
   }
 
   @override
   Future<void> saveTokens(TokenDto token) async {
-    _session = AuthSession(
+    session = AuthSession(
       accessToken: token.accessToken,
       refreshToken: token.refreshToken,
-      user: _session?.user,
+      user: session?.user,
     );
   }
 
   @override
   Future<void> saveUser(UserDto user) async {
-    _session = (_session ?? const AuthSession()).copyWith(user: user);
+    session = (session ?? const AuthSession()).copyWith(user: user);
   }
 }
 

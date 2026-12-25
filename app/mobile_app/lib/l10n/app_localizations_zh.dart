@@ -1699,4 +1699,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appUpdateDownloadOpened => '已在浏览器中打开下载链接';
+
+  @override
+  String get settingsLiquidGlass => '液态玻璃';
+
+  @override
+  String get settingsLiquidGlassDesc => '开启后使用液态玻璃视觉效果';
+
+  @override
+  String get settingsLiquidGlassUnsupported => '当前设备或系统设置不支持，将使用毛玻璃效果';
 }

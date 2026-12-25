@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show IconButton, Theme;
 import 'package:mobile_app/l10n/app_localizations.dart';
 
 import '../../components/app_avatar.dart';
@@ -17,6 +19,7 @@ import '../../router/app_router.dart';
 import '../../services/error_messages.dart';
 import '../../services/teacher_comment_service.dart';
 import '../../ui/app_responsive.dart';
+import '../../ui/app_slivers.dart';
 import '../../utils/date_formatters.dart';
 
 class TeacherCommentsScreen extends ConsumerStatefulWidget {
@@ -32,6 +35,10 @@ class TeacherCommentsScreen extends ConsumerStatefulWidget {
 class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
   static const _commentMaxLength = 2000;
   static const _pageSize = 20;
+
+  /// Lines the title and the controls up with AppSliverSection, whose maximum
+  /// width does not include the page margins.
+  static const _pageMaxWidth = 720 + 2 * McSpacing.xl;
 
   late final TeacherCommentService _service;
   String? get _courseName => widget.courseName?.trim();
@@ -272,6 +279,8 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
   Future<void> _openSubmitDialog() async {
     await showMcBottomSheet<void>(
       context: context,
+      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      scrollable: true,
       builder: (dialogContext) {
         var localStar = _star;
         var localSubmitting = false;
@@ -306,6 +315,31 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
     );
   }
 
+  Widget _buildBox(Widget child, {double top = 0, double bottom = 0}) =>
+      SliverToBoxAdapter(
+        child: AppResponsiveCenter(
+          maxWidth: _pageMaxWidth,
+          padding: AppResponsive.sliverPagePadding(
+            context,
+            top: top,
+            bottom: bottom,
+          ),
+          child: SizedBox(width: double.infinity, child: child),
+        ),
+      );
+
+  Widget _buildCentered(Widget child) => AppCenteredSliver(
+    child: AppResponsiveCenter(
+      maxWidth: _pageMaxWidth,
+      padding: AppResponsive.sliverPagePadding(
+        context,
+        top: 0,
+        bottom: McSpacing.xl,
+      ),
+      child: child,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     ref.listen<NavigationRefreshEvent?>(navigationRefreshTargetProvider, (
@@ -323,149 +357,176 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
         ?.value
         .user
         ?.id;
-    return CupertinoPageScaffold(
-      backgroundColor: context.mc.background,
-      child: CustomScrollView(
-        controller: _scrollController,
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        slivers: [
-          CupertinoSliverNavigationBar(
-            largeTitle: Text(
-              _isDetail ? _courseName ?? '' : l10n.teacherCommentsTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            leading: _isDetail
-                ? CupertinoButton(
-                    padding: EdgeInsets.zero,
-                    onPressed: () => context.canPop()
-                        ? context.pop()
-                        : context.go(AppRoutePaths.teacherComments),
-                    child: const Icon(CupertinoIcons.back),
-                  )
-                : null,
-            backgroundColor: context.mc.background.withValues(alpha: 0.94),
-            border: null,
-            trailing: CupertinoButton(
-              padding: EdgeInsets.zero,
-              onPressed: _openSubmitDialog,
-              child: Icon(
-                CupertinoIcons.plus_circle_fill,
-                size: 28,
-                color: context.mc.primary,
-              ),
+    final isEmpty = _isDetail ? _comments.isEmpty : _courses.isEmpty;
+    final loadError = _loadError;
+    return Theme(
+      data: Theme.of(
+        context,
+      ).copyWith(scaffoldBackgroundColor: context.mc.background),
+      child: McPageScaffold(
+        backgroundColor: context.mc.background,
+        title: _isDetail ? _courseName ?? '' : l10n.teacherCommentsTitle,
+      navigationBarStyle: _isDetail
+          ? McNavigationBarStyle.compact
+          : McNavigationBarStyle.large,
+      maxContentWidth: _pageMaxWidth,
+      scrollController: _scrollController,
+      onRefresh: () => _loadComments(_activeKeyword),
+      onBackPressed: _isDetail
+          ? () => context.canPop()
+                ? context.pop()
+                : context.go(AppRoutePaths.teacherComments)
+          : null,
+      trailing: IconButton(
+        color: context.mc.primary,
+        icon: const Icon(CupertinoIcons.plus),
+        tooltip: l10n.teacherCommentsCreateTitle,
+        onPressed: _openSubmitDialog,
+      ),
+      slivers: [
+        if (!_isDetail)
+          _buildBox(
+            top: McSpacing.md,
+            bottom: McSpacing.sm,
+            McSearchField(
+              key: const ValueKey('teacher-comments-search-field'),
+              controller: _searchController,
+              placeholder: l10n.teacherCommentsSearchPlaceholder,
+              onSubmitted: (value) => _loadComments(value),
+              onChanged: (value) {
+                if (value.trim().isEmpty && _activeKeyword.isNotEmpty) {
+                  _loadComments('');
+                }
+              },
             ),
           ),
-          CupertinoSliverRefreshControl(
-            onRefresh: () => _loadComments(_activeKeyword),
-          ),
-          if (!_isDetail)
-            SliverToBoxAdapter(
-              child: AppResponsiveCenter(
-                padding: AppResponsive.sliverPagePadding(
-                  context,
-                  top: 12,
-                  bottom: 8,
-                ),
-                child: CupertinoSearchTextField(
-                  key: const ValueKey('teacher-comments-search-field'),
-                  controller: _searchController,
-                  placeholder: l10n.teacherCommentsSearchPlaceholder,
-                  borderRadius: BorderRadius.circular(McRadii.md),
-                  backgroundColor: context.mc.secondary,
-                  onSubmitted: (value) => _loadComments(value),
-                  onChanged: (value) {
-                    if (value.trim().isEmpty && _activeKeyword.isNotEmpty) {
-                      _loadComments('');
-                    }
-                  },
-                ),
-              ),
+        if (_isLoading)
+          const AppCenteredSliver(child: CupertinoActivityIndicator(radius: 14))
+        else ...[
+          if (_isDetail && _summary != null && _summary!.totalCount > 0)
+            _buildBox(
+              top: McSpacing.md,
+              bottom: McSpacing.xl,
+              CourseRatingSummary(summary: _summary!),
             ),
-          if (_isLoading)
-            const SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(child: CupertinoActivityIndicator(radius: 14)),
+          if (isEmpty)
+            _buildCentered(
+              loadError != null
+                  ? McEmpty.retry(
+                      title: l10n.loadingFailed,
+                      description: loadError,
+                      retryLabel: l10n.retry,
+                      onRetry: () =>
+                          _loadComments(_activeKeyword, append: _failedAppend),
+                    )
+                  : McEmpty.placeholder(
+                      icon: CupertinoIcons.book,
+                      title: _isDetail
+                          ? l10n.teacherCommentsNoApprovedComments
+                          : l10n.courseCommentsEmpty,
+                      description: _isDetail
+                          ? l10n.courseCommentsAllTeachers
+                          : l10n.teacherCommentsSearchFirst,
+                    ),
             )
-          else ...[
-            if (_isDetail && _summary != null && _summary!.totalCount > 0)
-              SliverToBoxAdapter(
-                child: AppResponsiveCenter(
-                  padding: const EdgeInsets.all(16),
-                  child: CourseRatingSummary(summary: _summary!),
-                ),
-              ),
-            if ((_isDetail ? _comments.isEmpty : _courses.isEmpty) &&
-                _loadError == null)
-              AppResponsiveSliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                child: McEmpty.placeholder(
-                  icon: CupertinoIcons.book,
-                  title: _isDetail
-                      ? l10n.teacherCommentsNoApprovedComments
-                      : l10n.courseCommentsEmpty,
-                  description: _isDetail
-                      ? l10n.courseCommentsAllTeachers
-                      : l10n.teacherCommentsSearchFirst,
-                ),
-              ),
-            if (_isDetail)
-              AppResponsiveSliverPadding(
-                maxWidth: 720,
-                padding: const EdgeInsets.only(bottom: 24),
-                child: _CommentListSection(
-                  comments: _comments,
-                  isLoadingMore: _isLoadingMore,
-                  currentUserId: currentUserId,
-                  onEdit: _editComment,
-                  onDelete: _deleteComment,
-                ),
-              )
-            else
-              AppResponsiveSliverPadding(
-                maxWidth: 720,
-                padding: const EdgeInsets.only(bottom: 24),
-                child: Column(
-                  children: [
-                    for (final course in _courses)
-                      CourseSummaryCard(
+          else if (_isDetail) ...[
+            _buildBox(
+              McSectionHeader(title: Text(l10n.teacherCommentsTotalCount)),
+            ),
+            SliverLayoutBuilder(
+              key: const ValueKey('teacher-comment-feed-columns-1'),
+              builder: (context, constraints) {
+                final side = math.max(
+                  0.0,
+                  (constraints.crossAxisExtent - 720) / 2,
+                );
+                return SliverPadding(
+                  padding: EdgeInsets.fromLTRB(side, 0, side, McSpacing.xl),
+                  sliver: SliverList.builder(
+                    itemCount: _comments.length,
+                    itemBuilder: (context, index) {
+                      final comment = _comments[index];
+                      return _CommentCard(
+                        key: ValueKey(comment.key),
+                        comment: comment,
+                        isMine:
+                            currentUserId != null &&
+                            comment.userId == currentUserId,
+                        onEdit: () => _editComment(comment),
+                        onDelete: () => _deleteComment(comment),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          ] else ...[
+            SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final side = math.max(
+                  0.0,
+                  (constraints.crossAxisExtent - 720) / 2,
+                );
+                return SliverPadding(
+                  padding: EdgeInsets.fromLTRB(side, 0, side, McSpacing.xs),
+                  sliver: SliverList.builder(
+                    itemCount: _courses.length,
+                    itemBuilder: (context, index) {
+                      final course = _courses[index];
+                      return CourseSummaryCard(
                         key: ValueKey(course.courseName),
                         course: course,
                         onTap: () => _openCourse(course),
-                      ),
-                    if (_isLoadingMore) const CupertinoActivityIndicator(),
-                  ],
-                ),
-              ),
-            if (_loadError != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      Text(_loadError!, textAlign: TextAlign.center),
-                      CupertinoButton(
-                        onPressed: () => _loadComments(
-                          _activeKeyword,
-                          append: _failedAppend,
-                        ),
-                        child: Text(l10n.retry),
-                      ),
-                    ],
+                      );
+                    },
                   ),
-                ),
+                );
+              },
+            ),
+            _buildBox(
+              top: McSpacing.xs,
+              bottom: McSpacing.xl,
+              Text(
+                l10n.courseCommentsAllTeachers,
+                style: McTextStyles.footnote(context),
               ),
-            if (_hasMore && !_isLoadingMore && _loadError == null)
-              SliverToBoxAdapter(
-                child: CupertinoButton(
+            ),
+          ],
+          if (_isLoadingMore)
+            _buildBox(
+              bottom: McSpacing.xl,
+              const Center(child: CupertinoActivityIndicator()),
+            ),
+          if (loadError != null && !isEmpty)
+            _buildBox(
+              bottom: McSpacing.xl,
+              Column(
+                children: [
+                  Text(
+                    loadError,
+                    textAlign: TextAlign.center,
+                    style: McTextStyles.footnote(context),
+                  ),
+                  McButton.ghost(
+                    onPressed: () =>
+                        _loadComments(_activeKeyword, append: _failedAppend),
+                    child: Text(l10n.retry),
+                  ),
+                ],
+              ),
+            ),
+          if (_hasMore && !_isLoadingMore && loadError == null)
+            _buildBox(
+              bottom: McSpacing.xl,
+              Center(
+                child: McButton.ghost(
                   onPressed: _loadMore,
                   child: Text(l10n.postLoadMore),
                 ),
               ),
-          ],
+            ),
         ],
+      ],
       ),
     );
   }
@@ -498,10 +559,7 @@ class CourseSummaryCard extends StatelessWidget {
         ),
         child: Icon(CupertinoIcons.book, size: 20, color: context.mc.primary),
       ),
-      heading: Text(
-        course.courseName,
-        style: context.mc.textBody.copyWith(fontWeight: FontWeight.w600),
-      ),
+      heading: Text(course.courseName, style: McTextStyles.navTitle(context)),
       onTap: onTap,
       actions: [
         browse,
@@ -519,17 +577,9 @@ class CourseSummaryCard extends StatelessWidget {
           onPressed: onTap,
         ),
       ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${course.averageStar.toStringAsFixed(1)} / 5 · ${l10n.courseCommentsCount(course.totalCount)}',
-            style: context.mc.textBody,
-          ),
-          const SizedBox(height: 8),
-          Text(l10n.courseCommentsAllTeachers, style: context.mc.textLabel),
-          const SizedBox(height: 4),
-        ],
+      child: Text(
+        '${course.averageStar.toStringAsFixed(1)} / 5 · ${l10n.courseCommentsCount(course.totalCount)}',
+        style: context.mc.textMuted,
       ),
     );
   }
@@ -542,110 +592,74 @@ class CourseRatingSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return McCard.elevated(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${l10n.teacherCommentsAverageStar}: ${summary.averageStar.toStringAsFixed(1)} / 5',
-            style: context.mc.textSection,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            l10n.courseCommentsCount(summary.totalCount),
-            style: context.mc.textBody,
-          ),
-          const SizedBox(height: 6),
-          Text(l10n.courseCommentsAllTeachers, style: context.mc.textMuted),
-          const SizedBox(height: 16),
-          Text(l10n.courseCommentsDistribution, style: context.mc.textLabel),
-          for (final item in summary.starDistribution.reversed)
-            Semantics(
-              label:
-                  '${item.star} / 5: ${l10n.courseCommentsCount(item.count)}',
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 42,
-                      child: Text(
-                        '${item.star} ★',
-                        style: context.mc.textLabel,
-                      ),
-                    ),
-                    Expanded(
-                      child: Container(
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: context.mc.secondary,
-                          borderRadius: BorderRadius.circular(4),
+    final style = McTextStyles.footnote(context);
+    final sideWidth = MediaQuery.textScalerOf(context).scale(36);
+    return McSection(
+      header: Text(l10n.courseCommentsDistribution),
+      footer: Text(l10n.courseCommentsAllTeachers),
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(McSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${l10n.teacherCommentsAverageStar}: ${summary.averageStar.toStringAsFixed(1)} / 5',
+                style: McTextStyles.sectionTitle(context),
+              ),
+              Text(l10n.courseCommentsCount(summary.totalCount), style: style),
+              const SizedBox(height: McSpacing.sm),
+              for (final item in summary.starDistribution.reversed)
+                Semantics(
+                  label:
+                      '${item.star} / 5: ${l10n.courseCommentsCount(item.count)}',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: sideWidth,
+                          child: Text('${item.star} ★', style: style),
                         ),
-                        child: FractionallySizedBox(
-                          alignment: Alignment.centerLeft,
-                          widthFactor: summary.totalCount == 0
-                              ? 0
-                              : (item.count / summary.totalCount).clamp(0, 1),
-                          child: DecoratedBox(
+                        Expanded(
+                          child: Container(
+                            height: 8,
                             decoration: BoxDecoration(
-                              color: context.mc.primary,
-                              borderRadius: BorderRadius.circular(4),
+                              color: context.mc.secondary,
+                              borderRadius: McRadii.xsBorder,
+                            ),
+                            child: FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: summary.totalCount == 0
+                                  ? 0
+                                  : (item.count / summary.totalCount).clamp(
+                                      0,
+                                      1,
+                                    ),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: context.mc.primary,
+                                  borderRadius: McRadii.xsBorder,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                        SizedBox(
+                          width: sideWidth,
+                          child: Text(
+                            '${item.count}',
+                            textAlign: TextAlign.right,
+                            style: style,
+                          ),
+                        ),
+                      ],
                     ),
-                    SizedBox(
-                      width: 42,
-                      child: Text(
-                        '${item.count}',
-                        textAlign: TextAlign.right,
-                        style: context.mc.textLabel,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CommentListSection extends StatelessWidget {
-  const _CommentListSection({
-    required this.comments,
-    required this.isLoadingMore,
-    required this.currentUserId,
-    required this.onEdit,
-    required this.onDelete,
-  });
-
-  final List<TeacherCommentItem> comments;
-  final bool isLoadingMore;
-  final String? currentUserId;
-  final ValueChanged<TeacherCommentItem> onEdit;
-  final ValueChanged<TeacherCommentItem> onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      key: const ValueKey('teacher-comment-feed-columns-1'),
-      children: [
-        for (final comment in comments)
-          _CommentCard(
-            key: ValueKey(comment.key),
-            comment: comment,
-            isMine: currentUserId != null && comment.userId == currentUserId,
-            onEdit: () => onEdit(comment),
-            onDelete: () => onDelete(comment),
+            ],
           ),
-        if (isLoadingMore)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(child: CupertinoActivityIndicator()),
-          ),
+        ),
       ],
     );
   }
@@ -675,32 +689,33 @@ class _SubmitDialogContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        4,
-        20,
-        MediaQuery.viewInsetsOf(context).bottom + 20,
-      ),
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.teacherCommentsCreateTitle, style: context.mc.textSection),
-          const SizedBox(height: 4),
-          Text(l10n.teacherCommentsCreateSubtitle, style: context.mc.textMuted),
-          const SizedBox(height: 14),
-          if (!isAuthenticated)
-            CupertinoButton(
-              padding: EdgeInsets.zero,
+          Text(
+            l10n.teacherCommentsCreateTitle,
+            textAlign: TextAlign.center,
+            style: McTextStyles.navTitle(context),
+          ),
+          const SizedBox(height: McSpacing.md),
+          if (!isAuthenticated) ...[
+            Text(
+              l10n.teacherCommentsCreateSubtitle,
+              textAlign: TextAlign.center,
+              style: McTextStyles.footnote(context),
+            ),
+            const SizedBox(height: McSpacing.md),
+            McButton.primary(
+              expand: true,
               onPressed: () => context.go(AppRoutePaths.login),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(l10n.teacherCommentsLoginRequired),
-              ),
-            )
-          else ...[
+              child: Text(l10n.teacherCommentsLoginRequired),
+            ),
+          ] else ...[
             McFormSection(
+              footer: Text(l10n.teacherCommentsCreateSubtitle),
               children: [
                 McField.text(
                   controller: teacherController,
@@ -727,18 +742,12 @@ class _SubmitDialogContent extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: CupertinoButton.filled(
-                borderRadius: BorderRadius.circular(McRadii.lg),
-                onPressed: isSubmitting ? null : onSubmit,
-                child: isSubmitting
-                    ? const CupertinoActivityIndicator(
-                        color: CupertinoColors.white,
-                      )
-                    : Text(l10n.teacherCommentsSubmit),
-              ),
+            const SizedBox(height: McSpacing.md),
+            McButton.primary(
+              expand: true,
+              loading: isSubmitting,
+              onPressed: onSubmit,
+              child: Text(l10n.teacherCommentsSubmit),
             ),
           ],
         ],
@@ -786,13 +795,13 @@ class _CommentCard extends StatelessWidget {
         children: [
           Text(
             authorName,
-            style: context.mc.textBody.copyWith(fontWeight: FontWeight.w600),
+            style: McTextStyles.navTitle(context),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           Text(
             formatRelativeDateTime(comment.createdOn, l10n),
-            style: context.mc.textLabel,
+            style: McTextStyles.footnote(context),
           ),
         ],
       ),
@@ -840,11 +849,10 @@ class _CommentCard extends StatelessWidget {
               height: 1.35,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(commentText, style: context.mc.textBody.copyWith(height: 1.5)),
-          const SizedBox(height: 12),
+          const SizedBox(height: McSpacing.xxs),
+          Text(commentText, style: context.mc.textBody),
+          const SizedBox(height: McSpacing.xs),
           _StarRating(value: comment.star),
-          const SizedBox(height: 4),
         ],
       ),
     );

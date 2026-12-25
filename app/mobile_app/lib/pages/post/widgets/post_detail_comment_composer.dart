@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
@@ -238,245 +238,250 @@ class _PostDetailCommentComposerState extends State<PostDetailCommentComposer> {
         ? widget.reorderableEntries!.isNotEmpty
         : widget.localImages.isNotEmpty;
 
-    return McSmoothCorners.clip(
-      borderRadius: BorderRadius.circular(McRadii.xl),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          decoration: BoxDecoration(
-            color: context.mc.background.withValues(alpha: 0.88),
-            border: Border(
-              top: BorderSide(color: context.mc.border.withValues(alpha: 0.35)),
-            ),
-          ),
-          child: Align(
-            alignment: Alignment.center,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: AppResponsive.readableMaxWidth(
-                  context,
-                  fallback: 820,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.replyTargetName != null) ...[
-                    Row(
-                      children: [
-                        Icon(
-                          CupertinoIcons.reply,
-                          size: 14,
-                          color: context.mc.primary,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            widget.replyTargetName!.isEmpty
-                                ? AppLocalizations.of(context).replyComment
-                                : '@${widget.replyTargetName}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: context.mc.primary,
-                            ),
-                          ),
-                        ),
-                        CupertinoButton(
-                          padding: EdgeInsets.zero,
-                          minimumSize: const Size(28, 28),
-                          onPressed: widget.isWorking
-                              ? null
-                              : widget.onCancelReply,
-                          child: Icon(
-                            CupertinoIcons.xmark_circle_fill,
-                            size: 18,
-                            color: context.mc.secondaryLabel,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  if (useReorderable)
-                    EditableImageWrap(
-                      reorderable: true,
-                      entries: widget.reorderableEntries,
-                      onReorder: widget.onReorderImages,
-                      onRemoveEntry: widget.onRemoveImageEntry,
-                      tileSize: 72,
+    final isLiquid = McGlassTheme.isLiquid(context);
+    final controlFill = isLiquid
+        ? McGlass.controlFillOf(context)
+        : context.mc.secondary;
+    final media = MediaQuery.of(context);
+
+    return McGlass(
+      radius: McRadii.xl,
+      color: context.mc.background.withValues(alpha: 0.88),
+      side: BorderSide(
+        color: context.mc.border.withValues(alpha: 0.35),
+        width: 0.5,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Align(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: AppResponsive.readableMaxWidth(context, fallback: 820),
+              // On small phones all emojis do not fit below the app bar.
+              maxHeight: _showEmojiPanel
+                  ? math.max(
+                      0,
+                      media.size.height -
+                          media.padding.vertical -
+                          media.viewInsets.bottom -
+                          48,
                     )
-                  else
-                    EditableImageWrap(
-                      localImages: widget.localImages.cast(),
-                      onRemoveLocal: widget.onRemoveLocal,
-                      tileSize: 72,
-                    ),
-                  if (hasImages) const SizedBox(height: 10),
-                  if (widget.uploadProgress != null) ...[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(McRadii.sm),
-                      child: Container(
-                        height: 5,
-                        color: context.mc.secondary,
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: widget.uploadProgress!.clamp(0.0, 1.0),
-                          child: Container(
-                            height: 5,
+                  : double.infinity,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.replyTargetName != null) ...[
+                  Row(
+                    children: [
+                      Icon(
+                        CupertinoIcons.reply,
+                        size: 14,
+                        color: context.mc.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          widget.replyTargetName!.isEmpty
+                              ? AppLocalizations.of(context).replyComment
+                              : '@${widget.replyTargetName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: McTextStyles.footnote(context).copyWith(
+                            fontWeight: FontWeight.w600,
                             color: context.mc.primary,
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: context.mc.secondary,
-                          borderRadius: BorderRadius.circular(McRadii.pill),
-                        ),
-                        child: CupertinoButton(
-                          padding: EdgeInsets.zero,
-                          onPressed: widget.onPickImages,
-                          child: Icon(
-                            CupertinoIcons.add,
-                            size: 20,
-                            color: context.mc.foreground.withValues(
-                              alpha: widget.onPickImages == null ? 0.35 : 0.85,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          curve: Curves.easeOut,
-                          constraints: const BoxConstraints(minHeight: 44),
-                          decoration: BoxDecoration(
-                            color: context.mc.secondary,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color:
-                                  (_focusNode.hasFocus
-                                          ? context.mc.primary
-                                          : context.mc.border)
-                                      .withValues(
-                                        alpha: _focusNode.hasFocus
-                                            ? 0.35
-                                            : 0.45,
-                                      ),
-                            ),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: CupertinoTextField(
-                                  controller: widget.controller,
-                                  focusNode: _focusNode,
-                                  onTapOutside: (_) => _focusNode.unfocus(),
-                                  placeholder: widget.replyTargetName == null
-                                      ? AppLocalizations.of(context)
-                                            .postWriteComment
-                                      : AppLocalizations.of(context).replyHint,
-                                  placeholderStyle: TextStyle(
-                                    fontSize: 14,
-                                    color: context.mc.secondaryLabel,
-                                  ),
-                                  decoration: null,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    color: context.mc.foreground,
-                                  ),
-                                  keyboardType: TextInputType.multiline,
-                                  minLines: 1,
-                                  maxLines: 5,
-                                  textInputAction: TextInputAction.newline,
-                                  cursorColor: context.mc.primary,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 11,
-                                  ),
-                                  inputFormatters: [
-                                    LengthLimitingTextInputFormatter(
-                                      DtoLimits.commentContentMax,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              CupertinoButton(
-                                padding: EdgeInsets.zero,
-                                minimumSize: const Size(28, 28),
-                                onPressed: _toggleEmojiPanel,
-                                child: Icon(
-                                  _showEmojiPanel
-                                      ? CupertinoIcons.keyboard
-                                      : CupertinoIcons.smiley,
-                                  size: 20,
-                                  color: _showEmojiPanel
-                                      ? context.mc.primary
-                                      : context.mc.secondaryLabel,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
                       CupertinoButton(
                         padding: EdgeInsets.zero,
-                        minimumSize: const Size(40, 40),
-                        borderRadius: BorderRadius.circular(8),
-                        onPressed: widget.isWorking ? null : _handleSubmit,
+                        minimumSize: const Size(28, 28),
+                        onPressed: widget.isWorking
+                            ? null
+                            : widget.onCancelReply,
                         child: Icon(
-                          CupertinoIcons.paperplane_fill,
-                          size: 20,
-                          color: context.mc.primary.withValues(
-                            alpha: widget.isWorking ? 0.35 : 1,
-                          ),
+                          CupertinoIcons.xmark_circle_fill,
+                          size: 18,
+                          color: context.mc.secondaryLabel,
                         ),
                       ),
                     ],
                   ),
-                  if (_showEmojiPanel) ...[
-                    const SizedBox(height: 12),
+                  const SizedBox(height: McSpacing.xs),
+                ],
+                if (useReorderable)
+                  EditableImageWrap(
+                    reorderable: true,
+                    entries: widget.reorderableEntries,
+                    onReorder: widget.onReorderImages,
+                    onRemoveEntry: widget.onRemoveImageEntry,
+                    tileSize: 72,
+                  )
+                else
+                  EditableImageWrap(
+                    localImages: widget.localImages.cast(),
+                    onRemoveLocal: widget.onRemoveLocal,
+                    tileSize: 72,
+                  ),
+                if (hasImages) const SizedBox(height: McSpacing.sm),
+                if (widget.uploadProgress != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(McRadii.sm),
+                    child: Container(
+                      height: 5,
+                      color: controlFill,
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: widget.uploadProgress!.clamp(0.0, 1.0),
+                        child: Container(height: 5, color: context.mc.primary),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: McSpacing.sm),
+                ],
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
                     Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: controlFill,
+                        borderRadius: BorderRadius.circular(McRadii.pill),
+                      ),
+                      child: CupertinoButton(
+                        padding: EdgeInsets.zero,
+                        onPressed: widget.onPickImages,
+                        child: Icon(
+                          CupertinoIcons.add,
+                          size: 20,
+                          color: context.mc.foreground.withValues(
+                            alpha: widget.onPickImages == null ? 0.35 : 0.85,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: McSpacing.xs),
+                    Expanded(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOut,
+                        constraints: const BoxConstraints(minHeight: 44),
+                        decoration: BoxDecoration(
+                          color: controlFill,
+                          borderRadius: BorderRadius.circular(
+                            isLiquid ? 22 : McRadii.control,
+                          ),
+                          border: Border.all(
+                            color:
+                                (_focusNode.hasFocus
+                                        ? context.mc.primary
+                                        : context.mc.border)
+                                    .withValues(
+                                      alpha: _focusNode.hasFocus ? 0.35 : 0.45,
+                                    ),
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: CupertinoTextField(
+                                controller: widget.controller,
+                                focusNode: _focusNode,
+                                onTapOutside: (_) => _focusNode.unfocus(),
+                                placeholder: widget.replyTargetName == null
+                                    ? AppLocalizations.of(context)
+                                          .postWriteComment
+                                    : AppLocalizations.of(context).replyHint,
+                                placeholderStyle: McTextStyles.subhead(context)
+                                    .copyWith(color: context.mc.secondaryLabel),
+                                decoration: null,
+                                style: McTextStyles.subhead(context),
+                                keyboardType: TextInputType.multiline,
+                                minLines: 1,
+                                maxLines: 5,
+                                textInputAction: TextInputAction.newline,
+                                cursorColor: context.mc.primary,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 11,
+                                ),
+                                inputFormatters: [
+                                  LengthLimitingTextInputFormatter(
+                                    DtoLimits.commentContentMax,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            CupertinoButton(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(28, 28),
+                              onPressed: _toggleEmojiPanel,
+                              child: Icon(
+                                _showEmojiPanel
+                                    ? CupertinoIcons.keyboard
+                                    : CupertinoIcons.smiley,
+                                size: 20,
+                                color: _showEmojiPanel
+                                    ? context.mc.primary
+                                    : context.mc.secondaryLabel,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(40, 40),
+                      borderRadius: BorderRadius.circular(8),
+                      onPressed: widget.isWorking ? null : _handleSubmit,
+                      child: Icon(
+                        CupertinoIcons.paperplane_fill,
+                        size: 20,
+                        color: context.mc.primary.withValues(
+                          alpha: widget.isWorking ? 0.35 : 1,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_showEmojiPanel) ...[
+                  const SizedBox(height: McSpacing.sm),
+                  Flexible(
+                    child: Container(
                       width: double.infinity,
                       padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
                       decoration: BoxDecoration(
-                        color: context.mc.secondary,
+                        color: controlFill,
                         borderRadius: BorderRadius.circular(McRadii.lg),
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: _commentComposerEmojis
-                                .map(
-                                  (emoji) => CupertinoButton(
-                                    padding: EdgeInsets.zero,
-                                    minimumSize: const Size(40, 40),
-                                    onPressed: () => _insertEmoji(emoji),
-                                    child: Text(
-                                      emoji,
-                                      style: const TextStyle(fontSize: 24),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
+                          Flexible(
+                            child: SingleChildScrollView(
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: _commentComposerEmojis
+                                    .map(
+                                      (emoji) => CupertinoButton(
+                                        padding: EdgeInsets.zero,
+                                        minimumSize: const Size(40, 40),
+                                        onPressed: () => _insertEmoji(emoji),
+                                        child: Text(
+                                          emoji,
+                                          style: const TextStyle(fontSize: 24),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ),
                           ),
                           const SizedBox(height: 6),
                           Row(
@@ -491,26 +496,14 @@ class _PostDetailCommentComposerState extends State<PostDetailCommentComposer> {
                                 ),
                               ),
                               const Spacer(),
-                              CupertinoButton(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                color: context.mc.primary,
-                                borderRadius: BorderRadius.circular(
-                                  McRadii.pill,
-                                ),
+                              McButton.primary(
+                                size: McButtonSize.medium,
                                 onPressed: widget.isWorking
                                     ? null
                                     : _handleSubmit,
                                 child: Text(
                                   AppLocalizations.of(context)
                                       .postCreatePublish,
-                                  style: TextStyle(
-                                    color: context.mc.primaryForeground,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                  ),
                                 ),
                               ),
                             ],
@@ -518,9 +511,9 @@ class _PostDetailCommentComposerState extends State<PostDetailCommentComposer> {
                         ],
                       ),
                     ),
-                  ],
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
         ),

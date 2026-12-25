@@ -12,7 +12,7 @@ import '../services/image_cache_manager.dart';
 ///
 /// A single image renders as a rounded standalone card aligned to the leading
 /// edge of [padding]. Multiple images render in a uniform-height horizontal
-/// strip so the next photo peeks in and scrolls edge-to-edge across the feed.
+/// strip so the next photo peeks in and scrolls to both edges of its parent.
 class PostImageGrid extends StatelessWidget {
   const PostImageGrid({
     super.key,

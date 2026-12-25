@@ -89,7 +89,8 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
     return AuthScaffold(
       title: AppLocalizations.of(context).authResetPassword,
       footer: Center(
-        child: CupertinoButton(
+        child: McButton.ghost(
+          size: McButtonSize.large,
           onPressed: isSubmitting
               ? null
               : () => context.go(AppRoutePaths.forgotPassword),
@@ -149,9 +150,11 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: McSpacing.xl),
             McButton.primary(
               onPressed: isSubmitting ? null : _submit,
+              loading: isSubmitting,
+              expand: true,
               child: Text(
                 isSubmitting
                     ? AppLocalizations.of(context).profileSaving

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:flutter/gestures.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 import 'package:mobile_app/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +11,7 @@ import '../../services/auth_service.dart' show CaptchaScene;
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/error_messages.dart';
+import 'auth_agreement.dart';
 import 'auth_scaffold.dart';
 import 'password_form_field.dart';
 
@@ -188,16 +188,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     return AuthScaffold(
       title: AppLocalizations.of(context).authLogin,
-      useCard: false,
       footer: Center(
-        child: CupertinoButton(
+        child: McButton.ghost(
+          size: McButtonSize.large,
           onPressed: isSubmitting
               ? null
               : () => context.go(AppRoutePaths.register),
-          child: Text(
-            AppLocalizations.of(context).authNoAccount,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-          ),
+          child: Text(AppLocalizations.of(context).authNoAccount),
         ),
       ),
       child: Form(
@@ -205,7 +202,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            CupertinoSlidingSegmentedControl<_LoginMode>(
+            McSegmentedControl<_LoginMode>(
               padding: const EdgeInsets.all(4),
               groupValue: _loginMode,
               onValueChanged: (value) {
@@ -214,27 +211,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               children: {
                 _LoginMode.password: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    AppLocalizations.of(context).authPasswordLogin,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  child: Text(AppLocalizations.of(context).authPasswordLogin),
                 ),
                 _LoginMode.otp: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    AppLocalizations.of(context).authCodeLogin,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  child: Text(AppLocalizations.of(context).authCodeLogin),
                 ),
               },
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: McSpacing.xl),
             McFormSection(
               labelWidth: 68,
               children: [
@@ -272,192 +257,95 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
               ],
             ),
-            if (_loginMode == _LoginMode.password) ...[
-              const SizedBox(height: 8),
+            if (_loginMode == _LoginMode.password)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: CupertinoButton(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 4,
-                  ),
-                  minimumSize: Size.zero,
+                child: McButton.ghost(
+                  size: McButtonSize.large,
+                  padding: const EdgeInsets.symmetric(horizontal: McSpacing.md),
                   onPressed: isSubmitting
                       ? null
                       : () => context.go(AppRoutePaths.forgotPassword),
                   child: Text(
                     AppLocalizations.of(context).authForgotPasswordPrompt,
-                    style: TextStyle(
-                      color: context.mc.primary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
                   ),
                 ),
+              )
+            else ...[
+              const SizedBox(height: McSpacing.xl),
+              McSectionHeader(
+                title: Text(AppLocalizations.of(context).authVerificationCode),
               ),
-            ] else ...[
-              const SizedBox(height: 20),
-              Text(
-                AppLocalizations.of(context).authVerificationCode,
-                style: McTextStyles.footnote(context),
-              ),
-              const SizedBox(height: 8),
-              McCodeField(
-                controller: _otpController,
-                enabled: !isSubmitting,
-                semanticLabel: AppLocalizations.of(context)
-                    .authVerificationCode,
-                onFieldSubmitted: (_) => isSubmitting ? null : _submit(),
-                footer: CupertinoButton(
-                  minimumSize: const Size(44, 44),
-                  padding: const EdgeInsetsDirectional.only(start: 12),
-                  onPressed: isSubmitting || _isSendingCode || _countdown > 0
-                      ? null
-                      : _sendCode,
-                  child: Text(
-                    _isSendingCode
-                        ? AppLocalizations.of(context).profileSaving
-                        : _countdown > 0
-                        ? '${_countdown}s'
-                        : AppLocalizations.of(context).authSendCode,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+              McCard.elevated(
+                // The button below the cells brings its own space.
+                padding: const EdgeInsets.fromLTRB(
+                  McSpacing.md,
+                  McSpacing.sm,
+                  McSpacing.md,
+                  McSpacing.xxs,
+                ),
+                child: McCodeField(
+                  controller: _otpController,
+                  enabled: !isSubmitting,
+                  semanticLabel: AppLocalizations.of(context)
+                      .authVerificationCode,
+                  onFieldSubmitted: (_) => isSubmitting ? null : _submit(),
+                  footer: Center(
+                    child: McButton.ghost(
+                      size: McButtonSize.large,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: McSpacing.md,
+                      ),
+                      onPressed: isSubmitting || _isSendingCode || _countdown > 0
+                          ? null
+                          : _sendCode,
+                      child: Text(
+                        _isSendingCode
+                            ? AppLocalizations.of(context).profileSaving
+                            : _countdown > 0
+                            ? '${_countdown}s'
+                            : AppLocalizations.of(context).authSendCode,
+                      ),
                     ),
                   ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return AppLocalizations.of(context).validatorCodeRequired;
+                    }
+                    return null;
+                  },
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return AppLocalizations.of(context).validatorCodeRequired;
-                  }
-                  return null;
-                },
               ),
+              const SizedBox(height: McSpacing.sm),
             ],
-            const SizedBox(height: 24),
-
-            Semantics(
-              checked: _agreedToTerms,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _agreedToTerms = !_agreedToTerms),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        _agreedToTerms
-                            ? CupertinoIcons.checkmark_circle_fill
-                            : CupertinoIcons.circle,
-                        size: 20,
-                        color: _agreedToTerms
-                            ? context.mc.primary
-                            : context.mc.secondaryLabel,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: RichText(
-                          text: TextSpan(
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.6,
-                              color: context.mc.secondaryLabel,
-                            ),
-                            children: [
-                              TextSpan(
-                                text:
-                                    '${AppLocalizations.of(context).authAgreeToTermsPrefix} ',
-                              ),
-                              TextSpan(
-                                text: AppLocalizations.of(context)
-                                    .termsOfService,
-                                style: TextStyle(
-                                  color: context.mc.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                recognizer: TapGestureRecognizer()
-                                  ..onTap = () =>
-                                      context.push(AppRoutePaths.terms),
-                              ),
-                              TextSpan(
-                                text:
-                                    ' ${AppLocalizations.of(context).authAnd} ',
-                              ),
-                              TextSpan(
-                                text: AppLocalizations.of(context)
-                                    .privacyPolicy,
-                                style: TextStyle(
-                                  color: context.mc.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                recognizer: TapGestureRecognizer()
-                                  ..onTap = () =>
-                                      context.push(AppRoutePaths.privacy),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            AuthAgreement(
+              value: _agreedToTerms,
+              onChanged: (value) => setState(() => _agreedToTerms = value),
             ),
-            const SizedBox(height: 16),
-
+            const SizedBox(height: McSpacing.sm),
             McButton.primary(
               onPressed: isSubmitting || !_agreedToTerms ? null : _submit,
-              radius: 14,
-              child: SizedBox(
-                width: double.infinity,
-                child: Center(
-                  child: isSubmitting
-                      ? const CupertinoActivityIndicator()
-                      : Text(AppLocalizations.of(context).authLogin),
-                ),
-              ),
+              loading: isSubmitting,
+              expand: true,
+              child: Text(AppLocalizations.of(context).authLogin),
             ),
-            const SizedBox(height: 32),
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    height: 1,
-                    color: context.mc.border.withValues(alpha: 0.3),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    AppLocalizations.of(context).oauthOtherMethods,
-                    style: context.mc.textLabel.copyWith(fontSize: 12),
-                  ),
-                ),
-                Expanded(
-                  child: Container(
-                    height: 1,
-                    color: context.mc.border.withValues(alpha: 0.3),
-                  ),
-                ),
-              ],
+            const SizedBox(height: McSpacing.xl),
+            McSectionHeader(
+              title: Text(AppLocalizations.of(context).oauthOtherMethods),
             ),
-            const SizedBox(height: 24),
             Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: McSpacing.sm,
               children: [
                 _SocialButton(
                   icon: CupertinoIcons.person_circle,
                   label: 'Ours',
                   onPressed: () => _handleOAuthLogin('Ours'),
                 ),
-                const SizedBox(width: 32),
                 _SocialButton(
                   icon: CupertinoIcons.globe,
                   label: 'Google',
                   onPressed: () => _handleOAuthLogin('Google'),
                 ),
-                const SizedBox(width: 32),
                 _SocialButton(
                   icon: CupertinoIcons.cloud,
                   label: 'GitHub',
@@ -484,24 +372,25 @@ class _SocialButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoButton(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-      onPressed: onPressed,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: context.mc.secondary,
-              borderRadius: BorderRadius.circular(16),
+    return Expanded(
+      child: McCard.elevated(
+        padding: const EdgeInsets.symmetric(
+          horizontal: McSpacing.xs,
+          vertical: McSpacing.md,
+        ),
+        onPressed: onPressed,
+        child: Column(
+          children: [
+            Icon(icon, color: context.mc.primary),
+            const SizedBox(height: McSpacing.xs),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: McTextStyles.footnote(context),
             ),
-            child: Icon(icon, size: 24, color: context.mc.foreground),
-          ),
-          const SizedBox(height: 8),
-          Text(label, style: context.mc.textLabel.copyWith(fontSize: 12)),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -99,14 +99,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     return AuthScaffold(
       title: AppLocalizations.of(context).authForgotPassword,
       footer: Center(
-        child: CupertinoButton(
+        child: McButton.ghost(
+          size: McButtonSize.large,
           onPressed: isSubmitting
               ? null
               : () => context.go(AppRoutePaths.login),
-          child: Text(
-            AppLocalizations.of(context).authAlreadyHaveAccount,
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
+          child: Text(AppLocalizations.of(context).authAlreadyHaveAccount),
         ),
       ),
       child: Form(
@@ -132,9 +130,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: McSpacing.xl),
             McButton.primary(
               onPressed: isSubmitting ? null : _submit,
+              loading: isSubmitting,
+              expand: true,
               child: Text(
                 isSubmitting
                     ? AppLocalizations.of(context).profileSaving

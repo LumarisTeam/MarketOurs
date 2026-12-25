@@ -163,14 +163,12 @@ class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
     return AuthScaffold(
       title: AppLocalizations.of(context).authRegisterVerifyTitle,
       footer: Center(
-        child: CupertinoButton(
+        child: McButton.ghost(
+          size: McButtonSize.large,
           onPressed: isSubmitting
               ? null
               : () => context.go(AppRoutePaths.register),
-          child: Text(
-            AppLocalizations.of(context).goBack,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
+          child: Text(AppLocalizations.of(context).goBack),
         ),
       ),
       child: Form(
@@ -180,58 +178,64 @@ class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
           children: [
             // Account confirmation
             if (widget.account != null && widget.account!.isNotEmpty) ...[
-              Center(
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: McSpacing.md),
                 child: Text(
                   AppLocalizations.of(context)
                       .codeSentToAccount(widget.account!),
-                  style: context.mc.textLabel,
-                  textAlign: TextAlign.center,
+                  style: McTextStyles.footnote(context),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: McSpacing.sm),
             ],
 
             // Code input
-            McCodeField(
-              controller: _codeController,
-              enabled: !isSubmitting,
-              semanticLabel: AppLocalizations.of(context).authVerificationCode,
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return AppLocalizations.of(context).validatorCodeRequired;
-                }
-                if (value.trim().length != 6) {
-                  return AppLocalizations.of(context).authCodePlaceholder;
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 20),
-
-            // Resend button
-            Center(
-              child: CupertinoButton(
-                onPressed: isSubmitting || _countdown > 0 ? null : _resendCode,
-                padding: EdgeInsets.zero,
-                child: Text(
-                  _countdown > 0
-                      ? AppLocalizations.of(context)
-                            .codeResendAfterSeconds(_countdown)
-                      : AppLocalizations.of(context).authResendCode,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: _countdown > 0
-                        ? context.mc.secondaryLabel
-                        : context.mc.primary,
+            McCard.elevated(
+              // The button below the cells brings its own space.
+              padding: const EdgeInsets.fromLTRB(
+                McSpacing.md,
+                McSpacing.sm,
+                McSpacing.md,
+                McSpacing.xxs,
+              ),
+              child: McCodeField(
+                controller: _codeController,
+                enabled: !isSubmitting,
+                semanticLabel: AppLocalizations.of(context).authVerificationCode,
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return AppLocalizations.of(context).validatorCodeRequired;
+                  }
+                  if (value.trim().length != 6) {
+                    return AppLocalizations.of(context).authCodePlaceholder;
+                  }
+                  return null;
+                },
+                footer: Center(
+                  child: McButton.ghost(
+                    size: McButtonSize.large,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: McSpacing.md,
+                    ),
+                    onPressed: isSubmitting || _countdown > 0
+                        ? null
+                        : _resendCode,
+                    child: Text(
+                      _countdown > 0
+                          ? AppLocalizations.of(context)
+                                .codeResendAfterSeconds(_countdown)
+                          : AppLocalizations.of(context).authResendCode,
+                    ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: McSpacing.xl),
 
             McButton.primary(
               onPressed: isSubmitting || !_isCodeValid ? null : _submit,
+              loading: isSubmitting,
+              expand: true,
               child: Text(
                 isSubmitting
                     ? AppLocalizations.of(context).profileSaving

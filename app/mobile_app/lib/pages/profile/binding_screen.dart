@@ -23,14 +23,12 @@ class BindingScreen extends ConsumerWidget {
     return McPageScaffold(
       title: AppLocalizations.of(context).bindingTitle,
       navigationBarStyle: McNavigationBarStyle.compact,
+      onRefresh: () =>
+          ref.read(authControllerProvider.notifier).refreshProfile(),
       slivers: [
-        CupertinoSliverRefreshControl(
-          onRefresh: () =>
-              ref.read(authControllerProvider.notifier).refreshProfile(),
-        ),
         SliverToBoxAdapter(
           child: AppResponsiveCenter(
-            padding: AppResponsive.sliverPagePadding(context, bottom: 32),
+            padding: AppResponsive.sliverPagePadding(context),
             child: _BindingSection(user: user),
           ),
         ),
@@ -73,36 +71,15 @@ class _BindingSection extends StatelessWidget {
       ),
     ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return McSection(
+      footer: Text(AppLocalizations.of(context).bindingSubtitle),
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 8, bottom: 12),
-          child: Text(
-            AppLocalizations.of(context).bindingSubtitle,
-            style: context.mc.textMuted,
+        for (final provider in providers)
+          _BindingRow(
+            provider: provider,
+            onBind: () => _handleBind(context, provider.name),
+            onUnbind: () => _handleUnbind(context, provider),
           ),
-        ),
-        McCard.elevated(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Column(
-            children: [
-              for (int i = 0; i < providers.length; i++) ...[
-                if (i > 0)
-                  Container(
-                    height: 1,
-                    margin: const EdgeInsets.only(left: 44),
-                    color: context.mc.border.withValues(alpha: 0.3),
-                  ),
-                _BindingRow(
-                  provider: providers[i],
-                  onBind: () => _handleBind(context, providers[i].name),
-                  onUnbind: () => _handleUnbind(context, providers[i]),
-                ),
-              ],
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -201,47 +178,23 @@ class _BindingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = McColorManager.generateSoftColor(
-      provider.name,
-      isDark: CupertinoTheme.of(context).brightness == Brightness.dark,
-    );
     return McListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-      leading: Icon(provider.icon, size: 20, color: color),
-      title: Text(
-        provider.name,
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-      ),
+      leading: Icon(provider.icon, color: context.mc.primary),
+      title: Text(provider.name),
       subtitle: provider.isBound
           ? Text(AppLocalizations.of(context).bindingBound)
           : null,
-      trailing: provider.isBound
-          ? CupertinoButton(
-              padding: EdgeInsets.zero,
-              minimumSize: Size.zero,
-              onPressed: onUnbind,
-              child: Text(
+      trailing: McButton.ghost(
+        size: McButtonSize.small,
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        onPressed: provider.isBound ? onUnbind : onBind,
+        child: provider.isBound
+            ? Text(
                 AppLocalizations.of(context).bindingUnbind,
-                style: TextStyle(
-                  color: context.mc.destructive,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            )
-          : CupertinoButton(
-              padding: EdgeInsets.zero,
-              minimumSize: Size.zero,
-              onPressed: onBind,
-              child: Text(
-                AppLocalizations.of(context).bindingGoBind,
-                style: TextStyle(
-                  color: context.mc.primary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+                style: TextStyle(color: context.mc.destructive),
+              )
+            : Text(AppLocalizations.of(context).bindingGoBind),
+      ),
     );
   }
 }
@@ -273,6 +226,12 @@ class _UnbindThirdPartyDialog extends ConsumerStatefulWidget {
 
 class _UnbindThirdPartyDialogState
     extends ConsumerState<_UnbindThirdPartyDialog> {
+  // The default padding wraps the labels on a 320pt wide phone.
+  static const _actionPadding = EdgeInsets.symmetric(
+    vertical: 14,
+    horizontal: 8,
+  );
+
   final _codeController = TextEditingController();
   Timer? _timer;
   int _countdown = 0;
@@ -407,16 +366,13 @@ class _UnbindThirdPartyDialogState
           style: context.mc.textMuted,
           textAlign: TextAlign.center,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: McSpacing.sm),
         if (_channels.length > 1)
-          CupertinoSlidingSegmentedControl<String>(
+          McSegmentedControl<String>(
             groupValue: channel?.id,
             children: {
               for (final item in _channels)
-                item.id: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(item.label),
-                ),
+                item.id: Text(item.label),
             },
             onValueChanged: (value) {
               if (_isSubmitting || _isSending || value == null) return;
@@ -431,11 +387,11 @@ class _UnbindThirdPartyDialogState
             },
           ),
         if (channel != null) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: McSpacing.sm),
           Row(
             children: [
               Icon(channel.icon, size: 16, color: context.mc.primary),
-              const SizedBox(width: 6),
+              const SizedBox(width: McSpacing.xs),
               Expanded(
                 child: Text(
                   channel.destination,
@@ -447,13 +403,13 @@ class _UnbindThirdPartyDialogState
             ],
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: McSpacing.sm),
         McCodeField(
           controller: _codeController,
           onFieldSubmitted: (_) => _submit(),
-          footer: CupertinoButton(
+          footer: McButton.ghost(
+            size: McButtonSize.small,
             padding: EdgeInsets.zero,
-            minimumSize: Size.zero,
             onPressed: _isSending || _countdown > 0 || channel == null
                 ? null
                 : _sendCode,
@@ -463,44 +419,43 @@ class _UnbindThirdPartyDialogState
                   : _isSending
                   ? AppLocalizations.of(context).bindingSending
                   : AppLocalizations.of(context).bindingSendCode,
-              style: TextStyle(
-                color: context.mc.primary,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
             ),
           ),
         ),
         if (_errorMessage != null) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: McSpacing.xs),
           Text(
             _errorMessage!,
-            style: TextStyle(
-              color: context.mc.destructive,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
+            style: McTextStyles.footnote(
+              context,
+            ).copyWith(color: context.mc.destructive),
           ),
         ],
-        const SizedBox(height: 18),
+        const SizedBox(height: McSpacing.md),
         Row(
           children: [
             Expanded(
-              child: _UnbindDialogAction(
-                label: AppLocalizations.of(context).cancel,
+              child: McButton.secondary(
+                expand: true,
+                padding: _actionPadding,
                 onPressed: _isSubmitting
                     ? null
                     : () => Navigator.of(context).pop(false),
+                child: Text(AppLocalizations.of(context).cancel),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: McSpacing.sm),
             Expanded(
-              child: _UnbindDialogAction(
-                label: _isSubmitting
-                    ? AppLocalizations.of(context).bindingUnbinding
-                    : AppLocalizations.of(context).bindingConfirmUnbind,
-                isDestructive: true,
-                onPressed: _isSubmitting ? null : _submit,
+              child: McButton.danger(
+                expand: true,
+                loading: _isSubmitting,
+                padding: _actionPadding,
+                onPressed: _submit,
+                child: Text(
+                  _isSubmitting
+                      ? AppLocalizations.of(context).bindingUnbinding
+                      : AppLocalizations.of(context).bindingConfirmUnbind,
+                ),
               ),
             ),
           ],
@@ -511,40 +466,4 @@ class _UnbindThirdPartyDialogState
 
   static bool _hasText(String? value) =>
       value != null && value.trim().isNotEmpty;
-}
-
-/// Mirrors lu_ui's dialog action button so the unbind dialog content can drive
-/// its labels and enabled state from the submitting state.
-class _UnbindDialogAction extends StatelessWidget {
-  const _UnbindDialogAction({
-    required this.label,
-    required this.onPressed,
-    this.isDestructive = false,
-  });
-
-  final String label;
-  final VoidCallback? onPressed;
-  final bool isDestructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final m = context.mc;
-    return CupertinoButton(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-      borderRadius: BorderRadius.circular(McRadii.lg),
-      color: isDestructive ? m.dangerSoft : m.secondary,
-      onPressed: onPressed,
-      child: Text(
-        label,
-        style: TextStyle(
-          color: onPressed == null
-              ? m.mutedForeground
-              : isDestructive
-              ? m.destructive
-              : m.foreground,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
 }

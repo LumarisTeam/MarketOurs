@@ -21,6 +21,8 @@ Future<void> showTeacherCommentEditDialog(
 
   await showMcBottomSheet<void>(
     context: context,
+    contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+    scrollable: true,
     builder: (dialogContext) {
       var localStar = comment.star;
       var localSubmitting = false;
@@ -179,25 +181,20 @@ class _EditDialogContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        4,
-        20,
-        MediaQuery.viewInsetsOf(context).bottom + 20,
-      ),
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.teacherCommentsEditTitle, style: context.mc.textSection),
-          const SizedBox(height: 4),
           Text(
-            l10n.teacherCommentsEditSubtitle,
-            style: context.mc.textMuted,
+            l10n.teacherCommentsEditTitle,
+            textAlign: TextAlign.center,
+            style: McTextStyles.navTitle(context),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: McSpacing.md),
           McFormSection(
+            footer: Text(l10n.teacherCommentsEditSubtitle),
             children: [
               McField.text(
                 controller: teacherController,
@@ -227,18 +224,12 @@ class _EditDialogContent extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: CupertinoButton.filled(
-              borderRadius: BorderRadius.circular(McRadii.lg),
-              onPressed: isSubmitting ? null : onSubmit,
-              child: isSubmitting
-                  ? const CupertinoActivityIndicator(
-                      color: CupertinoColors.white,
-                    )
-                  : Text(l10n.teacherCommentsSave),
-            ),
+          const SizedBox(height: McSpacing.md),
+          McButton.primary(
+            expand: true,
+            loading: isSubmitting,
+            onPressed: onSubmit,
+            child: Text(l10n.teacherCommentsSave),
           ),
         ],
       ),

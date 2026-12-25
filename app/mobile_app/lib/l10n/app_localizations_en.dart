@@ -1764,4 +1764,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appUpdateDownloadOpened => 'Opened download link in browser';
+
+  @override
+  String get settingsLiquidGlass => 'Liquid Glass';
+
+  @override
+  String get settingsLiquidGlassDesc => 'Use refracting Liquid Glass surfaces';
+
+  @override
+  String get settingsLiquidGlassUnsupported =>
+      'Unavailable on this device or contrast setting; frosted glass is used';
 }

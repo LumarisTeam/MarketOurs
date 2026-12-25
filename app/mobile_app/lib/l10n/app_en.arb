@@ -624,5 +624,8 @@
   "appUpdateUpToDate": "You''re already on the latest version",
   "appUpdateCheckFailed": "Failed to check for updates. Please try again later.",
   "appUpdateOpenDownloadFailed": "Could not open the download link. Please try again later.",
-  "appUpdateDownloadOpened": "Opened download link in browser"
+  "appUpdateDownloadOpened": "Opened download link in browser",
+  "settingsLiquidGlass": "Liquid Glass",
+  "settingsLiquidGlassDesc": "Use refracting Liquid Glass surfaces",
+  "settingsLiquidGlassUnsupported": "Unavailable on this device or contrast setting; frosted glass is used"
 }

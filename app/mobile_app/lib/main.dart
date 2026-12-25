@@ -2,13 +2,15 @@ import 'dart:ui';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
-    hide GlobalCupertinoLocalizations;
+    show GlobalWidgetsLocalizations;
 import 'package:feedback_sdk/feedback_sdk.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 
 import 'l10n/app_localizations.dart';
+import 'providers/glass_style_provider.dart';
 import 'providers/locale_provider.dart';
 import 'providers/theme_provider.dart';
 import 'router/app_router.dart';
@@ -43,6 +45,7 @@ class MarketOursApp extends ConsumerWidget {
     final router = ref.watch(appRouterProvider);
     final themeMode = ref.watch(themeModeNotifierProvider);
     final appLocale = ref.watch(localeNotifierProvider);
+    final glassStyle = ref.watch(glassStyleNotifierProvider);
 
     ref.listen(appRouterProvider, (_, next) {
       PushNotificationService.instance.initialize(router: next);
@@ -67,20 +70,25 @@ class MarketOursApp extends ConsumerWidget {
       supportedLocales: supportedLocales,
       localizationsDelegates: [
         AppLocalizations.delegate,
+        // Must be the material_ui class: McAppBar cannot see the one from
+        // flutter_localizations, and its fallback only supports English.
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
       builder: (context, child) {
-        return McThemeData.wrap(
-          colors: colors,
-          locale: appLocale,
-          child: MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(platformBrightness: brightness),
-            child: MacosWindow.isMacOS
-                ? _MacosWindowLayout(router: router, child: child!)
-                : child!,
+        return McGlassTheme(
+          style: glassStyle,
+          child: McThemeData.wrap(
+            colors: colors,
+            locale: appLocale,
+            child: MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(platformBrightness: brightness),
+              child: MacosWindow.isMacOS
+                  ? _MacosWindowLayout(router: router, child: child!)
+                  : child!,
+            ),
           ),
         );
       },

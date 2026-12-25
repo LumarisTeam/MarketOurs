@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show IconButton;
 
 import 'package:mobile_app/l10n/app_localizations.dart';
 
@@ -14,6 +15,7 @@ import '../../providers/post_feed_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/notification_service.dart';
 import '../../ui/app_responsive.dart';
+import '../../ui/app_slivers.dart';
 import '../../utils/date_formatters.dart';
 import 'push_settings_screen.dart';
 
@@ -47,8 +49,8 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     if (_lastLocale != null && _lastLocale != currentLocale) {
       _lastLocale = currentLocale;
       _loadNotifications();
-    } else if (_lastLocale == null) {
-      _lastLocale = currentLocale;
+    } else {
+      _lastLocale ??= currentLocale;
     }
   }
 
@@ -134,71 +136,62 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     ) {
       if (event?.index == 2 && mounted) unawaited(_loadNotifications());
     });
+    final l10n = AppLocalizations.of(context);
     final visibleNotifications = _visibleNotifications;
-    return CupertinoPageScaffold(
-      backgroundColor: context.mc.background,
-      child: CustomScrollView(
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        slivers: [
-          CupertinoSliverNavigationBar(
-            largeTitle: Text(AppLocalizations.of(context).tabNotifications),
-            backgroundColor: context.mc.background.withValues(alpha: 0.94),
-            border: null,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_notifications.any((n) => !n.isRead)) ...[
-                  CupertinoButton(
-                    padding: EdgeInsets.zero,
-                    minimumSize: Size.zero,
-                    onPressed: () async {
-                      await _markAllAsReadOptimistically();
-                    },
-                    child: const Icon(CupertinoIcons.trash, size: 24),
-                  ),
-                  const SizedBox(width: 20),
-                ],
-                CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  minimumSize: Size.zero,
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      CupertinoPageRoute(
-                        builder: (_) =>
-                            PushSettingsScreen(service: widget.service),
-                      ),
-                    );
-                  },
-                  child: const Icon(CupertinoIcons.settings, size: 24),
-                ),
-              ],
-            ),
+    final twoColumns = AppResponsive.listColumnCount(context) > 1;
+    // Lines the title and the control up with AppSliverSection, whose maximum
+    // width does not include the page margins.
+    final maxWidth = twoColumns
+        ? AppResponsive.contentMaxWidth(context)
+        : 720 + 2 * McSpacing.xl;
+    final categoryLabels = {
+      _NotificationCategory.all: l10n.tabNotifications,
+      _NotificationCategory.comments: l10n.notificationTypePostReplyTitle,
+      _NotificationCategory.reviews: l10n.notificationTypeReviewTitle,
+      _NotificationCategory.other: l10n.notificationTypeSystemTitle,
+    };
+    return McPageScaffold(
+      title: l10n.tabNotifications,
+      maxContentWidth: maxWidth,
+      onRefresh: _loadNotifications,
+      actions: [
+        if (_notifications.any((n) => !n.isRead))
+          IconButton(
+            icon: const Icon(CupertinoIcons.trash),
+            onPressed: _markAllAsReadOptimistically,
           ),
-          CupertinoSliverRefreshControl(onRefresh: _loadNotifications),
-          SliverToBoxAdapter(
-            child: AppResponsiveCenter(
-              padding: AppResponsive.sliverPagePadding(
-                context,
-                top: 8,
-                bottom: 8,
+        IconButton(
+          icon: const Icon(CupertinoIcons.settings),
+          tooltip: l10n.notificationPushSettings,
+          onPressed: () {
+            Navigator.of(context).push(
+              CupertinoPageRoute(
+                builder: (_) => PushSettingsScreen(service: widget.service),
               ),
-              child: CupertinoSlidingSegmentedControl<_NotificationCategory>(
+            );
+          },
+        ),
+      ],
+      slivers: [
+        SliverToBoxAdapter(
+          child: AppResponsiveCenter(
+            maxWidth: maxWidth,
+            padding: AppResponsive.sliverPagePadding(
+              context,
+              top: McSpacing.md,
+              bottom: McSpacing.sm,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              child: McSegmentedControl<_NotificationCategory>(
                 groupValue: _category,
                 children: {
-                  _NotificationCategory.all: Text(
-                    AppLocalizations.of(context).tabNotifications,
-                  ),
-                  _NotificationCategory.comments: Text(
-                    AppLocalizations.of(context).notificationTypePostReplyTitle,
-                  ),
-                  _NotificationCategory.reviews: Text(
-                    AppLocalizations.of(context).notificationTypeReviewTitle,
-                  ),
-                  _NotificationCategory.other: Text(
-                    AppLocalizations.of(context).notificationTypeSystemTitle,
-                  ),
+                  for (final MapEntry(:key, :value) in categoryLabels.entries)
+                    key: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                 },
                 onValueChanged: (value) {
                   if (value != null && mounted) {
@@ -208,29 +201,74 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
               ),
             ),
           ),
-          if (_isLoading && visibleNotifications.isEmpty)
-            const SliverFillRemaining(
-              child: Center(child: CupertinoActivityIndicator(radius: 14)),
-            )
-          else if (visibleNotifications.isEmpty)
-            SliverFillRemaining(child: _buildEmptyState())
-          else
-            AppResponsiveSliverPadding(
-              child: _NotificationList(
-                notifications: visibleNotifications,
-                iconForType: _getIcon,
-                iconColorForType: _getIconColor,
-                formatDate: (date, context) => formatNotificationDateTime(
-                  date,
-                  AppLocalizations.of(context),
-                ),
-                onOpen: _openNotification,
+        ),
+        if (_isLoading && visibleNotifications.isEmpty)
+          const AppCenteredSliver(child: CupertinoActivityIndicator(radius: 14))
+        else if (visibleNotifications.isEmpty)
+          AppCenteredSliver(
+            child: AppResponsiveCenter(
+              maxWidth: maxWidth,
+              padding: AppResponsive.sliverPagePadding(
+                context,
+                top: 0,
+                bottom: McSpacing.xl,
+              ),
+              child: McEmpty.placeholder(
+                icon: CupertinoIcons.bell_slash,
+                title: categoryLabels[_category]!,
+                description: l10n.notificationEmpty,
               ),
             ),
-        ],
-      ),
+          )
+        else if (twoColumns)
+          SliverToBoxAdapter(
+            child: AppResponsiveCenter(
+              maxWidth: maxWidth,
+              padding: AppResponsive.sliverPagePadding(context, top: 0),
+              child: _buildColumns(visibleNotifications),
+            ),
+          )
+        else
+          AppSliverSection(
+            key: const ValueKey('notification-list-columns-1'),
+            itemCount: visibleNotifications.length,
+            itemBuilder: (context, index) =>
+                _buildTile(visibleNotifications[index]),
+          ),
+      ],
     );
   }
+
+  Widget _buildTile(NotificationDto notification) => _NotificationTile(
+    key: ValueKey(notification.id),
+    notification: notification,
+    icon: _getIcon(notification.type),
+    iconColor: _getIconColor(context, notification.type),
+    formattedDate: formatNotificationDateTime(
+      notification.createdAt,
+      AppLocalizations.of(context),
+    ),
+    onPressed: () => _openNotification(notification),
+  );
+
+  Widget _buildColumns(List<NotificationDto> notifications) => Row(
+    key: const ValueKey('notification-list-columns-2'),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: McSpacing.sm,
+    children: [
+      for (var column = 0; column < 2; column++)
+        Expanded(
+          child: notifications.length <= column
+              ? const SizedBox.shrink()
+              : McCard.groupedList(
+                  children: [
+                    for (var i = column; i < notifications.length; i += 2)
+                      _buildTile(notifications[i]),
+                  ],
+                ),
+        ),
+    ],
+  );
 
   Future<void> _openNotification(NotificationDto n) async {
     final index = _notifications.indexWhere((item) => item.id == n.id);
@@ -304,110 +342,11 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
       params: n.params,
     );
   }
-
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: context.mc.secondary,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              CupertinoIcons.bell_slash,
-              size: 32,
-              color: context.mc.secondaryLabel,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            AppLocalizations.of(context).notificationEmpty,
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-              color: context.mc.secondaryLabel,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-class _NotificationList extends StatelessWidget {
-  const _NotificationList({
-    required this.notifications,
-    required this.iconForType,
-    required this.iconColorForType,
-    required this.formatDate,
-    required this.onOpen,
-  });
-
-  final List<NotificationDto> notifications;
-  final IconData Function(NotificationType type) iconForType;
-  final Color Function(BuildContext context, NotificationType type)
-  iconColorForType;
-  final String Function(DateTime? date, BuildContext context) formatDate;
-  final Future<void> Function(NotificationDto notification) onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final columns = AppResponsive.listColumnCount(context);
-    if (columns == 1) {
-      return Column(
-        key: const ValueKey('notification-list-columns-1'),
-        children: [
-          for (final entry in notifications.indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _NotificationCard(
-                notification: entry.$2,
-                icon: iconForType(entry.$2.type),
-                iconColor: iconColorForType(context, entry.$2.type),
-                formattedDate: formatDate(entry.$2.createdAt, context),
-                onPressed: () {
-                  onOpen(entry.$2);
-                },
-              ),
-            ),
-        ],
-      );
-    }
-
-    return LayoutBuilder(
-      key: const ValueKey('notification-list-columns-2'),
-      builder: (context, constraints) {
-        const spacing = 16.0;
-        final itemWidth = (constraints.maxWidth - spacing) / 2;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (final entry in notifications.indexed)
-              SizedBox(
-                width: itemWidth,
-                child: _NotificationCard(
-                  notification: entry.$2,
-                  icon: iconForType(entry.$2.type),
-                  iconColor: iconColorForType(context, entry.$2.type),
-                  formattedDate: formatDate(entry.$2.createdAt, context),
-                  onPressed: () {
-                    onOpen(entry.$2);
-                  },
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _NotificationCard extends StatelessWidget {
-  const _NotificationCard({
+class _NotificationTile extends StatelessWidget {
+  const _NotificationTile({
+    super.key,
     required this.notification,
     required this.icon,
     required this.iconColor,
@@ -423,66 +362,46 @@ class _NotificationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return McCard.elevated(
-      padding: const EdgeInsets.all(16),
-      onPressed: onPressed,
-      child: Row(
+    return McListTile(
+      onTap: onPressed,
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: iconColor.withValues(alpha: 0.12),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, color: iconColor, size: 18),
+      ),
+      title: _NotificationTitle(
+        type: notification.type,
+        isRead: notification.isRead,
+      ),
+      subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: iconColor, size: 18),
+          _NotificationBodyV2(
+            params: notification.typedParams,
+            content: notification.content,
+            type: notification.type,
+            onPostTap: (postId) {
+              context.push(buildPostDetailLocation(postId));
+            },
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _NotificationTitle(
-                        type: notification.type,
-                        isRead: notification.isRead,
-                      ),
-                    ),
-                    if (!notification.isRead)
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: context.mc.primary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                _NotificationBodyV2(
-                  params: notification.typedParams,
-                  content: notification.content,
-                  type: notification.type,
-                  onPostTap: (postId) {
-                    context.push(buildPostDetailLocation(postId));
-                  },
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  formattedDate,
-                  style: context.mc.textLabel.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          const SizedBox(height: McSpacing.xxs),
+          Text(formattedDate, style: McTextStyles.footnote(context)),
         ],
       ),
+      trailing: notification.isRead
+          ? null
+          : Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: context.mc.primary,
+                shape: BoxShape.circle,
+              ),
+            ),
     );
   }
 }
@@ -504,14 +423,7 @@ class _NotificationTitle extends StatelessWidget {
       NotificationType.system => loc.notificationTypeSystemTitle,
       _ => loc.tabNotifications,
     };
-    return Text(
-      title,
-      style: TextStyle(
-        fontSize: 16,
-        fontWeight: isRead ? FontWeight.w600 : FontWeight.w800,
-        color: context.mc.foreground,
-      ),
-    );
+    return Text(title, style: isRead ? null : McTextStyles.navTitle(context));
   }
 }
 
@@ -565,11 +477,8 @@ class _NotificationBodyV2 extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                header,
-                style: context.mc.textMuted.copyWith(fontSize: 14, height: 1.4),
-              ),
-              const SizedBox(height: 4),
+              Text(header, style: context.mc.textMuted),
+              const SizedBox(height: McSpacing.xxs),
               for (final post in p.posts)
                 _HotPostLine(
                   title: post.title,
@@ -608,7 +517,7 @@ class _NotificationBodyV2 extends StatelessWidget {
   Widget _plainText(String text, BuildContext context) {
     return Text(
       text,
-      style: context.mc.textMuted.copyWith(fontSize: 14, height: 1.4),
+      style: context.mc.textMuted,
       maxLines: 10,
       overflow: TextOverflow.ellipsis,
     );
@@ -629,12 +538,7 @@ class _HotPostLine extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Text(
           title,
-          style: TextStyle(
-            fontSize: 14,
-            height: 1.5,
-            color: context.mc.primary,
-            fontWeight: FontWeight.w500,
-          ),
+          style: context.mc.textMuted.copyWith(color: context.mc.primary),
         ),
       ),
     );

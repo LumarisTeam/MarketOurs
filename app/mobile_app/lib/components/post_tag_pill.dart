@@ -25,27 +25,10 @@ class PostTagPill extends ConsumerWidget {
     final label = tag?.name?.trim().isNotEmpty == true
         ? tag!.name!.trim()
         : emptyText;
-    final child = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: hasTag
-            ? context.mc.primary.withValues(alpha: 0.12)
-            : context.mc.secondary,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: hasTag
-              ? context.mc.primary.withValues(alpha: 0.28)
-              : context.mc.border,
-        ),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: hasTag ? context.mc.primary : context.mc.secondaryLabel,
-        ),
-      ),
+    final child = McBadge(
+      backgroundColor: hasTag ? context.mc.primarySoft : context.mc.secondary,
+      foregroundColor: hasTag ? context.mc.primary : context.mc.secondaryLabel,
+      child: Text(label),
     );
 
     if (!clickable || tag == null) {

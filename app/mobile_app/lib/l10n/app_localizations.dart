@@ -3333,6 +3333,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已在浏览器中打开下载链接'**
   String get appUpdateDownloadOpened;
+
+  /// No description provided for @settingsLiquidGlass.
+  ///
+  /// In zh, this message translates to:
+  /// **'液态玻璃'**
+  String get settingsLiquidGlass;
+
+  /// No description provided for @settingsLiquidGlassDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启后使用液态玻璃视觉效果'**
+  String get settingsLiquidGlassDesc;
+
+  /// No description provided for @settingsLiquidGlassUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前设备或系统设置不支持，将使用毛玻璃效果'**
+  String get settingsLiquidGlassUnsupported;
 }
 
 class _AppLocalizationsDelegate

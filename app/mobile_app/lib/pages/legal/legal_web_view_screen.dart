@@ -87,7 +87,7 @@ class _LegalWebViewScreenState extends State<LegalWebViewScreen> {
     if (_backgroundApplied) return;
     _backgroundApplied = true;
     // Match the WebView canvas to the app theme so dark mode does not flash white.
-    _controller?.setBackgroundColor(context.mc.background);
+    _controller?.setBackgroundColor(context.mc.groupedBackground);
   }
 
   Future<void> _reload() async {
@@ -119,22 +119,13 @@ class _LegalWebViewScreenState extends State<LegalWebViewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoPageScaffold(
-      backgroundColor: context.mc.background,
-      navigationBar: CupertinoNavigationBar(
-        middle: Text(
-          widget.title,
-          style: TextStyle(
-            color: context.mc.foreground,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        backgroundColor: context.mc.background.withValues(alpha: 0.82),
-        border: Border(
-          bottom: BorderSide(color: context.mc.border.withValues(alpha: 0.35)),
-        ),
+    return McPlatformViewScope.wrap(
+      McPageScaffold.builder(
+        title: widget.title,
+        // Glass cannot sample a native view, so the page stays below the bar.
+        bodyBuilder: (context, safePadding) =>
+            Padding(padding: safePadding, child: _buildBody(context)),
       ),
-      child: SafeArea(child: _buildBody(context)),
     );
   }
 
@@ -148,7 +139,7 @@ class _LegalWebViewScreenState extends State<LegalWebViewScreen> {
     if (_hasError) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(McSpacing.md),
           child: McEmpty.retry(
             title: l10n.errorNetworkFailed,
             description: widget.url.toString(),
@@ -193,33 +184,15 @@ class _LegalWebViewScreenState extends State<LegalWebViewScreen> {
   Widget _buildExternalFallback(BuildContext context, AppLocalizations l10n) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              CupertinoIcons.doc_text,
-              size: 40,
-              color: context.mc.mutedForeground,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              widget.title,
-              textAlign: TextAlign.center,
-              style: context.mc.textSection,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              widget.url.toString(),
-              textAlign: TextAlign.center,
-              style: context.mc.textMuted.copyWith(fontSize: 13),
-            ),
-            const SizedBox(height: 20),
-            McButton.secondary(
-              onPressed: _openExternally,
-              child: Text(l10n.legalOpenInBrowser),
-            ),
-          ],
+        padding: const EdgeInsets.all(McSpacing.md),
+        child: McEmpty.placeholder(
+          icon: CupertinoIcons.doc_text,
+          title: widget.title,
+          description: widget.url.toString(),
+          action: McButton.secondary(
+            onPressed: _openExternally,
+            child: Text(l10n.legalOpenInBrowser),
+          ),
         ),
       ),
     );

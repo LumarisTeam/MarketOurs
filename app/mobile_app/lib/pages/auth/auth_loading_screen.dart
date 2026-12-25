@@ -8,31 +8,28 @@ class AuthLoadingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoPageScaffold(
-      backgroundColor: context.mc.background,
-      child: SafeArea(
+    return McPageScaffold.builder(
+      bodyBuilder: (context, safePadding) => Padding(
+        padding: safePadding,
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(McRadii.tile),
                 child: Image.asset(
                   'assets/app_icon.png',
                   width: 80,
                   height: 80,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: McSpacing.md),
               Text(
                 AppLocalizations.of(context).appSlogan,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w400,
-                  color: context.mc.secondaryLabel,
-                ),
+                style: McTextStyles.subhead(context)
+                    .copyWith(color: context.mc.secondaryLabel),
               ),
-              const SizedBox(height: 36),
+              const SizedBox(height: McSpacing.xl),
               const CupertinoActivityIndicator(radius: 14),
             ],
           ),

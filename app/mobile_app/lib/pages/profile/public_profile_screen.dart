@@ -20,6 +20,7 @@ import '../../components/report_sheet.dart';
 import '../../components/teacher_comment_actions.dart';
 import '../../models/report.dart';
 import '../../ui/app_responsive.dart';
+import '../../ui/app_slivers.dart';
 import '../../utils/date_formatters.dart';
 
 @Preview(name: 'Public Profile')
@@ -306,7 +307,9 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
       return McPageScaffold(
         navigationBarStyle: McNavigationBarStyle.compact,
         title: AppLocalizations.of(context).profilePublicProfile,
-        child: const Center(child: CupertinoActivityIndicator()),
+        slivers: const [
+          AppCenteredSliver(child: CupertinoActivityIndicator()),
+        ],
       );
     }
 
@@ -314,11 +317,21 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
       return McPageScaffold(
         navigationBarStyle: McNavigationBarStyle.compact,
         title: AppLocalizations.of(context).profilePublicProfile,
-        child: _ErrorState(
-          message:
-              _errorMessage ?? AppLocalizations.of(context).postUserNotFound,
-          onRetry: _load,
-        ),
+        slivers: [
+          AppCenteredSliver(
+            child: AppResponsiveCenter(
+              child: McEmpty.retry(
+                icon: CupertinoIcons.person_crop_circle_badge_exclam,
+                title: AppLocalizations.of(context).profileLoadFailed,
+                description:
+                    _errorMessage ??
+                    AppLocalizations.of(context).postUserNotFound,
+                onRetry: _load,
+                retryLabel: AppLocalizations.of(context).reload,
+              ),
+            ),
+          ),
+        ],
       );
     }
 
@@ -326,19 +339,20 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
       title: AppLocalizations.of(context).profilePublicProfile,
       navigationBarStyle: McNavigationBarStyle.compact,
       scrollController: _scrollController,
+      onRefresh: _load,
       slivers: [
-        CupertinoSliverRefreshControl(onRefresh: _load),
         SliverToBoxAdapter(
           child: AppResponsiveCenter(
             padding: AppResponsive.sliverPagePadding(context),
             child: AppTwoPane(
               key: const ValueKey('public-profile-responsive-two-pane'),
               secondaryFirstOnWide: true,
+              stackGap: McSpacing.xl,
               secondary: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _ProfileHero(profile: _profile!, isMe: isMe),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: McSpacing.sm),
                   _FollowStats(
                     followerCount: _followerCount,
                     followingCount: _followingCount,
@@ -346,7 +360,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                   if (!isMe &&
                       ref.watch(authControllerProvider).asData?.value.user !=
                           null) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: McSpacing.sm),
                     _FollowBlockButtons(
                       isFollowing: _isFollowing,
                       isBlocked: _isBlocked,
@@ -361,31 +375,17 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
               primary: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CupertinoSlidingSegmentedControl<int>(
+                  McSegmentedControl<int>(
                     groupValue: _contentTabIndex,
                     children: {
-                      0: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 4,
-                          horizontal: 12,
-                        ),
-                        child: Text(
-                          AppLocalizations.of(context).profileRecentPosts,
-                        ),
-                      ),
-                      1: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 4,
-                          horizontal: 12,
-                        ),
-                        child: Text(
-                          AppLocalizations.of(context).teacherCommentsTitle,
-                        ),
+                      0: Text(AppLocalizations.of(context).profileRecentPosts),
+                      1: Text(
+                        AppLocalizations.of(context).teacherCommentsTitle,
                       ),
                     },
                     onValueChanged: _handleTabChanged,
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: McSpacing.sm),
                   AutoSizedPageView(
                     controller: _tabPageController,
                     onPageChanged: (index) =>
@@ -430,41 +430,42 @@ class _RecentPostsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (isMe) ...[
-          Text(
-            AppLocalizations.of(context).profileRecentPostsSubtitle,
-            style: TextStyle(color: context.mc.secondaryLabel),
+        if (isMe)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              McSpacing.md,
+              0,
+              McSpacing.md,
+              McSpacing.xs,
+            ),
+            child: Text(
+              l10n.profileRecentPostsSubtitle,
+              style: McTextStyles.footnote(context),
+            ),
           ),
-          const SizedBox(height: 12),
-        ],
         if (posts.isEmpty)
-          McCard.glass(
-            child: Text(AppLocalizations.of(context).profileNoPublicPosts),
+          McEmpty.placeholder(
+            icon: CupertinoIcons.doc_text,
+            title: l10n.profileRecentPosts,
+            description: l10n.profileNoPublicPosts,
           )
         else
-          ...posts.map(
-            (post) => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: SimplePostCard(post: post),
-            ),
+          McSection(
+            footer: hasNextPage || isLoadingMore
+                ? null
+                : Text(l10n.profileReachedEnd, textAlign: TextAlign.center),
+            children: [
+              for (final post in posts) SimplePostCard(post: post),
+            ],
           ),
         if (isLoadingMore)
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
+            padding: EdgeInsets.symmetric(vertical: McSpacing.sm),
             child: Center(child: CupertinoActivityIndicator()),
-          )
-        else if (!hasNextPage && posts.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 12),
-            child: Center(
-              child: Text(
-                AppLocalizations.of(context).profileReachedEnd,
-                style: TextStyle(color: context.mc.secondaryLabel),
-              ),
-            ),
           ),
       ],
     );
@@ -479,69 +480,41 @@ class _ProfileHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return McCard.glass(
-      padding: const EdgeInsets.all(20),
+    return McCard.elevated(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AppAvatar(url: profile.avatar, name: profile.name, size: 72),
-          const SizedBox(height: 16),
+          const SizedBox(height: McSpacing.md),
           Text(
             profile.name?.trim().isNotEmpty == true
                 ? profile.name!.trim()
                 : AppLocalizations.of(context).profileNoNickname,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              color: context.mc.foreground,
+            style: McTextStyles.title(context),
+          ),
+          if (isMe) ...[
+            const SizedBox(height: McSpacing.xs),
+            McBadge.neutral(
+              child: Text(AppLocalizations.of(context).profileThisIsYou),
             ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (isMe)
-                _MetaChip(label: AppLocalizations.of(context).profileThisIsYou),
-            ],
-          ),
-          const SizedBox(height: 14),
+          ],
+          const SizedBox(height: McSpacing.xs),
           Text(
             profile.info?.trim().isNotEmpty == true
                 ? profile.info!.trim()
                 : AppLocalizations.of(context).profileOwnerLowkey,
-            style: TextStyle(
-              fontSize: 15,
-              height: 1.5,
-              color: context.mc.secondaryLabel,
-            ),
+            style: McTextStyles.subhead(
+              context,
+            ).copyWith(color: context.mc.secondaryLabel),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: McSpacing.sm),
           Text(
             '${AppLocalizations.of(context).profileJoinDate} '
             '${formatYmdDate(profile.createdAt).isEmpty ? AppLocalizations.of(context).profileUnknownDate : formatYmdDate(profile.createdAt)}',
-            style: TextStyle(fontSize: 12, color: context.mc.secondaryLabel),
+            style: McTextStyles.footnote(context),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _MetaChip extends StatelessWidget {
-  const _MetaChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: context.mc.secondary,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(label, style: TextStyle(color: context.mc.foreground)),
     );
   }
 }
@@ -557,60 +530,37 @@ class _FollowStats extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Row(
       children: [
         Expanded(
-          child: McCard.glass(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-            child: Column(
-              children: [
-                Text(
-                  '$followerCount',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: context.mc.foreground,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  AppLocalizations.of(context).profileFollowers,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: context.mc.secondaryLabel,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          child: _StatCard(label: l10n.profileFollowers, count: followerCount),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: McSpacing.sm),
         Expanded(
-          child: McCard.glass(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-            child: Column(
-              children: [
-                Text(
-                  '$followingCount',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: context.mc.foreground,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  AppLocalizations.of(context).profileFollowing,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: context.mc.secondaryLabel,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          child: _StatCard(label: l10n.profileFollowing, count: followingCount),
         ),
       ],
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({required this.label, required this.count});
+
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return McCard.elevated(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: McTextStyles.footnote(context)),
+          Text('$count', style: McTextStyles.sectionTitle(context)),
+        ],
+      ),
     );
   }
 }
@@ -634,80 +584,54 @@ class _FollowBlockButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const padding = EdgeInsets.symmetric(vertical: 12, horizontal: 8);
+    final onFollowPressed = isLoading || isBlocked ? null : onToggleFollow;
+    final blockColor = isBlocked && !isLoading ? context.mc.destructive : null;
+
     return Row(
       children: [
         Expanded(
-          child: CupertinoButton(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            color: isFollowing ? context.mc.secondary : context.mc.primary,
-            borderRadius: BorderRadius.circular(12),
-            onPressed: isLoading || isBlocked ? null : onToggleFollow,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  isFollowing
-                      ? CupertinoIcons.person_badge_minus
-                      : CupertinoIcons.person_badge_plus,
-                  size: 18,
-                  color: isFollowing
-                      ? context.mc.foreground
-                      : CupertinoColors.white,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  isFollowing
-                      ? AppLocalizations.of(context).profileUnfollow
-                      : AppLocalizations.of(context).profileFollowing,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: isFollowing
-                        ? context.mc.foreground
-                        : CupertinoColors.white,
+          child: isFollowing
+              ? McButton.secondary(
+                  expand: true,
+                  padding: padding,
+                  onPressed: onFollowPressed,
+                  icon: const Icon(CupertinoIcons.person_badge_minus),
+                  child: _OneLineLabel(
+                    AppLocalizations.of(context).profileUnfollow,
+                  ),
+                )
+              : McButton.primary(
+                  expand: true,
+                  padding: padding,
+                  onPressed: onFollowPressed,
+                  icon: const Icon(CupertinoIcons.person_badge_plus),
+                  child: _OneLineLabel(
+                    AppLocalizations.of(context).profileFollowing,
                   ),
                 ),
-              ],
+        ),
+        const SizedBox(width: McSpacing.sm),
+        Expanded(
+          child: McButton.secondary(
+            expand: true,
+            padding: padding,
+            onPressed: isLoading ? null : onToggleBlock,
+            icon: Icon(
+              isBlocked
+                  ? CupertinoIcons.hand_raised_slash
+                  : CupertinoIcons.hand_raised,
+              color: blockColor,
+            ),
+            child: _OneLineLabel(
+              isBlocked
+                  ? AppLocalizations.of(context).profileUnblock
+                  : AppLocalizations.of(context).profileBlock,
+              color: blockColor,
             ),
           ),
         ),
-        const SizedBox(width: 12),
-        CupertinoButton(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-          color: isBlocked
-              ? context.mc.destructive.withValues(alpha: 0.15)
-              : context.mc.secondary,
-          borderRadius: BorderRadius.circular(12),
-          onPressed: isLoading ? null : onToggleBlock,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                isBlocked
-                    ? CupertinoIcons.hand_raised_slash
-                    : CupertinoIcons.hand_raised,
-                size: 18,
-                color: isBlocked
-                    ? context.mc.destructive
-                    : context.mc.secondaryLabel,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                isBlocked
-                    ? AppLocalizations.of(context).profileUnblock
-                    : AppLocalizations.of(context).profileBlock,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: isBlocked
-                      ? context.mc.destructive
-                      : context.mc.secondaryLabel,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
+        const SizedBox(width: McSpacing.xs),
         CupertinoButton(
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
           onPressed: isLoading ? null : onReport,
@@ -721,35 +645,18 @@ class _FollowBlockButtons extends StatelessWidget {
   }
 }
 
-class _ErrorState extends StatelessWidget {
-  const _ErrorState({required this.message, required this.onRetry});
+/// Shrinks a long translation instead of breaking it inside a word.
+class _OneLineLabel extends StatelessWidget {
+  const _OneLineLabel(this.text, {this.color});
 
-  final String message;
-  final Future<void> Function() onRetry;
+  final String text;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              CupertinoIcons.person_crop_circle_badge_exclam,
-              size: 48,
-              color: context.mc.tertiaryLabel,
-            ),
-            const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            McButton.primary(
-              onPressed: onRetry,
-              child: Text(AppLocalizations.of(context).reload),
-            ),
-          ],
-        ),
-      ),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, maxLines: 1, style: TextStyle(color: color)),
     );
   }
 }
@@ -770,40 +677,31 @@ class _TeacherCommentsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    if (comments.isEmpty) {
+      return McEmpty.placeholder(
+        icon: CupertinoIcons.book,
+        title: l10n.teacherCommentsTitle,
+        description: isMe
+            ? l10n.teacherCommentsMineEmpty
+            : l10n.teacherCommentsEmptyList,
+      );
+    }
+    return McCard.groupedList(
       children: [
-        if (comments.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: context.mc.cardDecoration(),
-            child: Text(
-              isMe
-                  ? l10n.teacherCommentsMineEmpty
-                  : l10n.teacherCommentsEmptyList,
-              textAlign: TextAlign.center,
-              style: context.mc.textMuted,
-            ),
-          )
-        else
-          for (final comment in comments)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _TeacherCommentCard(
-                comment: comment,
-                isMine: isMe,
-                onEdit: () => onEdit(comment),
-                onDelete: () => onDelete(comment),
-              ),
-            ),
+        for (final comment in comments)
+          _TeacherCommentRow(
+            comment: comment,
+            isMine: isMe,
+            onEdit: () => onEdit(comment),
+            onDelete: () => onDelete(comment),
+          ),
       ],
     );
   }
 }
 
-class _TeacherCommentCard extends StatelessWidget {
-  const _TeacherCommentCard({
+class _TeacherCommentRow extends StatelessWidget {
+  const _TeacherCommentRow({
     required this.comment,
     required this.isMine,
     required this.onEdit,
@@ -819,16 +717,16 @@ class _TeacherCommentCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     showCupertinoModalPopup<void>(
       context: context,
-      builder: (ctx) => CupertinoActionSheet(
+      builder: (ctx) => McActionSheet(
         actions: [
-          CupertinoActionSheetAction(
+          McActionSheetAction(
             onPressed: () {
               Navigator.of(ctx).pop();
               onEdit();
             },
             child: Text(l10n.teacherCommentsEdit),
           ),
-          CupertinoActionSheetAction(
+          McActionSheetAction(
             isDestructiveAction: true,
             onPressed: () {
               Navigator.of(ctx).pop();
@@ -837,7 +735,7 @@ class _TeacherCommentCard extends StatelessWidget {
             child: Text(l10n.teacherCommentsDelete),
           ),
         ],
-        cancelButton: CupertinoActionSheetAction(
+        cancelButton: McActionSheetAction(
           onPressed: () => Navigator.of(ctx).pop(),
           child: Text(l10n.cancel),
         ),
@@ -852,88 +750,65 @@ class _TeacherCommentCard extends StatelessWidget {
         ? comment.comment!.trim()
         : l10n.teacherCommentsNoComment;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: context.mc.cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${comment.teacherName} - ${comment.courseName}',
-                  style: context.mc.textSection.copyWith(
-                    fontSize: 17,
-                    height: 1.3,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (!comment.isReview) ...[
-                const SizedBox(width: 8),
-                _StatusBadge(label: l10n.teacherCommentsStatusPending),
-              ],
-              if (isMine) ...[
-                const SizedBox(width: 4),
-                CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  minimumSize: Size.zero,
-                  onPressed: () => _openActions(context),
-                  child: Icon(
-                    CupertinoIcons.ellipsis,
-                    size: 20,
-                    color: context.mc.secondaryLabel,
+    return Padding(
+      padding: const EdgeInsets.all(McSpacing.md),
+      child: McSeparatorAnchor(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${comment.teacherName} - ${comment.courseName}',
+                    style: McTextStyles.navTitle(context),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                if (!comment.isReview) ...[
+                  const SizedBox(width: McSpacing.xs),
+                  McBadge(
+                    backgroundColor: context.mc.secondaryLabel.withValues(
+                      alpha: 0.12,
+                    ),
+                    foregroundColor: context.mc.secondaryLabel,
+                    child: Text(l10n.teacherCommentsStatusPending),
+                  ),
+                ],
+                if (isMine) ...[
+                  const SizedBox(width: McSpacing.xxs),
+                  CupertinoButton(
+                    padding: EdgeInsets.zero,
+                    minimumSize: Size.zero,
+                    onPressed: () => _openActions(context),
+                    child: Icon(
+                      CupertinoIcons.ellipsis,
+                      size: 20,
+                      color: context.mc.secondaryLabel,
+                    ),
+                  ),
+                ],
               ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(commentText, style: context.mc.textBody),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              TeacherCommentStarRating(value: comment.star),
-              const SizedBox(width: 12),
-              Text(
-                formatRelativeDateTime(comment.createdOn, l10n),
-                style: context.mc.textLabel,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = context.mc.secondaryLabel;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(McRadii.md),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: color,
+            ),
+            const SizedBox(height: McSpacing.xs),
+            Text(commentText, style: McTextStyles.subhead(context)),
+            const SizedBox(height: McSpacing.sm),
+            Row(
+              children: [
+                TeacherCommentStarRating(value: comment.star),
+                const SizedBox(width: McSpacing.sm),
+                Flexible(
+                  child: Text(
+                    formatRelativeDateTime(comment.createdOn, l10n),
+                    style: McTextStyles.footnote(context),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 }
-
-/// PageView that sizes itself to the natural height of the active page.
-///

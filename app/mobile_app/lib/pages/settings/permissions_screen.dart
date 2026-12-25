@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show IconButton;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../services/app_permissions_service.dart';
 import '../../ui/app_responsive.dart';
+import '../../ui/app_slivers.dart';
 
 /// Settings page for the runtime permissions requested by the app.
 class PermissionsScreen extends ConsumerStatefulWidget {
@@ -155,47 +157,40 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen>
     final snapshot = _snapshot;
 
     return McPageScaffold(
-      title: l10n.permissionSettingsTitle,
+      // Some translations are too long for the bar next to two buttons.
+      titleWidget: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(l10n.permissionSettingsTitle, style: McAppBar.titleStyle),
+      ),
       navigationBarStyle: McNavigationBarStyle.compact,
-      trailing: CupertinoButton(
-        padding: EdgeInsets.zero,
+      trailing: IconButton(
+        tooltip: l10n.reload,
         onPressed: _isLoading ? null : () => _load(),
-        child: _isLoading
+        icon: _isLoading
             ? const CupertinoActivityIndicator(radius: 8)
-            : const Icon(CupertinoIcons.refresh, size: 22),
+            : const Icon(CupertinoIcons.refresh),
       ),
       slivers: [
         if (_isLoading)
-          const SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(child: CupertinoActivityIndicator()),
-          )
+          const AppCenteredSliver(child: CupertinoActivityIndicator())
         else if (_loadFailed)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: McEmpty.retry(
-                  title: l10n.permissionLoadFailed,
-                  description: l10n.permissionLoadFailedDesc,
-                  onRetry: () => _load(),
-                  retryLabel: l10n.retry,
-                ),
+          AppCenteredSliver(
+            child: AppResponsiveCenter(
+              child: McEmpty.retry(
+                title: l10n.permissionLoadFailed,
+                description: l10n.permissionLoadFailedDesc,
+                onRetry: () => _load(),
+                retryLabel: l10n.retry,
               ),
             ),
           )
         else if (snapshot == null || !snapshot.isSupported)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: McEmpty.placeholder(
-                  icon: CupertinoIcons.lock_shield,
-                  title: l10n.permissionUnsupportedTitle,
-                  description: l10n.permissionUnsupportedDesc,
-                ),
+          AppCenteredSliver(
+            child: AppResponsiveCenter(
+              child: McEmpty.placeholder(
+                icon: CupertinoIcons.lock_shield,
+                title: l10n.permissionUnsupportedTitle,
+                description: l10n.permissionUnsupportedDesc,
               ),
             ),
           )
@@ -203,59 +198,27 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen>
           SliverToBoxAdapter(
             child: AppResponsiveCenter(
               maxWidth: AppResponsive.readableMaxWidth(context, fallback: 720),
-              padding: AppResponsive.sliverPagePadding(
-                context,
-                top: 16,
-                bottom: 32,
-              ),
+              padding: AppResponsive.sliverPagePadding(context),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _PermissionsSummaryCard(snapshot: snapshot),
-                  const SizedBox(height: 20),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8, bottom: 8),
-                    child: Text(
-                      l10n.permissionSectionTitle,
-                      style: context.mc.textLabel,
-                    ),
+                  const SizedBox(height: McSpacing.xl),
+                  McSection(
+                    header: Text(l10n.permissionSectionTitle),
+                    footer: Text(l10n.permissionSettingsHint),
+                    children: [
+                      for (final permission in snapshot.permissions)
+                        _PermissionRow(
+                          permission: permission,
+                          isRequesting: _requesting.contains(permission.kind),
+                          onTap: () => _handlePermissionTap(permission),
+                        ),
+                    ],
                   ),
-                  McCard.grouped(
-                    child: Column(
-                      children: [
-                        for (
-                          var i = 0;
-                          i < snapshot.permissions.length;
-                          i++
-                        ) ...[
-                          if (i > 0)
-                            Container(
-                              height: 1,
-                              margin: const EdgeInsets.only(left: 52),
-                              color: context.mc.border.withValues(alpha: 0.3),
-                            ),
-                          _PermissionRow(
-                            permission: snapshot.permissions[i],
-                            isRequesting: _requesting.contains(
-                              snapshot.permissions[i].kind,
-                            ),
-                            onTap: () =>
-                                _handlePermissionTap(snapshot.permissions[i]),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      l10n.permissionSettingsHint,
-                      style: context.mc.textMuted.copyWith(fontSize: 12),
-                    ),
-                  ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: McSpacing.xl),
                   McButton.secondary(
+                    expand: true,
                     onPressed: _openSystemSettings,
                     child: Text(l10n.permissionOpenSettings),
                   ),
@@ -278,7 +241,6 @@ class _PermissionsSummaryCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
 
     return McCard.elevated(
-      padding: const EdgeInsets.all(18),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -287,7 +249,7 @@ class _PermissionsSummaryCard extends StatelessWidget {
             height: 52,
             decoration: BoxDecoration(
               color: context.mc.primarySoft,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(McRadii.lg),
             ),
             child: Icon(
               CupertinoIcons.lock_shield,
@@ -295,7 +257,7 @@ class _PermissionsSummaryCard extends StatelessWidget {
               size: 26,
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: McSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -307,10 +269,10 @@ class _PermissionsSummaryCard extends StatelessWidget {
                   ),
                   style: context.mc.textSection,
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: McSpacing.xxs),
                 Text(
                   l10n.permissionSettingsIntro,
-                  style: context.mc.textMuted.copyWith(fontSize: 13),
+                  style: McTextStyles.footnote(context),
                 ),
               ],
             ),
@@ -337,39 +299,21 @@ class _PermissionRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
 
     return McListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       onTap: isRequesting ? null : onTap,
-      leading: Icon(
-        _iconFor(permission.kind),
-        color: _colorFor(context, permission.kind),
-        size: 24,
-      ),
-      title: Text(
-        _titleFor(permission.kind, l10n),
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-      ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 2),
-        child: Text(
-          _descriptionFor(permission.kind, l10n),
-          style: TextStyle(
-            color: context.mc.secondaryLabel,
-            fontSize: 13,
-            height: 1.35,
-          ),
-        ),
-      ),
+      leading: Icon(_iconFor(permission.kind), color: context.mc.primary),
+      title: Text(_titleFor(permission.kind, l10n)),
+      subtitle: Text(_descriptionFor(permission.kind, l10n)),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (isRequesting)
             const CupertinoActivityIndicator(radius: 8)
           else
-            _PermissionStatusBadge(status: permission.status),
+            Flexible(child: _PermissionStatusBadge(status: permission.status)),
           const SizedBox(width: 6),
           Icon(
             CupertinoIcons.chevron_right,
-            size: 14,
+            size: 18,
             color: context.mc.tertiaryLabel,
           ),
         ],
@@ -398,14 +342,6 @@ class _PermissionRow extends StatelessWidget {
       AppPermissionKind.notifications => CupertinoIcons.bell_fill,
       AppPermissionKind.camera => CupertinoIcons.camera_fill,
       AppPermissionKind.photos => CupertinoIcons.photo_fill_on_rectangle_fill,
-    };
-  }
-
-  static Color _colorFor(BuildContext context, AppPermissionKind kind) {
-    return switch (kind) {
-      AppPermissionKind.notifications => context.mc.primary,
-      AppPermissionKind.camera => context.mc.indigo,
-      AppPermissionKind.photos => context.mc.purple,
     };
   }
 }
@@ -441,20 +377,10 @@ class _PermissionStatusBadge extends StatelessWidget {
       ),
     };
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+    return McBadge(
+      backgroundColor: color.withValues(alpha: 0.12),
+      foregroundColor: color,
+      child: Text(label),
     );
   }
 }

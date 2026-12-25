@@ -148,35 +148,36 @@ class _FollowingScreenState extends ConsumerState<FollowingScreen> {
       children: [
         if (_isLoading)
           const Padding(
-            padding: EdgeInsets.only(top: 40),
+            padding: EdgeInsets.only(top: McSpacing.xl),
             child: CupertinoActivityIndicator(),
           )
         else if (list.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 40),
-            child: McEmpty.placeholder(
-              icon: isBlocked
-                  ? CupertinoIcons.hand_raised
-                  : CupertinoIcons.person_2,
-              title: isBlocked
-                  ? AppLocalizations.of(context).profileBlockListEmptyDesc
-                  : AppLocalizations.of(context).profileNoFollows,
-              description: isBlocked
-                  ? AppLocalizations.of(context).profileBlockListEmptyDesc
-                  : AppLocalizations.of(context).profileFollowingEmptyDesc,
-            ),
+          McEmpty.placeholder(
+            icon: isBlocked
+                ? CupertinoIcons.hand_raised
+                : CupertinoIcons.person_2,
+            title: isBlocked
+                ? AppLocalizations.of(context).profileBlockListEmptyDesc
+                : AppLocalizations.of(context).profileNoFollows,
+            description: isBlocked
+                ? AppLocalizations.of(context).profileBlockListEmptyDesc
+                : AppLocalizations.of(context).profileFollowingEmptyDesc,
           )
         else
-          ...list.map(
-            (user) => _UserTile(
-              user: user,
-              isBlocked: isBlocked,
-              isLoading: _actionLoadingId == user.id,
-              onAction: () => isBlocked
-                  ? _handleUnblock(user.id!)
-                  : _handleUnfollow(user.id!),
-              onTap: () => context.push(buildPublicProfileLocation(user.id!)),
-            ),
+          McCard.groupedList(
+            children: [
+              for (final user in list)
+                _UserTile(
+                  user: user,
+                  isBlocked: isBlocked,
+                  isLoading: _actionLoadingId == user.id,
+                  onAction: () => isBlocked
+                      ? _handleUnblock(user.id!)
+                      : _handleUnfollow(user.id!),
+                  onTap: () =>
+                      context.push(buildPublicProfileLocation(user.id!)),
+                ),
+            ],
           ),
       ],
     );
@@ -187,35 +188,24 @@ class _FollowingScreenState extends ConsumerState<FollowingScreen> {
     return McPageScaffold(
       title: AppLocalizations.of(context).profileSocial,
       navigationBarStyle: McNavigationBarStyle.compact,
+      onRefresh: _loadData,
       slivers: [
-        CupertinoSliverRefreshControl(onRefresh: _loadData),
         SliverToBoxAdapter(
           child: AppResponsiveCenter(
             padding: AppResponsive.sliverPagePadding(context),
             child: Column(
               children: [
-                CupertinoSlidingSegmentedControl<String>(
+                McSegmentedControl<String>(
                   groupValue: _activeTab,
-                  backgroundColor: context.mc.secondary,
                   children: {
-                    'following': Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        AppLocalizations.of(context).profileFollowing,
-                        style: const TextStyle(fontSize: 14),
-                      ),
+                    'following': Text(
+                      AppLocalizations.of(context).profileFollowing,
                     ),
-                    'blocked': Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        AppLocalizations.of(context).profileBlock,
-                        style: const TextStyle(fontSize: 14),
-                      ),
-                    ),
+                    'blocked': Text(AppLocalizations.of(context).profileBlock),
                   },
                   onValueChanged: _handleTabChanged,
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: McSpacing.sm),
                 AutoSizedPageView(
                   controller: _tabPageController,
                   onPageChanged: (index) => setState(
@@ -252,53 +242,32 @@ class _UserTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: McCard.elevated(
-        onPressed: onTap,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            AppAvatar(url: user.avatar, name: user.name, size: 44),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                user.name?.isNotEmpty == true
-                    ? user.name!
-                    : AppLocalizations.of(context).profileNoNickname,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: context.mc.foreground,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            CupertinoButton(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              minimumSize: Size.zero,
-              color: isBlocked
-                  ? context.mc.destructive.withValues(alpha: 0.1)
-                  : context.mc.secondary,
-              borderRadius: BorderRadius.circular(10),
-              onPressed: isLoading ? null : onAction,
-              child: Text(
-                isBlocked
-                    ? AppLocalizations.of(context).profileUnblockLabel
-                    : AppLocalizations.of(context).profileUnfollowLabel,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isBlocked
-                      ? context.mc.destructive
-                      : context.mc.secondaryLabel,
-                ),
-              ),
-            ),
-          ],
-        ),
+    final action = McButton.secondary(
+      size: McButtonSize.small,
+      loading: isLoading,
+      onPressed: onAction,
+      child: isBlocked
+          ? Text(
+              AppLocalizations.of(context).profileUnblockLabel,
+              style: TextStyle(color: context.mc.destructive),
+            )
+          : Text(AppLocalizations.of(context).profileUnfollowLabel),
+    );
+    // Beside the name, a large label would leave no room for it on a phone.
+    final stacked = MediaQuery.textScalerOf(context).scale(14) > 20;
+
+    return McListTile(
+      onTap: onTap,
+      leading: AppAvatar(url: user.avatar, name: user.name, size: 44),
+      title: Text(
+        user.name?.isNotEmpty == true
+            ? user.name!
+            : AppLocalizations.of(context).profileNoNickname,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
+      subtitle: stacked ? action : null,
+      trailing: stacked ? null : action,
     );
   }
 }

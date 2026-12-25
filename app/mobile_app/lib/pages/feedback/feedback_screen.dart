@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:feedback_sdk/feedback_sdk.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 import 'package:mobile_app/l10n/app_localizations.dart';
@@ -141,26 +142,33 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
 
-    return CupertinoPageScaffold(
-      navigationBar: CupertinoNavigationBar(middle: Text(l10n.feedbackTitle)),
-      child: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-          children: [
-            Text(l10n.feedbackSubtitle, style: context.mc.textMuted),
-            const SizedBox(height: 24),
-            McFormSection(
-              header: _fieldLabel(
-                context,
-                l10n.feedbackContentLabel,
-                required: true,
-              ),
-              footer: Align(
-                alignment: Alignment.centerRight,
-                child: Text('$_contentLength/${_config.maxContentLength}'),
-              ),
-              children: [
-                McField.text(
+    return McPageScaffold(
+      title: l10n.feedbackTitle,
+      navigationBarStyle: McNavigationBarStyle.compact,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: McSpacing.md),
+            child: Text(
+              l10n.feedbackSubtitle,
+              style: McTextStyles.footnote(context),
+            ),
+          ),
+          const SizedBox(height: McSpacing.xl),
+          McFormSection(
+            header: _fieldLabel(
+              context,
+              l10n.feedbackContentLabel,
+              required: true,
+            ),
+            footer: Align(
+              alignment: Alignment.centerRight,
+              child: Text('$_contentLength/${_config.maxContentLength}'),
+            ),
+            children: [
+              _RevealBelowBar(
+                child: McField.text(
                   controller: _contentController,
                   placeholder: l10n.feedbackContentPlaceholder,
                   minLines: 5,
@@ -171,35 +179,45 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                     _requestId = null;
                   }),
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            McFormSection(
-              header: _fieldLabel(
-                context,
-                l10n.feedbackContactLabel,
-                required: true,
               ),
-              children: [
-                McField.text(
+            ],
+          ),
+          const SizedBox(height: McSpacing.xl),
+          McFormSection(
+            header: _fieldLabel(
+              context,
+              l10n.feedbackContactLabel,
+              required: true,
+            ),
+            children: [
+              _RevealBelowBar(
+                child: McField.text(
                   controller: _contactController,
                   placeholder: l10n.feedbackContactPlaceholder,
                   maxLength: _config.maxContactLength,
                   onChanged: (_) => _markDirty(),
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            _fieldLabel(context, l10n.feedbackImagesLabel),
-            const SizedBox(height: 8),
-            _buildImageGrid(context),
-            const SizedBox(height: 32),
-            McButton.primary(
-              onPressed: _submitting ? null : _submit,
-              child: Text(_submitting ? l10n.feedbackSubmitting : l10n.submit),
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: McSpacing.xl),
+          McSection(
+            header: _fieldLabel(context, l10n.feedbackImagesLabel),
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(McSpacing.md),
+                child: _buildImageGrid(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: McSpacing.xl),
+          McButton.primary(
+            onPressed: _submitting ? null : _submit,
+            loading: _submitting,
+            expand: true,
+            child: Text(_submitting ? l10n.feedbackSubmitting : l10n.submit),
+          ),
+        ],
       ),
     );
   }
@@ -209,26 +227,24 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     String text, {
     bool required = false,
   }) {
-    return Row(
-      children: [
-        Text(text, style: context.mc.textLabel.copyWith(fontSize: 13)),
-        if (required)
-          Text(
-            ' *',
-            style: TextStyle(
-              color: context.mc.destructive,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
+    return Text.rich(
+      TextSpan(
+        text: text,
+        children: [
+          if (required)
+            TextSpan(
+              text: ' *',
+              style: TextStyle(color: context.mc.destructive),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _buildImageGrid(BuildContext context) {
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: McSpacing.xs,
+      runSpacing: McSpacing.xs,
       children: [
         for (var i = 0; i < _images.length; i++) _buildImageThumb(context, i),
         if (_images.length < _config.maxImageCount) _buildAddTile(context),
@@ -244,19 +260,21 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       child: Container(
         width: 88,
         height: 88,
-        decoration: BoxDecoration(
-          color: context.mc.secondary,
-          borderRadius: BorderRadius.circular(McRadii.lg),
-          border: Border.all(color: context.mc.border),
-        ),
+        padding: const EdgeInsets.all(McSpacing.xxs),
+        decoration: context.mc.mutedDecoration(radius: McRadii.lg),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(CupertinoIcons.plus, color: context.mc.secondaryLabel),
-            const SizedBox(height: 4),
-            Text(
-              AppLocalizations.of(context).feedbackAddImage,
-              style: context.mc.textLabel.copyWith(fontSize: 11),
+            Icon(CupertinoIcons.plus, color: context.mc.primary),
+            const SizedBox(height: McSpacing.xxs),
+            Flexible(
+              child: Text(
+                AppLocalizations.of(context).feedbackAddImage,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                maxLines: 2,
+                style: McTextStyles.label(context),
+              ),
             ),
           ],
         ),
@@ -296,6 +314,55 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Scrolls the cursor out from under the app bar, which covers the top of the
+/// page's scroll view.
+class _RevealBelowBar extends SingleChildRenderObjectWidget {
+  const _RevealBelowBar({required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderRevealBelowBar(MediaQuery.paddingOf(context).top);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderRevealBelowBar renderObject,
+  ) {
+    renderObject.barHeight = MediaQuery.paddingOf(context).top;
+  }
+}
+
+class _RenderRevealBelowBar extends RenderProxyBox {
+  _RenderRevealBelowBar(this.barHeight);
+
+  double barHeight;
+
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {
+    final target = descendant ?? this;
+    final local = MatrixUtils.transformRect(
+      target.getTransformTo(this),
+      rect ?? target.paintBounds,
+    );
+    super.showOnScreen(
+      descendant: this,
+      rect: Rect.fromLTRB(
+        local.left,
+        local.top - barHeight,
+        local.right,
+        local.bottom,
+      ),
+      duration: duration,
+      curve: curve,
     );
   }
 }

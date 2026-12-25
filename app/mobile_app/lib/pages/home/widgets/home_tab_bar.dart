@@ -123,46 +123,101 @@ class _HomeTabBarState extends State<HomeTabBar> {
         key: ValueKey('home-tab-${tab.key}'),
         behavior: HitTestBehavior.opaque,
         onTap: () => widget.onSelected(tab),
-        child: Padding(
+        child: KeyedSubtree(
           key: itemKey,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 160),
-                child: AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 160),
-                  curve: Curves.easeOut,
-                  style: TextStyle(
-                    fontSize: isSelected ? 17 : 15,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected
-                        ? context.mc.foreground
-                        : context.mc.secondaryLabel,
-                  ),
-                  child: Text(
-                    _labelFor(context, tab),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 5),
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOut,
-                width: isSelected ? 18 : 0,
-                height: 3,
-                decoration: BoxDecoration(
-                  color: context.mc.primary,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-            ],
-          ),
+          child: McGlassTheme.isLiquid(context)
+              ? _buildCapsule(context, tab, isSelected: isSelected)
+              : _buildUnderlined(context, tab, isSelected: isSelected),
         ),
+      ),
+    );
+  }
+
+  Widget _buildLabel(
+    BuildContext context,
+    HomeTab tab, {
+    required bool isSelected,
+    required double selectedSize,
+    required FontWeight selectedWeight,
+  }) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 160),
+      child: AnimatedDefaultTextStyle(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        style: TextStyle(
+          fontSize: isSelected ? selectedSize : 15,
+          fontWeight: isSelected ? selectedWeight : FontWeight.w500,
+          color: isSelected ? context.mc.foreground : context.mc.secondaryLabel,
+        ),
+        child: Text(
+          _labelFor(context, tab),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
+
+  /// Same look as McTabBar with Liquid Glass.
+  Widget _buildCapsule(
+    BuildContext context,
+    HomeTab tab, {
+    required bool isSelected,
+  }) {
+    final fill = McGlass.contentFillOf(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: ShapeDecoration(
+          color: isSelected ? fill : fill.withValues(alpha: 0),
+          shape: const StadiumBorder(),
+        ),
+        child: _buildLabel(
+          context,
+          tab,
+          isSelected: isSelected,
+          selectedSize: 15,
+          selectedWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUnderlined(
+    BuildContext context,
+    HomeTab tab, {
+    required bool isSelected,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildLabel(
+            context,
+            tab,
+            isSelected: isSelected,
+            selectedSize: 17,
+            selectedWeight: FontWeight.w700,
+          ),
+          const SizedBox(height: 5),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            width: isSelected ? 18 : 0,
+            height: 3,
+            decoration: BoxDecoration(
+              color: context.mc.primary,
+              borderRadius: BorderRadius.circular(McRadii.pill),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -183,7 +238,12 @@ class _HomeTabBarState extends State<HomeTabBar> {
                 key: _rowKey,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final tab in widget.tabs) _buildTab(context, tab),
+                  for (final tab in widget.tabs)
+                    // The bar has a fixed height, so labels grow only so far.
+                    MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.4,
+                      child: _buildTab(context, tab),
+                    ),
                   if (widget.isLoadingTags)
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 10),
@@ -216,38 +276,28 @@ class _HomeTabBarState extends State<HomeTabBar> {
   }
 }
 
-/// Pinned sliver header hosting the [HomeTabBar].
-class HomeTabBarHeaderDelegate extends SliverPersistentHeaderDelegate {
-  HomeTabBarHeaderDelegate({
-    required this.child,
-    required this.backgroundColor,
-  });
+/// Places the [HomeTabBar] below the app bar, aligned with the page content.
+class HomeTabBarSlot extends StatelessWidget implements PreferredSizeWidget {
+  const HomeTabBarSlot({super.key, required this.child});
 
   final Widget child;
-  final Color backgroundColor;
 
   @override
-  double get minExtent => HomeTabBar.height;
+  Size get preferredSize => const Size.fromHeight(HomeTabBar.height);
 
   @override
-  double get maxExtent => HomeTabBar.height;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
+  Widget build(BuildContext context) {
     final horizontalPadding = AppResponsive.horizontalPadding(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: backgroundColor,
-        border: Border(
-          bottom: BorderSide(
-            color: context.mc.border.withValues(alpha: 0.3),
-            width: 0.5,
-          ),
-        ),
+        border: McGlassTheme.isLiquid(context)
+            ? null
+            : Border(
+                bottom: BorderSide(
+                  color: context.mc.border.withValues(alpha: 0.3),
+                  width: 0.5,
+                ),
+              ),
       ),
       child: Align(
         alignment: Alignment.center,
@@ -265,11 +315,5 @@ class HomeTabBarHeaderDelegate extends SliverPersistentHeaderDelegate {
         ),
       ),
     );
-  }
-
-  @override
-  bool shouldRebuild(covariant HomeTabBarHeaderDelegate oldDelegate) {
-    return oldDelegate.child != child ||
-        oldDelegate.backgroundColor != backgroundColor;
   }
 }

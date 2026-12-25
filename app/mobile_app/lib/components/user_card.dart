@@ -37,11 +37,8 @@ class UserCard extends StatelessWidget {
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: context.mc.foreground,
-                  fontSize: 14,
-                ),
+                style: McTextStyles.subhead(context)
+                    .copyWith(fontWeight: FontWeight.w600),
               ),
               if (showMeta || meta != null) ...[
                 const SizedBox(height: 2),
@@ -49,10 +46,7 @@ class UserCard extends StatelessWidget {
                   meta ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.mc.secondaryLabel,
-                    fontSize: 12,
-                  ),
+                  style: McTextStyles.footnote(context),
                 ),
               ],
             ],

@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:mobile_app/components/post_editor_form.dart';
 import 'package:mobile_app/l10n/app_localizations.dart';
 
@@ -60,10 +61,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(submitted, isFalse);
       expect(find.text('请输入标题'), findsOneWidget);
-      await tester.enterText(
-        find.byType(CupertinoTextFormFieldRow).first,
-        '校园生活',
-      );
+      await tester.enterText(find.byType(McField).first, '校园生活');
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -71,6 +69,83 @@ void main() {
       await tester.tap(find.text('发布'));
       await tester.pump();
       expect(submitted, isTrue);
+    },
+  );
+
+  testWidgets(
+    'caret of a long post stays between the app bar and the keyboard',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1
+        ..padding = const FakeViewPadding(top: 59, bottom: 34)
+        ..viewPadding = const FakeViewPadding(top: 59, bottom: 34);
+      addTearDown(tester.view.reset);
+      final title = TextEditingController();
+      final text = List.generate(60, (i) => 'line $i').join('\n');
+      final content = TextEditingController(text: text);
+      addTearDown(title.dispose);
+      addTearDown(content.dispose);
+
+      await tester.pumpWidget(
+        CupertinoApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: const [
+            GlobalCupertinoLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            ...AppLocalizations.localizationsDelegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => McThemeData.wrap(child: child!),
+          home: McPageScaffold.builder(
+            title: '发布帖子',
+            bodyBuilder: (context, _) => PostEditorForm(
+              layout: PostEditorLayout.page,
+              titleController: title,
+              contentController: content,
+              selectedTag: null,
+              existingImages: const [],
+              localImages: const [],
+              tagEmptyText: '无标签',
+              submitLabel: '发布',
+              onSubmit: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.showKeyboard(find.byType(EditableText).last);
+      tester.view
+        ..padding = const FakeViewPadding(top: 59)
+        ..viewInsets = const FakeViewPadding(bottom: 336);
+      await tester.pumpAndSettle();
+
+      final barBottom = tester.getBottomLeft(find.byType(McAppBar)).dy;
+      final buttonTop = tester
+          .getTopLeft(find.widgetWithText(McButton, '发布'))
+          .dy;
+      Future<void> expectCaretVisible(int line) async {
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(
+              offset: text.indexOf('line $line'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final editable = tester
+            .state<EditableTextState>(find.byType(EditableText).last)
+            .renderEditable;
+        final caret = editable.getLocalRectForCaret(content.selection.extent);
+        final top = editable.localToGlobal(caret.topLeft).dy;
+        expect(top, greaterThanOrEqualTo(barBottom), reason: 'line $line');
+        expect(top + caret.height, lessThanOrEqualTo(buttonTop));
+      }
+
+      await expectCaretVisible(59);
+      for (var line = 58; line >= 0; line -= 2) {
+        await expectCaretVisible(line);
+      }
     },
   );
 }

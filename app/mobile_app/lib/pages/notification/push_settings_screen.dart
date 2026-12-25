@@ -6,6 +6,7 @@ import 'package:mobile_app/l10n/app_localizations.dart';
 import '../../models/notification.dart';
 import '../../services/notification_service.dart';
 import '../../ui/app_responsive.dart';
+import '../../ui/app_slivers.dart';
 
 class PushSettingsScreen extends StatefulWidget {
   final NotificationService service;
@@ -71,47 +72,55 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return McPageScaffold(
-      title: AppLocalizations.of(context).notificationPushSettings,
+      title: l10n.notificationPushSettings,
       navigationBarStyle: McNavigationBarStyle.compact,
       maxContentWidth: AppResponsive.readableMaxWidth(context, fallback: 720),
+      slivers: _isLoading
+          ? const [
+              AppCenteredSliver(child: CupertinoActivityIndicator(radius: 14)),
+            ]
+          : null,
       child: _isLoading
-          ? const Center(child: CupertinoActivityIndicator())
+          ? null
           : Column(
               children: [
-                _buildSwitchTile(
-                  title: AppLocalizations.of(context).notificationEmail,
-                  subtitle: AppLocalizations.of(context).notificationEmailDesc,
-                  value: _emailEnabled,
-                  onChanged: (val) => setState(() => _emailEnabled = val),
-                  icon: CupertinoIcons.mail,
+                McSection(
+                  children: [
+                    _buildSwitchTile(
+                      title: l10n.notificationEmail,
+                      subtitle: l10n.notificationEmailDesc,
+                      value: _emailEnabled,
+                      onChanged: (val) => setState(() => _emailEnabled = val),
+                      icon: CupertinoIcons.mail,
+                    ),
+                    _buildSwitchTile(
+                      title: l10n.notificationCommentPush,
+                      subtitle: l10n.notificationCommentPushDesc,
+                      value: _commentReplyEnabled,
+                      onChanged: (val) =>
+                          setState(() => _commentReplyEnabled = val),
+                      icon: CupertinoIcons.chat_bubble_text,
+                    ),
+                    _buildSwitchTile(
+                      title: l10n.notificationHotListPush,
+                      subtitle: l10n.notificationHotListPushDesc,
+                      value: _hotListEnabled,
+                      onChanged: (val) => setState(() => _hotListEnabled = val),
+                      icon: CupertinoIcons.flame,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                _buildSwitchTile(
-                  title: AppLocalizations.of(context).notificationCommentPush,
-                  subtitle: AppLocalizations.of(context)
-                      .notificationCommentPushDesc,
-                  value: _commentReplyEnabled,
-                  onChanged: (val) =>
-                      setState(() => _commentReplyEnabled = val),
-                  icon: CupertinoIcons.chat_bubble_text,
-                ),
-                const SizedBox(height: 12),
-                _buildSwitchTile(
-                  title: AppLocalizations.of(context).notificationHotListPush,
-                  subtitle: AppLocalizations.of(context)
-                      .notificationHotListPushDesc,
-                  value: _hotListEnabled,
-                  onChanged: (val) => setState(() => _hotListEnabled = val),
-                  icon: CupertinoIcons.flame,
-                ),
-                const SizedBox(height: 28),
+                const SizedBox(height: McSpacing.xl),
                 McButton.primary(
-                  onPressed: _isSaving ? null : _saveSettings,
+                  expand: true,
+                  loading: _isSaving,
+                  onPressed: _saveSettings,
                   child: Text(
                     _isSaving
-                        ? AppLocalizations.of(context).profileSaving
-                        : AppLocalizations.of(context).notificationSaveSettings,
+                        ? l10n.profileSaving
+                        : l10n.notificationSaveSettings,
                   ),
                 ),
               ],
@@ -126,47 +135,11 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
     required ValueChanged<bool> onChanged,
     required IconData icon,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.mc.secondary,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: context.mc.secondary.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, size: 20, color: context.mc.primary),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: context.mc.secondaryLabel,
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          CupertinoSwitch(value: value, onChanged: onChanged),
-        ],
-      ),
+    return McListTile(
+      leading: Icon(icon, color: context.mc.primary),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: McSwitch(value: value, onChanged: onChanged),
     );
   }
 }

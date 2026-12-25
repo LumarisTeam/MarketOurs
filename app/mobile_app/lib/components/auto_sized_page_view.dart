@@ -12,6 +12,9 @@ import 'package:flutter/scheduler.dart';
 /// and constrains the PageView to the tallest of them — otherwise switching
 /// back from a short tab to a tall one would overflow it. This lets the
 /// widget live inside a page-level scroll view.
+///
+/// The PageView is [_bleed] wider than this widget on each side, and pages keep
+/// that distance from its edges, so that it does not cut off card shadows.
 class AutoSizedPageView extends StatefulWidget {
   const AutoSizedPageView({
     super.key,
@@ -29,6 +32,9 @@ class AutoSizedPageView extends StatefulWidget {
 }
 
 class _AutoSizedPageViewState extends State<AutoSizedPageView> {
+  /// The side margin of pages on a phone, so swiped pages reach the screen edge.
+  static const double _bleed = 16;
+
   final Map<int, double> _pageHeights = <int, double>{};
 
   double get _height {
@@ -56,6 +62,7 @@ class _AutoSizedPageViewState extends State<AutoSizedPageView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         return Stack(
+          clipBehavior: Clip.none,
           children: [
             Offstage(
               offstage: true,
@@ -76,23 +83,34 @@ class _AutoSizedPageViewState extends State<AutoSizedPageView> {
             ),
             SizedBox(
               height: _height,
-              child: PageView(
-                controller: widget.controller,
-                onPageChanged: _handlePageChanged,
-                children: [
-                  for (final child in widget.children)
-                    // Pages lay out at their natural height even while the
-                    // measured height is still catching up, so a page that
-                    // just grew cannot overflow the viewport for a frame.
-                    ClipRect(
-                      child: OverflowBox(
-                        alignment: Alignment.topCenter,
-                        minHeight: 0,
-                        maxHeight: double.infinity,
-                        child: child,
-                      ),
-                    ),
-                ],
+              child: OverflowBox(
+                minWidth: constraints.maxWidth + 2 * _bleed,
+                maxWidth: constraints.maxWidth + 2 * _bleed,
+                child: ClipRect(
+                  clipper: const _ShadowClipper(),
+                  child: PageView(
+                    controller: widget.controller,
+                    clipBehavior: Clip.none,
+                    onPageChanged: _handlePageChanged,
+                    children: [
+                      for (final child in widget.children)
+                        // Pages lay out at their natural height even while the
+                        // measured height is still catching up, so a page that
+                        // just grew cannot overflow the viewport for a frame.
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: _bleed,
+                          ),
+                          child: OverflowBox(
+                            alignment: Alignment.topCenter,
+                            minHeight: 0,
+                            maxHeight: double.infinity,
+                            child: child,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
@@ -100,6 +118,24 @@ class _AutoSizedPageViewState extends State<AutoSizedPageView> {
       },
     );
   }
+}
+
+/// Leaves room for a card shadow above and below the pages.
+class _ShadowClipper extends CustomClipper<Rect> {
+  const _ShadowClipper();
+
+  static const double _shadowExtent = 24;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(
+    0,
+    -_shadowExtent,
+    size.width,
+    size.height + _shadowExtent,
+  );
+
+  @override
+  bool shouldReclip(_ShadowClipper oldClipper) => false;
 }
 
 class _MeasureSize extends SingleChildRenderObjectWidget {

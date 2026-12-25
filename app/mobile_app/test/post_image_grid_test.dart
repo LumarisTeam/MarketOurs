@@ -1,9 +1,10 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
-    hide GlobalCupertinoLocalizations;
+    show GlobalWidgetsLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:mobile_app/components/post_card.dart';
 import 'package:mobile_app/components/post_image_grid.dart';
 import 'package:mobile_app/components/thread_feed_item.dart';
@@ -38,6 +39,10 @@ void main() {
     );
   }
 
+  Widget inSection(Widget row) => SingleChildScrollView(
+    child: McSection(margin: const EdgeInsets.all(16), children: [row]),
+  );
+
   testWidgets('renders nothing when image list is empty', (tester) async {
     await tester.pumpWidget(wrapApp(const PostImageGrid(images: [])));
 
@@ -71,7 +76,7 @@ void main() {
   });
 
   testWidgets(
-    'PostCard renders Threads-style horizontal scrolling carousel full-bleed',
+    'PostCard carousel scrolls to both edges of its section card',
     (tester) async {
       tester.view
         ..physicalSize = const Size(390, 844)
@@ -91,7 +96,7 @@ void main() {
         createdAt: DateTime(2026, 10, 9),
       );
 
-      await tester.pumpWidget(wrapApp(PostCard(post: post)));
+      await tester.pumpWidget(wrapApp(inSection(PostCard(post: post))));
       await tester.pump();
 
       final carouselFinder = find.byKey(const ValueKey('post-image-carousel'));
@@ -100,16 +105,16 @@ void main() {
       final listView = tester.widget<ListView>(carouselFinder);
       expect(listView.scrollDirection, Axis.horizontal);
 
-      // Carousel itself spans the full width of the feed item (full-bleed).
+      // Carousel itself spans the full width of the card.
       final carouselRect = tester.getRect(carouselFinder);
-      expect(carouselRect.left, closeTo(0, 0.5));
-      expect(carouselRect.right, closeTo(390, 0.5));
+      expect(carouselRect.left, closeTo(16, 0.5));
+      expect(carouselRect.right, closeTo(374, 0.5));
 
       // First image starts aligned with the text column (64px indent).
       final firstHero = find.byType(Hero).first;
       expect(
         tester.getTopLeft(firstHero).dx,
-        closeTo(ThreadFeedItem.defaultContentIndent, 0.5),
+        closeTo(16 + ThreadFeedItem.defaultContentIndent, 0.5),
       );
 
       // Dragging horizontally scrolls the image carousel past the 64px gutter
@@ -148,7 +153,7 @@ void main() {
       createdAt: DateTime(2026, 10, 9),
     );
 
-    await tester.pumpWidget(wrapApp(PostCard(post: post)));
+    await tester.pumpWidget(wrapApp(inSection(PostCard(post: post))));
     await tester.pump();
 
     await tester.tap(find.byType(Hero).first);
@@ -156,6 +161,45 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.byType(ImageViewerScreen), findsOneWidget);
+  });
+
+  testWidgets('post rows fit a narrow phone with large text', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final post = PostDto(
+      id: 'post-large-text',
+      title: '大字号',
+      content: '正文',
+      author: UserSimpleDto(id: 'u1', name: 'Alph4rc'),
+      createdAt: DateTime(2026, 10, 9),
+      updatedAt: DateTime(2026, 11, 9),
+      ipLocation: '新疆维吾尔自治区',
+      likes: 12345,
+      watch: 1234567,
+    );
+
+    await tester.pumpWidget(
+      wrapApp(
+        SingleChildScrollView(
+          child: McSection(
+            children: [
+              PostCard(post: post),
+              SimplePostCard(post: post),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('新疆维吾尔自治区'), findsOneWidget);
   });
 }
 

@@ -15,16 +15,14 @@ class PostDetailErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: McEmpty.retry(
-          title: AppLocalizations.of(context).detailLoadFailed,
-          description: message,
-          icon: CupertinoIcons.doc_text,
-          onRetry: onRetry,
-          retryLabel: AppLocalizations.of(context).reload,
-        ),
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: McEmpty.retry(
+        title: AppLocalizations.of(context).detailLoadFailed,
+        description: message,
+        icon: CupertinoIcons.doc_text,
+        onRetry: onRetry,
+        retryLabel: AppLocalizations.of(context).reload,
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show IconButton;
 import 'package:mobile_app/l10n/app_localizations.dart';
 
 import '../../components/editable_image_wrap.dart';
@@ -205,19 +206,19 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoPageScaffold(
-      backgroundColor: context.mc.background,
-      navigationBar: CupertinoNavigationBar(
-        middle: Text(AppLocalizations.of(context).postCreate),
-        backgroundColor: context.mc.background,
-        border: null,
-        leading: CupertinoButton(
-          padding: EdgeInsets.zero,
-          onPressed: _isSubmitting ? null : () => context.pop(),
-          child: Icon(CupertinoIcons.xmark, color: context.mc.secondaryLabel),
-        ),
+    return McPageScaffold.builder(
+      title: AppLocalizations.of(context).postCreate,
+      leading: McGlassActionGroup(
+        children: [
+          IconButton(
+            onPressed: _isSubmitting ? null : () => context.pop(),
+            tooltip: AppLocalizations.of(context).close,
+            icon: const Icon(CupertinoIcons.xmark),
+          ),
+        ],
       ),
-      child: SafeArea(
+      bodyBuilder: (context, safePadding) => Padding(
+        padding: safePadding.copyWith(top: 0, bottom: 0),
         child: Form(
           key: _formKey,
           child: PostEditorForm(

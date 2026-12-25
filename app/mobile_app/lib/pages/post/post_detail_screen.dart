@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:luamris_ui/luamris_ui.dart';
+import 'package:material_ui/material_ui.dart' show IconButton, Theme;
 
 import 'package:mobile_app/l10n/app_localizations.dart';
 
@@ -25,6 +26,7 @@ import '../../services/share_service.dart';
 import '../../services/user_service.dart';
 import '../../services/error_messages.dart';
 import '../../ui/app_responsive.dart';
+import '../../ui/app_slivers.dart';
 import '../../utils/dto_validation.dart';
 import 'post_detail_drafts.dart';
 import 'widgets/post_detail_action_bar.dart';
@@ -99,12 +101,11 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
     try {
       final response = await postFuture;
+      if (!mounted) return;
       final post = response.data;
       if (post == null) {
         throw Exception(AppLocalizations.of(context).postNotFound);
       }
-
-      if (!mounted) return;
 
       setState(() {
         _post = post;
@@ -745,17 +746,16 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final post = _post;
     if (post == null) return;
 
-    final confirmed = await _confirm(
-      AppLocalizations.of(context).postDeleteConfirm,
-    );
-    if (confirmed != true) return;
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await _confirm(l10n.postDeleteConfirm);
+    if (confirmed != true || !mounted) return;
 
     await _runAction(
       () async {
         await ref.read(postServiceProvider).deletePost(post.id);
         if (mounted) context.pop();
       },
-      successMessage: AppLocalizations.of(context).postDeleted,
+      successMessage: l10n.postDeleted,
       reloadAll: false,
     );
   }
@@ -800,75 +800,93 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               });
             }
 
+            final imageCount = existingImages.length + selectedImages.length;
+            final canPick = imageCount < postDetailMaxCommentImages;
+
+            // The keyboard inset stays outside of the scroll view, so that the
+            // caret is scrolled to above the keyboard and not behind it.
             return Padding(
               padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: context.mc.textSection),
-                  const SizedBox(height: 16),
-                  McField.text(
-                    controller: controller,
-                    maxLines: 5,
-                    placeholder: hintText,
-                    maxLength: DtoLimits.commentContentMax,
-                    validator: (v) => optionalMaxValidator(
-                      v,
-                      max: DtoLimits.commentContentMax,
-                      maxMessage: AppLocalizations.of(context)
-                          .postCommentTooLong(DtoLimits.commentContentMax),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: McTextStyles.navTitle(context),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  EditableImageWrap(
-                    existingImages: existingImages,
-                    localImages: selectedImages,
-                    onRemoveExisting: (index) {
-                      setSheetState(() => existingImages.removeAt(index));
-                    },
-                    onRemoveLocal: (index) {
-                      setSheetState(() => selectedImages.removeAt(index));
-                    },
-                    tileSize: 72,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      CupertinoButton(
-                        padding: EdgeInsets.zero,
-                        onPressed:
-                            existingImages.length + selectedImages.length >=
-                                postDetailMaxCommentImages
-                            ? null
-                            : pickImages,
-                        child: const Icon(CupertinoIcons.photo),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${existingImages.length + selectedImages.length} / $postDetailMaxCommentImages',
-                        style: context.mc.textLabel,
-                      ),
-                      const Spacer(),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  McButton.primary(
-                    onPressed: () => Navigator.of(context).pop(
-                      CommentDraft(
-                        content: controller.text,
-                        existingImages: List<String>.from(existingImages),
-                        newImages: List<XFile>.from(selectedImages),
-                      ),
+                    const SizedBox(height: McSpacing.md),
+                    McFormSection(
+                      children: [
+                        McField.text(
+                          controller: controller,
+                          maxLines: 5,
+                          placeholder: hintText,
+                          maxLength: DtoLimits.commentContentMax,
+                          validator: (v) => optionalMaxValidator(
+                            v,
+                            max: DtoLimits.commentContentMax,
+                            maxMessage: AppLocalizations.of(
+                              context,
+                            ).postCommentTooLong(DtoLimits.commentContentMax),
+                          ),
+                        ),
+                        if (imageCount > 0)
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: EditableImageWrap(
+                              existingImages: existingImages,
+                              localImages: selectedImages,
+                              onRemoveExisting: (index) {
+                                setSheetState(
+                                  () => existingImages.removeAt(index),
+                                );
+                              },
+                              onRemoveLocal: (index) {
+                                setSheetState(
+                                  () => selectedImages.removeAt(index),
+                                );
+                              },
+                              tileSize: 72,
+                            ),
+                          ),
+                        McListTile(
+                          enabled: canPick,
+                          leading: Icon(
+                            CupertinoIcons.photo,
+                            color: canPick
+                                ? context.mc.primary
+                                : context.mc.tertiaryLabel,
+                          ),
+                          title: Text(
+                            AppLocalizations.of(context).postCreateAddImages,
+                          ),
+                          trailing: Text(
+                            '$imageCount / $postDetailMaxCommentImages',
+                          ),
+                          onTap: canPick ? pickImages : null,
+                        ),
+                      ],
                     ),
-                    child: Text(AppLocalizations.of(context).save),
-                  ),
-                ],
+                    const SizedBox(height: McSpacing.md),
+                    McButton.primary(
+                      expand: true,
+                      onPressed: () => Navigator.of(context).pop(
+                        CommentDraft(
+                          content: controller.text,
+                          existingImages: List<String>.from(existingImages),
+                          newImages: List<XFile>.from(selectedImages),
+                        ),
+                      ),
+                      child: Text(AppLocalizations.of(context).save),
+                    ),
+                  ],
+                ),
               ),
             );
           },
@@ -937,10 +955,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
             return Padding(
               padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
               ),
               child: PostEditorForm(
                 layout: PostEditorLayout.sheet,
@@ -1094,6 +1109,18 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     );
   }
 
+  int _countAllComments(List<CommentDto> comments) {
+    var total = 0;
+    for (final comment in comments) {
+      total += 1;
+      final replies = comment.repliedComments;
+      if (replies != null && replies.isNotEmpty) {
+        total += _countAllComments(replies);
+      }
+    }
+    return total;
+  }
+
   void _syncCommentReactionState(List<CommentDto> comments) {
     _likedComments.clear();
     _dislikedComments.clear();
@@ -1187,188 +1214,234 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final user = ref.watch(authControllerProvider).asData?.value.user;
     final post = _post;
     final isOwner = post != null && user != null && post.userId == user.id;
+    final isAdmin = user?.role?.toLowerCase() == 'admin';
+    final canDelete = post != null && (isOwner || isAdmin);
 
-    final trailing = user == null
+    final trailing = user == null || post == null
         ? null
-        : CupertinoButton(
-            padding: EdgeInsets.zero,
+        : IconButton(
             onPressed: () {
               showCupertinoModalPopup<void>(
                 context: context,
-                builder: (_) => CupertinoActionSheet(
+                builder: (_) => McActionSheet(
                   actions: [
                     if (!isOwner)
-                      CupertinoActionSheetAction(
+                      McActionSheetAction(
                         isDestructiveAction: true,
                         onPressed: () {
                           Navigator.of(context).pop();
                           showReportSheet(
                             context,
                             targetType: ReportTargetType.post,
-                            targetId: post?.id ?? widget.postId,
+                            targetId: post.id,
                           );
                         },
                         child: const Text('举报帖子'),
                       ),
-                    if (isOwner) ...[
-                      if (isOwner)
-                        CupertinoActionSheetAction(
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            _editPost();
-                          },
-                          child: Text(
-                            AppLocalizations.of(context).postEditTitle,
-                          ),
+                    if (isOwner)
+                      McActionSheetAction(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          _editPost();
+                        },
+                        child: Text(
+                          AppLocalizations.of(context).postEditTitle,
                         ),
-                    ],
-                    CupertinoActionSheetAction(
-                      isDestructiveAction: true,
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        _deletePost();
-                      },
-                      child: Text(AppLocalizations.of(context).postDeleteTitle),
-                    ),
+                      ),
+                    if (canDelete)
+                      McActionSheetAction(
+                        isDestructiveAction: true,
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          _deletePost();
+                        },
+                        child: Text(
+                          AppLocalizations.of(context).postDeleteTitle,
+                        ),
+                      ),
                   ],
-                  cancelButton: CupertinoActionSheetAction(
+                  cancelButton: McActionSheetAction(
                     onPressed: () => Navigator.of(context).pop(),
                     child: Text(AppLocalizations.of(context).cancel),
                   ),
                 ),
               );
             },
-            child: const Icon(CupertinoIcons.ellipsis, size: 22),
+            icon: const Icon(CupertinoIcons.ellipsis, size: 22),
           );
 
-    if (_isLoading) {
-      return McPageScaffold(
-        title: AppLocalizations.of(context).postDetail,
-        navigationBarStyle: McNavigationBarStyle.compact,
-        trailing: trailing,
-        child: const Center(child: CupertinoActivityIndicator(radius: 14)),
-      );
-    }
+    Widget wrapWhiteScaffold(Widget scaffold) => Theme(
+      data: Theme.of(
+        context,
+      ).copyWith(scaffoldBackgroundColor: context.mc.background),
+      child: scaffold,
+    );
 
-    if (_errorMessage != null || post == null) {
-      return McPageScaffold(
-        title: AppLocalizations.of(context).postDetail,
-        navigationBarStyle: McNavigationBarStyle.compact,
-        trailing: trailing,
-        child: PostDetailErrorView(
-          message:
-              _errorMessage ?? AppLocalizations.of(context).detailLoadFailed,
-          onRetry: _loadData,
+    if (_isLoading) {
+      return wrapWhiteScaffold(
+        McPageScaffold(
+          backgroundColor: context.mc.background,
+          title: AppLocalizations.of(context).postDetail,
+          navigationBarStyle: McNavigationBarStyle.compact,
+          trailing: trailing,
+          slivers: const [
+            AppCenteredSliver(child: CupertinoActivityIndicator(radius: 14)),
+          ],
         ),
       );
     }
 
-    return McPageScaffold(
-      title: AppLocalizations.of(context).postDetail,
-      navigationBarStyle: McNavigationBarStyle.compact,
-      trailing: trailing,
-      bottomBar: _buildCommentComposer(context),
-      slivers: [
-        CupertinoSliverRefreshControl(onRefresh: _loadData),
-        SliverToBoxAdapter(
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: () => FocusScope.of(context).unfocus(),
-            child: AppResponsiveCenter(
-              padding: AppResponsive.sliverPagePadding(context),
-              child: Builder(
-                builder: (context) {
-                  final isWide = AppResponsive.isWideTwoPane(context);
-                  final actionBar = _buildActionBar(
-                    context,
-                    post,
-                    user != null,
-                  );
-                  final content = Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      PostDetailHero(
-                        post: post,
-                        isFollowingAuthor: _isFollowingAuthor,
-                        isMe: isOwner,
-                        onFollowToggle: _toggleFollowAuthor,
-                        onAuthorTap: post.userId == null
-                            ? null
-                            : () => context.push(
-                                buildPublicProfileLocation(post.userId!),
-                              ),
-                      ),
-                      if (!isWide) ...[const SizedBox(height: 24), actionBar],
-                      const SizedBox(height: 32),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              AppLocalizations.of(context)
-                                  .postCommentCount(_comments.length),
-                              style: context.mc.textSection,
-                            ),
-                          ),
-                          CupertinoSlidingSegmentedControl<String>(
-                            groupValue: _commentSort,
-                            backgroundColor: context.mc.secondary,
-                            children: {
-                              'recent': Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 10),
-                                child: Text(
-                                  AppLocalizations.of(context)
-                                      .postCommentSortNewest,
-                                  style: TextStyle(fontSize: 13),
+    if (_errorMessage != null || post == null) {
+      return wrapWhiteScaffold(
+        McPageScaffold(
+          backgroundColor: context.mc.background,
+          title: AppLocalizations.of(context).postDetail,
+          navigationBarStyle: McNavigationBarStyle.compact,
+          trailing: trailing,
+          slivers: [
+            AppCenteredSliver(
+              child: PostDetailErrorView(
+                message:
+                    _errorMessage ??
+                    AppLocalizations.of(context).detailLoadFailed,
+                onRetry: _loadData,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final hairline = Container(
+      height: 0.5,
+      color: context.mc.border.withValues(alpha: 0.45),
+    );
+
+    return wrapWhiteScaffold(
+      McPageScaffold(
+        backgroundColor: context.mc.background,
+        title: AppLocalizations.of(context).postDetail,
+        navigationBarStyle: McNavigationBarStyle.compact,
+        trailing: trailing,
+        onRefresh: _loadData,
+        bottomBar: _buildCommentComposer(context),
+        slivers: [
+          SliverToBoxAdapter(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => FocusScope.of(context).unfocus(),
+              child: AppResponsiveCenter(
+                maxWidth: 720,
+                padding: EdgeInsets.zero,
+                child: Builder(
+                  builder: (context) {
+                    final isWide = AppResponsive.isWideTwoPane(context);
+                    final actionBar = _buildActionBar(
+                      context,
+                      post,
+                      user != null,
+                    );
+                    final content = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PostDetailHero(
+                          post: post,
+                          isFollowingAuthor: _isFollowingAuthor,
+                          isMe: isOwner,
+                          onFollowToggle: _toggleFollowAuthor,
+                          onAuthorTap: post.userId == null
+                              ? null
+                              : () => context.push(
+                                  buildPublicProfileLocation(post.userId!),
+                                ),
+                        ),
+                        if (!isWide) actionBar,
+                        const SizedBox(height: McSpacing.xs),
+                        hairline,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        AppLocalizations.of(
+                                          context,
+                                        ).postCommentCount(
+                                          _isCommentsLoading &&
+                                                  _comments.isEmpty
+                                              ? (post.commentsCount ?? 0)
+                                              : _countAllComments(_comments),
+                                        ),
+                                        style: McTextStyles.navTitle(context),
+                                      ),
+                                    ),
+                                    if (_isCommentsLoading &&
+                                        _comments.isNotEmpty) ...[
+                                      const SizedBox(width: McSpacing.xs),
+                                      const CupertinoActivityIndicator(
+                                        radius: 8,
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ),
-                              'hot': Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 10),
-                                child: Text(
-                                  AppLocalizations.of(context)
-                                      .postCommentSortHot,
-                                  style: TextStyle(fontSize: 13),
-                                ),
+                              McSegmentedControl<String>(
+                                groupValue: _commentSort,
+                                children: {
+                                  'recent': Text(
+                                    AppLocalizations.of(
+                                      context,
+                                    ).postCommentSortNewest,
+                                  ),
+                                  'hot': Text(
+                                    AppLocalizations.of(
+                                      context,
+                                    ).postCommentSortHot,
+                                  ),
+                                },
+                                onValueChanged: (v) {
+                                  if (v != null && v != _commentSort) {
+                                    setState(() => _commentSort = v);
+                                    _loadComments();
+                                  }
+                                },
                               ),
-                            },
-                            onValueChanged: (v) {
-                              if (v != null && v != _commentSort) {
-                                setState(() => _commentSort = v);
-                                _loadComments();
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      if (_isCommentsLoading)
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 16),
-                          child: Center(
-                            child: CupertinoActivityIndicator(radius: 10),
+                            ],
                           ),
                         ),
-                      if (_comments.isEmpty && !_isCommentsLoading)
-                        McEmpty.placeholder(
-                          icon: CupertinoIcons.chat_bubble,
-                          title: AppLocalizations.of(context).postNoComments,
-                          description: AppLocalizations.of(context)
-                              .postEmptyCommentCTA,
-                        )
-                      else
-                        ..._comments.map(
-                          (c) => Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: PostDetailCommentThread(
-                              comment: c,
+                        hairline,
+                        if (_comments.isEmpty && _isCommentsLoading)
+                          const Padding(
+                            padding: EdgeInsets.all(McSpacing.xl),
+                            child: Center(
+                              child: CupertinoActivityIndicator(radius: 10),
+                            ),
+                          )
+                        else if (_comments.isEmpty)
+                          McEmpty.placeholder(
+                            icon: CupertinoIcons.chat_bubble,
+                            title: AppLocalizations.of(context).postNoComments,
+                            description: AppLocalizations.of(
+                              context,
+                            ).postEmptyCommentCTA,
+                          )
+                        else
+                          for (var i = 0; i < _comments.length; i++) ...[
+                            if (i > 0) hairline,
+                            PostDetailCommentThread(
+                              comment: _comments[i],
                               currentUserId: user?.id,
                               onAuthorTapForUser: (id) =>
                                   context.push(buildPublicProfileLocation(id)),
-                              onReply: () => _startReply(c),
-                              onEdit: user?.id == c.userId
-                                  ? () => _editComment(c)
+                              onReply: () => _startReply(_comments[i]),
+                              onEdit: user?.id == _comments[i].userId
+                                  ? () => _editComment(_comments[i])
                                   : null,
-                              onDelete: user?.id == c.userId
-                                  ? () => _deleteComment(c)
+                              onDelete: user?.id == _comments[i].userId
+                                  ? () => _deleteComment(_comments[i])
                                   : null,
                               onReport: user != null
                                   ? (comment) => showReportSheet(
@@ -1384,6 +1457,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                   context.go(AppRoutePaths.login);
                                   return;
                                 }
+                                final c = _comments[i];
                                 _runAction(() async {
                                   final res = await _commentService.likeComment(
                                     c.id,
@@ -1407,6 +1481,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                   context.go(AppRoutePaths.login);
                                   return;
                                 }
+                                final c = _comments[i];
                                 _runAction(() async {
                                   final res = await _commentService
                                       .dislikeComment(c.id);
@@ -1473,26 +1548,26 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                 }, reloadAll: false);
                               },
                             ),
-                          ),
-                        ),
-                    ],
-                  );
+                          ],
+                      ],
+                    );
 
-                  if (!isWide) {
-                    return content;
-                  }
+                    if (!isWide) {
+                      return content;
+                    }
 
-                  return AppTwoPane(
-                    key: const ValueKey('post-detail-responsive-two-pane'),
-                    primary: content,
-                    secondary: actionBar,
-                  );
-                },
+                    return AppTwoPane(
+                      key: const ValueKey('post-detail-responsive-two-pane'),
+                      primary: content,
+                      secondary: actionBar,
+                    );
+                  },
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
