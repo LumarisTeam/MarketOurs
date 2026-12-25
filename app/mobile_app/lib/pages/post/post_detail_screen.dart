@@ -1421,12 +1421,15 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                             ),
                           )
                         else if (_comments.isEmpty)
-                          McEmpty.placeholder(
-                            icon: CupertinoIcons.chat_bubble,
-                            title: AppLocalizations.of(context).postNoComments,
-                            description: AppLocalizations.of(
-                              context,
-                            ).postEmptyCommentCTA,
+                          Padding(
+                            padding: const EdgeInsets.all(McSpacing.md),
+                            child: McEmpty.placeholder(
+                              icon: CupertinoIcons.chat_bubble,
+                              title: AppLocalizations.of(context).postNoComments,
+                              description: AppLocalizations.of(
+                                context,
+                              ).postEmptyCommentCTA,
+                            ),
                           )
                         else
                           for (var i = 0; i < _comments.length; i++) ...[
