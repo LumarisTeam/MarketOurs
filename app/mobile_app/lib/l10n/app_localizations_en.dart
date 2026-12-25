@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -112,8 +111,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherCommentsTitle => 'Course reviews';
 
   @override
-  String get teacherCommentsSubtitle =>
-      'Search teachers or courses to view reviews, or submit your own course experience.';
+  String get teacherCommentsSubtitle => 'Search teachers or courses to view reviews, or submit your own course experience.';
 
   @override
   String get teacherCommentsSearchPlaceholder => 'Search teacher or course';
@@ -137,22 +135,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherCommentsApprovedComments => 'Approved Reviews';
 
   @override
-  String get teacherCommentsSearchFirst =>
-      'Search a teacher or course to view reviews.';
+  String get teacherCommentsSearchFirst => 'Search a teacher or course to view reviews.';
 
   @override
   String get teacherCommentsNoApprovedComments => 'No approved reviews yet.';
 
   @override
-  String get teacherCommentsEmptyList =>
-      'No approved teacher course reviews yet.';
+  String get teacherCommentsEmptyList => 'No approved teacher course reviews yet.';
 
   @override
   String get teacherCommentsCreateTitle => 'Submit Review';
 
   @override
-  String get teacherCommentsCreateSubtitle =>
-      'Submissions enter AI review before they are shown publicly.';
+  String get teacherCommentsCreateSubtitle => 'Submissions enter AI review before they are shown publicly.';
 
   @override
   String get teacherCommentsLoginRequired => 'Log in to submit a review';
@@ -167,15 +162,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherCommentsStarLabel => 'Rating';
 
   @override
-  String get teacherCommentsCommentPlaceholder =>
-      'Course experience, teaching style, workload...';
+  String get teacherCommentsCommentPlaceholder => 'Course experience, teaching style, workload...';
 
   @override
   String get teacherCommentsSubmit => 'Submit Review';
 
   @override
-  String get teacherCommentsSubmitted =>
-      'Review submitted. It will appear after approval.';
+  String get teacherCommentsSubmitted => 'Review submitted. It will appear after approval.';
 
   @override
   String get teacherCommentsTeacherRequired => 'Please enter a teacher name';
@@ -198,12 +191,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherCommentsMyComments => 'My Reviews';
 
   @override
-  String get teacherCommentsMineEmpty =>
-      'You haven\'t submitted any reviews yet.';
+  String get teacherCommentsMineEmpty => 'You haven\'t submitted any reviews yet.';
 
   @override
-  String get teacherCommentsMineLoadError =>
-      'Failed to load your reviews. Please try again later.';
+  String get teacherCommentsMineLoadError => 'Failed to load your reviews. Please try again later.';
 
   @override
   String get teacherCommentsEdit => 'Edit';
@@ -215,15 +206,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherCommentsEditTitle => 'Edit Review';
 
   @override
-  String get teacherCommentsEditSubtitle =>
-      'Edited reviews are re-reviewed before being shown publicly.';
+  String get teacherCommentsEditSubtitle => 'Edited reviews are re-reviewed before being shown publicly.';
 
   @override
   String get teacherCommentsSave => 'Save';
 
   @override
-  String get teacherCommentsUpdated =>
-      'Review updated and re-submitted for review';
+  String get teacherCommentsUpdated => 'Review updated and re-submitted for review';
 
   @override
   String get teacherCommentsDeleted => 'Review deleted';
@@ -232,8 +221,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherCommentsDeleteTitle => 'Delete Review';
 
   @override
-  String get teacherCommentsDeleteDescription =>
-      'This action cannot be undone. Are you sure you want to delete this review?';
+  String get teacherCommentsDeleteDescription => 'This action cannot be undone. Are you sure you want to delete this review?';
 
   @override
   String get teacherCommentsStatusApproved => 'Approved';
@@ -299,8 +287,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authConfirmPassword => 'Confirm Password';
 
   @override
-  String get authPasswordRequirement =>
-      'At least 6 chars with uppercase, lowercase & digit';
+  String get authPasswordRequirement => 'At least 6 chars with uppercase, lowercase & digit';
 
   @override
   String get authCodeLogin => 'Code Login';
@@ -339,8 +326,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authResetFailed => 'Password reset failed, try again later';
 
   @override
-  String get authChangePasswordFailed =>
-      'Password change failed, try again later';
+  String get authChangePasswordFailed => 'Password change failed, try again later';
 
   @override
   String get authVerifyFailed => 'Verification failed, try again later';
@@ -418,8 +404,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileNotLoggedIn => 'Not logged in';
 
   @override
-  String get profileNotLoggedInDesc =>
-      'Log in to view your profile and manage settings.';
+  String get profileNotLoggedInDesc => 'Log in to view your profile and manage settings.';
 
   @override
   String get profileGoLogin => 'Log in';
@@ -485,8 +470,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileDisplaySettings => 'Display Settings';
 
   @override
-  String get profileManageSocialDesc =>
-      'Manage Github, Google and other platform connections';
+  String get profileManageSocialDesc => 'Manage Github, Google and other platform connections';
 
   @override
   String get profileNavTitle => 'Me';
@@ -534,15 +518,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileJoinDate => 'Joined';
 
   @override
-  String get profileOwnerLowkey =>
-      'This person is low-key and hasn\'t written a bio yet.';
+  String get profileOwnerLowkey => 'This person is low-key and hasn\'t written a bio yet.';
 
   @override
   String get profileRecentPosts => 'Recent Posts';
 
   @override
-  String get profileRecentPostsSubtitle =>
-      'See what this student has shared on LightHub.';
+  String get profileRecentPostsSubtitle => 'See what this student has shared on LightHub.';
 
   @override
   String get profileNoPublicPosts => 'No public posts yet';
@@ -704,22 +686,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationEmail => 'Email Notifications';
 
   @override
-  String get notificationEmailDesc =>
-      'Receive email for replies and system notices';
+  String get notificationEmailDesc => 'Receive email for replies and system notices';
 
   @override
   String get notificationCommentPush => 'Comment Replies';
 
   @override
-  String get notificationCommentPushDesc =>
-      'Push when someone replies to your post or comment';
+  String get notificationCommentPushDesc => 'Push when someone replies to your post or comment';
 
   @override
   String get notificationHotListPush => 'Daily Hot List';
 
   @override
-  String get notificationHotListPushDesc =>
-      'Receive the hottest posts every morning';
+  String get notificationHotListPushDesc => 'Receive the hottest posts every morning';
 
   @override
   String get notificationSaving => 'Saving...';
@@ -737,10 +716,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationTypeCommentReplyTitle => 'Reply';
 
   @override
-  String notificationTypeCommentReplyContent(
-    String commenterName,
-    String bodySnippet,
-  ) {
+  String notificationTypeCommentReplyContent(String commenterName, String bodySnippet) {
     return '$commenterName replied to you: $bodySnippet';
   }
 
@@ -748,10 +724,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationTypePostReplyTitle => 'New Comment';
 
   @override
-  String notificationTypePostReplyContent(
-    String commenterName,
-    String bodySnippet,
-  ) {
+  String notificationTypePostReplyContent(String commenterName, String bodySnippet) {
     return '$commenterName commented on your post: $bodySnippet';
   }
 
@@ -759,8 +732,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationTypeHotListTitle => '🔥 Today\'s Hot List';
 
   @override
-  String get notificationTypeHotListHeader =>
-      'See what everyone is talking about:';
+  String get notificationTypeHotListHeader => 'See what everyone is talking about:';
 
   @override
   String get notificationTypeReviewTitle => 'Review Result';
@@ -772,8 +744,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationTypeReviewEntityComment => 'your comment';
 
   @override
-  String get notificationTypeReviewEntityTeacherComment =>
-      'your teacher comment';
+  String get notificationTypeReviewEntityTeacherComment => 'your teacher comment';
 
   @override
   String notificationTypeReviewApproved(String entity, String name) {
@@ -781,11 +752,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String notificationTypeReviewRejected(
-    String entity,
-    String name,
-    String reason,
-  ) {
+  String notificationTypeReviewRejected(String entity, String name, String reason) {
     return '$entity \'$name\' was rejected: $reason';
   }
 
@@ -866,8 +833,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errorRequestCancelled => 'Request cancelled';
 
   @override
-  String get errorFileUnsupported =>
-      'Unsupported file type (jpg, png, gif, webp only)';
+  String get errorFileUnsupported => 'Unsupported file type (jpg, png, gif, webp only)';
 
   @override
   String get errorFileNotFound => 'File not found';
@@ -1031,23 +997,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get validatorConfirmPasswordMismatch => 'Passwords don\'t match';
 
   @override
-  String get validatorPasswordWeak =>
-      'At least 6 chars with uppercase, lowercase & digit';
+  String get validatorPasswordWeak => 'At least 6 chars with uppercase, lowercase & digit';
 
   @override
   String get validatorEmailInvalid => 'Please enter a valid email address';
 
   @override
-  String get oauthWebViewCantReceive =>
-      'Cannot receive login callback, please retry';
+  String get oauthWebViewCantReceive => 'Cannot receive login callback, please retry';
 
   @override
-  String get oauthWebViewCantOpenBrowser =>
-      'Cannot open system browser, check settings';
+  String get oauthWebViewCantOpenBrowser => 'Cannot open system browser, check settings';
 
   @override
-  String get oauthWebViewCantInitiate =>
-      'Cannot initiate third-party auth, try later';
+  String get oauthWebViewCantInitiate => 'Cannot initiate third-party auth, try later';
 
   @override
   String get oauthWebViewLoginFailed => 'Login failed, missing token';
@@ -1056,12 +1018,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get oauthWebViewOpenBrowser => 'Opening system browser';
 
   @override
-  String get oauthWebViewAuthorizeInBrowser =>
-      'Complete authorization in browser';
+  String get oauthWebViewAuthorizeInBrowser => 'Complete authorization in browser';
 
   @override
-  String get oauthWebViewAutoReturn =>
-      'Will return to LightHub after completion';
+  String get oauthWebViewAutoReturn => 'Will return to LightHub after completion';
 
   @override
   String get oauthWebViewOpening => 'Opening';
@@ -1083,8 +1043,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get verifyCodeSentContinue => 'Code sent, continue resetting password';
 
   @override
-  String get loginFailedCheckAccount =>
-      'Login failed, check account and password';
+  String get loginFailedCheckAccount => 'Login failed, check account and password';
 
   @override
   String get loginFailedCheckCode => 'Login failed, check verification code';
@@ -1104,8 +1063,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commentBindingSuccess => 'Linked successfully';
 
   @override
-  String get commentBindingSuccessRefreshFailed =>
-      'Linked, but profile refresh failed';
+  String get commentBindingSuccessRefreshFailed => 'Linked, but profile refresh failed';
 
   @override
   String get postEditTitle => 'Edit Post';
@@ -1120,8 +1078,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postTagAdminPreset => 'Tags are preset by admin and optional.';
 
   @override
-  String get postEmptyCommentCTA =>
-      'Share your thoughts, be the first to comment.';
+  String get postEmptyCommentCTA => 'Share your thoughts, be the first to comment.';
 
   @override
   String postCommentCount(int count) {
@@ -1152,8 +1109,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get passwordNewPlaceholder => 'New password';
 
   @override
-  String get passwordRequirementHint =>
-      'Password, at least 6 chars with upper, lower & digit';
+  String get passwordRequirementHint => 'Password, at least 6 chars with upper, lower & digit';
 
   @override
   String get authAgreeToTermsPrefix => 'I have read and agree to the';
@@ -1162,8 +1118,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authAnd => 'and';
 
   @override
-  String get authMustAgreeTerms =>
-      'Please read and agree to the Terms of Service and Privacy Policy';
+  String get authMustAgreeTerms => 'Please read and agree to the Terms of Service and Privacy Policy';
 
   @override
   String get noTagAvailable => 'No tags available';
@@ -1178,12 +1133,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get unnamedTag => 'Unnamed tag';
 
   @override
-  String get waitFirstPoster =>
-      'Wait for the first person to post, or refresh later.';
+  String get waitFirstPoster => 'Wait for the first person to post, or refresh later.';
 
   @override
-  String get tryDifferentKeyword =>
-      'Try a different keyword, or clear search to go home.';
+  String get tryDifferentKeyword => 'Try a different keyword, or clear search to go home.';
 
   @override
   String get refreshingPosts => 'Refreshing posts...';
@@ -1198,12 +1151,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hotListEmpty => 'Hot list is empty';
 
   @override
-  String get hotListEmptyDesc =>
-      'Hot posts will appear here when things pick up.';
+  String get hotListEmptyDesc => 'Hot posts will appear here when things pick up.';
 
   @override
-  String get validatorCodeRequiredToken =>
-      'Please enter verification code or token';
+  String get validatorCodeRequiredToken => 'Please enter verification code or token';
 
   @override
   String validatorAccountTooLong(int max) {
@@ -1211,12 +1162,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get validatorEmailOrPhoneRequired =>
-      'Please enter a valid email or phone number';
+  String get validatorEmailOrPhoneRequired => 'Please enter a valid email or phone number';
 
   @override
-  String get validatorPasswordMinLength =>
-      'Password must be at least 6 characters';
+  String get validatorPasswordMinLength => 'Password must be at least 6 characters';
 
   @override
   String get reply => 'Reply';
@@ -1296,8 +1245,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareImageFailed => 'Failed to forward image, try again later';
 
   @override
-  String get noPhotoPermission =>
-      'No photo library permission, cannot save image';
+  String get noPhotoPermission => 'No photo library permission, cannot save image';
 
   @override
   String get imageSaveFailed => 'Failed to save image, try again later';
@@ -1340,8 +1288,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tagSearchPlaceholder => 'Search posts under this tag';
 
   @override
-  String get tagNoPostsDesc =>
-      'Posts will appear here once students share more content.';
+  String get tagNoPostsDesc => 'Posts will appear here once students share more content.';
 
   @override
   String get tagNoSearchResultsDesc => 'Try a different keyword.';
@@ -1419,8 +1366,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileConfirmLogout => 'Confirm logout?';
 
   @override
-  String get profileConfirmLogoutDesc =>
-      'Logging out will clear your current session and you may need to log in again.';
+  String get profileConfirmLogoutDesc => 'Logging out will clear your current session and you may need to log in again.';
 
   @override
   String get profileUnfollowLabel => 'Unfollow';
@@ -1429,8 +1375,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileUnblockLabel => 'Unblock';
 
   @override
-  String get profileFollowingEmptyDesc =>
-      'Discover and follow users you\'re interested in';
+  String get profileFollowingEmptyDesc => 'Discover and follow users you\'re interested in';
 
   @override
   String get profileBlockListEmptyDesc => 'Your block list is empty';
@@ -1445,12 +1390,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bindingTitle => 'Third-party Bindings';
 
   @override
-  String get bindingSubtitle =>
-      'Link your account with third-party platforms for quick login';
+  String get bindingSubtitle => 'Link your account with third-party platforms for quick login';
 
   @override
-  String get bindingFirstWarning =>
-      'Please bind an email or phone number before unlinking';
+  String get bindingFirstWarning => 'Please bind an email or phone number before unlinking';
 
   @override
   String bindingUnbindCheckTitle(String provider) {
@@ -1458,8 +1401,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get bindingUnbindCheckDesc =>
-      'Please complete email or phone verification before unlinking.';
+  String get bindingUnbindCheckDesc => 'Please complete email or phone verification before unlinking.';
 
   @override
   String get bindingContinue => 'Continue';
@@ -1496,8 +1438,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get bindingUnbindDesc =>
-      'Select email or phone to receive the verification code. Unlink will take effect after verification.';
+  String get bindingUnbindDesc => 'Select email or phone to receive the verification code. Unlink will take effect after verification.';
 
   @override
   String get bindingSendCode => 'Send';
@@ -1520,8 +1461,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushNotificationChannelName => 'LightHub Notifications';
 
   @override
-  String get pushNotificationChannelDesc =>
-      'For comment replies, trending updates, and system notifications';
+  String get pushNotificationChannelDesc => 'For comment replies, trending updates, and system notifications';
 
   @override
   String get pushTokenUpdateFailed => 'Push token update failed';
@@ -1545,8 +1485,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailLoadFailed => 'Failed to load details';
 
   @override
-  String get tokenRefreshIncomplete =>
-      'Token refresh failed: server returned incomplete token data';
+  String get tokenRefreshIncomplete => 'Token refresh failed: server returned incomplete token data';
 
   @override
   String get changeActionLabel => 'Change';
@@ -1593,8 +1532,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedbackSubmitting => 'Submitting…';
 
   @override
-  String get feedbackSubmitSuccess =>
-      'Feedback submitted. Thanks for your support!';
+  String get feedbackSubmitSuccess => 'Feedback submitted. Thanks for your support!';
 
   @override
   String get feedbackPickImageFailed => 'Failed to pick image, please retry';
@@ -1609,12 +1547,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get permissionSettingsTitle => 'Permissions';
 
   @override
-  String get permissionSettingsEntryDesc =>
-      'Review system permissions requested by the app';
+  String get permissionSettingsEntryDesc => 'Review system permissions requested by the app';
 
   @override
-  String get permissionSettingsIntro =>
-      'LightHub only requests permissions when you use related features. The list may differ by system; check the status here or change it anytime in system settings.';
+  String get permissionSettingsIntro => 'LightHub only requests permissions when you use related features. The list may differ by system; check the status here or change it anytime in system settings.';
 
   @override
   String get permissionSectionTitle => 'System Permissions';
@@ -1628,8 +1564,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get permissionNotificationsTitle => 'Notifications';
 
   @override
-  String get permissionNotificationsDesc =>
-      'Receive comment replies, trending alerts, and system messages';
+  String get permissionNotificationsDesc => 'Receive comment replies, trending alerts, and system messages';
 
   @override
   String get permissionCameraTitle => 'Camera';
@@ -1638,15 +1573,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get permissionCameraDesc => 'Take profile and post photos';
 
   @override
-  String get permissionCameraNeeded =>
-      'Camera access is off. Enable it in system settings';
+  String get permissionCameraNeeded => 'Camera access is off. Enable it in system settings';
 
   @override
   String get permissionPhotosTitle => 'Photos';
 
   @override
-  String get permissionPhotosDesc =>
-      'Choose images from your library or save post images';
+  String get permissionPhotosDesc => 'Choose images from your library or save post images';
 
   @override
   String get permissionStatusGranted => 'Enabled';
@@ -1667,34 +1600,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get permissionOpenSettings => 'Open System Settings';
 
   @override
-  String get permissionSettingsHint =>
-      'If the system no longer shows a prompt, enable the permission manually in system settings.';
+  String get permissionSettingsHint => 'If the system no longer shows a prompt, enable the permission manually in system settings.';
 
   @override
   String get permissionManageDialogTitle => 'Manage in System Settings';
 
   @override
-  String get permissionManageDialogMessage =>
-      'To enable, disable, or adjust this permission, please use system settings.';
+  String get permissionManageDialogMessage => 'To enable, disable, or adjust this permission, please use system settings.';
 
   @override
   String get permissionGrantedToast => 'Permission enabled';
 
   @override
-  String get permissionRequestDenied =>
-      'Permission not granted. You can try again later';
+  String get permissionRequestDenied => 'Permission not granted. You can try again later';
 
   @override
-  String get permissionRequestFailed =>
-      'Could not request permission. Please try again later';
+  String get permissionRequestFailed => 'Could not request permission. Please try again later';
 
   @override
-  String get permissionUnsupportedTitle =>
-      'Permission management isn\'t available on this platform';
+  String get permissionUnsupportedTitle => 'Permission management isn\'t available on this platform';
 
   @override
-  String get permissionUnsupportedDesc =>
-      'Manage app permissions on an iOS or Android device.';
+  String get permissionUnsupportedDesc => 'Manage app permissions on an iOS or Android device.';
 
   @override
   String get permissionLoadFailed => 'Could not load permission status';
@@ -1711,8 +1638,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseCommentsDistribution => 'Rating distribution';
 
   @override
-  String get courseCommentsAllTeachers =>
-      'Includes approved reviews for all teachers of this course';
+  String get courseCommentsAllTeachers => 'Includes approved reviews for all teachers of this course';
 
   @override
   String get courseCommentsEmpty => 'No courses with approved reviews found.';
@@ -1739,8 +1665,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get appUpdateNoNotes =>
-      'This release includes improvements and bug fixes.';
+  String get appUpdateNoNotes => 'This release includes improvements and bug fixes.';
 
   @override
   String get appUpdateDownload => 'Download';
@@ -1755,12 +1680,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appUpdateUpToDate => 'You\'re already on the latest version';
 
   @override
-  String get appUpdateCheckFailed =>
-      'Failed to check for updates. Please try again later.';
+  String get appUpdateCheckFailed => 'Failed to check for updates. Please try again later.';
 
   @override
-  String get appUpdateOpenDownloadFailed =>
-      'Could not open the download link. Please try again later.';
+  String get appUpdateOpenDownloadFailed => 'Could not open the download link. Please try again later.';
 
   @override
   String get appUpdateDownloadOpened => 'Opened download link in browser';
@@ -1772,8 +1695,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLiquidGlassDesc => 'Use refracting Liquid Glass surfaces';
 
   @override
-  String get settingsLiquidGlassUnsupported =>
-      'Unavailable on this device or contrast setting; frosted glass is used';
+  String get settingsLiquidGlassUnsupported => 'Unavailable on this device or contrast setting; frosted glass is used';
 
   @override
   String get authSendingCode => 'Sending...';

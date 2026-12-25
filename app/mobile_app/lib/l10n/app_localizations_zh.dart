@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -717,10 +716,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationTypeCommentReplyTitle => '回复提醒';
 
   @override
-  String notificationTypeCommentReplyContent(
-    String commenterName,
-    String bodySnippet,
-  ) {
+  String notificationTypeCommentReplyContent(String commenterName, String bodySnippet) {
     return '$commenterName 回复了你: $bodySnippet';
   }
 
@@ -728,10 +724,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationTypePostReplyTitle => '新评论';
 
   @override
-  String notificationTypePostReplyContent(
-    String commenterName,
-    String bodySnippet,
-  ) {
+  String notificationTypePostReplyContent(String commenterName, String bodySnippet) {
     return '$commenterName 评论了你的帖子: $bodySnippet';
   }
 
@@ -759,11 +752,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String notificationTypeReviewRejected(
-    String entity,
-    String name,
-    String reason,
-  ) {
+  String notificationTypeReviewRejected(String entity, String name, String reason) {
     return '您的$entity \'$name\' 未通过审核: $reason';
   }
 
@@ -1561,8 +1550,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get permissionSettingsEntryDesc => '查看应用申请的系统权限';
 
   @override
-  String get permissionSettingsIntro =>
-      '光汇只会在使用相关功能时申请系统权限。不同系统展示的权限可能不同，你可以在这里查看状态，或前往系统设置随时调整。';
+  String get permissionSettingsIntro => '光汇只会在使用相关功能时申请系统权限。不同系统展示的权限可能不同，你可以在这里查看状态，或前往系统设置随时调整。';
 
   @override
   String get permissionSectionTitle => '系统权限';
