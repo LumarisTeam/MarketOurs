@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using MarketOurs.Data;
 using MarketOurs.Data.DataModels;
@@ -255,8 +256,8 @@ public class UserService(
         if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
         if (string.IsNullOrEmpty(user.Email)) throw new BusinessException(ErrorCode.ParameterEmpty, "用户未绑定邮箱");
 
-        // 生成 6 位纯数字随机验证码
-        var token = new Random().Next(100000, 999999).ToString();
+        // 生成 6 位密码学安全随机验证码
+        var token = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
         var (subject, template, ttl) = purpose switch
         {
             EmailVerificationPurpose.ThirdPartyUnbind => (
@@ -319,8 +320,8 @@ public class UserService(
         if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
         if (string.IsNullOrEmpty(user.Phone)) throw new BusinessException(ErrorCode.ParameterEmpty, "用户未绑定手机号");
 
-        // 生成 6 位纯数字随机验证码
-        var token = new Random().Next(100000, 999999).ToString();
+        // 生成 6 位密码学安全随机验证码
+        var token = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
 
         if (_redis != null)
         {
@@ -477,7 +478,7 @@ public class UserService(
             return true;
         }
 
-        var token = new Random().Next(100000, 999999).ToString();
+        var token = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
 
         if (_redis != null)
         {
@@ -612,15 +613,31 @@ public class UserService(
 
         user.Info = updateDto.Info;
 
-        // 如果修改了邮箱或手机号，标记为未验证
+        // 如果修改了邮箱或手机号，校验唯一性并标记为未验证
         if (updateDto.Email != null && updateDto.Email != user.Email)
         {
+            if (!string.IsNullOrWhiteSpace(updateDto.Email))
+            {
+                var existing = await userRepo.GetByAccountAsync(updateDto.Email);
+                if (existing != null && existing.Id != user.Id)
+                {
+                    throw new BusinessException(ErrorCode.EmailAlreadyRegistered, "该邮箱已被其他账号使用", 409, null);
+                }
+            }
             user.Email = updateDto.Email;
             user.IsEmailVerified = false;
         }
 
         if (updateDto.Phone != null && updateDto.Phone != user.Phone)
         {
+            if (!string.IsNullOrWhiteSpace(updateDto.Phone))
+            {
+                var existing = await userRepo.GetByAccountAsync(updateDto.Phone);
+                if (existing != null && existing.Id != user.Id)
+                {
+                    throw new BusinessException(ErrorCode.AccountAlreadyExists, "该手机号已被其他账号使用", 409, null);
+                }
+            }
             user.Phone = updateDto.Phone;
             user.IsPhoneVerified = false;
         }

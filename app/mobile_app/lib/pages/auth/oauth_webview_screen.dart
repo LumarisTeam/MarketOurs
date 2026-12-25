@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/auth_service.dart';
+import '../../services/error_messages.dart';
 import '../../ui/app_responsive.dart';
 
 class OAuthWebViewScreen extends ConsumerStatefulWidget {
@@ -156,9 +157,17 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
   }
 
   void _handleCallback(Uri uri) {
+    final rawErrorCode = uri.queryParameters['errorCode'];
+    final parsedErrorCode = rawErrorCode != null
+        ? int.tryParse(rawErrorCode)
+        : null;
     final error = uri.queryParameters['error'];
-    if (error != null) {
-      _fail(error);
+    if ((parsedErrorCode != null && parsedErrorCode != 0) || error != null) {
+      _fail(
+        errorMessageFromCode(
+          parsedErrorCode ?? AppErrorCodes.oauthCodeInvalid,
+        ),
+      );
       return;
     }
 

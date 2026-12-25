@@ -22,6 +22,34 @@ public class FileController(
     ILogger<FileController> logger) : ControllerBase
 {
     private static readonly string[] AllowedExtensions = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
+    private const int MaxBatchUploadFiles = 20;
+    private const long MaxSingleImageBytes = 10 * 1024 * 1024;
+
+    /// <summary>
+    /// 校验文件头魔数，防止伪造图片后缀上传任意恶意文件（如 HTML/脚本/可执行文件）。
+    /// </summary>
+    private static bool HasValidImageMagicBytes(IFormFile file, string extension)
+    {
+        if (file.Length < 12) return false;
+        Span<byte> header = stackalloc byte[12];
+        using var stream = file.OpenReadStream();
+        var read = stream.Read(header);
+        if (read < 12) return false;
+
+        return extension switch
+        {
+            ".jpg" or ".jpeg" => header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF,
+            ".png" => header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47 &&
+                      header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A,
+            ".gif" => header[0] == (byte)'G' && header[1] == (byte)'I' && header[2] == (byte)'F' &&
+                      header[3] == (byte)'8' && (header[4] == (byte)'7' || header[4] == (byte)'9') &&
+                      header[5] == (byte)'a',
+            ".webp" => header[0] == (byte)'R' && header[1] == (byte)'I' && header[2] == (byte)'F' &&
+                       header[3] == (byte)'F' && header[8] == (byte)'W' && header[9] == (byte)'E' &&
+                       header[10] == (byte)'B' && header[11] == (byte)'P',
+            _ => false
+        };
+    }
 
     /// <summary>
     /// 生成上传密钥，用于关联后续上传的图片与创建操作
@@ -53,9 +81,14 @@ public class FileController(
         }
 
         var extension = Path.GetExtension(file.FileName).ToLower();
-        if (!AllowedExtensions.Contains(extension))
+        if (!AllowedExtensions.Contains(extension) || !HasValidImageMagicBytes(file, extension))
         {
             return ApiResponse<string>.Fail(ErrorCode.UnsupportedFileType);
+        }
+
+        if (file.Length > MaxSingleImageBytes)
+        {
+            return ApiResponse<string>.Fail(ErrorCode.FileSizeExceeded);
         }
 
         var totalSw = Stopwatch.StartNew();
@@ -108,9 +141,14 @@ public class FileController(
         }
 
         var extension = Path.GetExtension(file.FileName).ToLower();
-        if (!AllowedExtensions.Contains(extension))
+        if (!AllowedExtensions.Contains(extension) || !HasValidImageMagicBytes(file, extension))
         {
             return ApiResponse<string>.Fail(ErrorCode.UnsupportedFileType);
+        }
+
+        if (file.Length > MaxSingleImageBytes)
+        {
+            return ApiResponse<string>.Fail(ErrorCode.FileSizeExceeded);
         }
 
         var totalSw = Stopwatch.StartNew();
@@ -155,11 +193,23 @@ public class FileController(
             return ApiResponse<List<string>>.Fail(ErrorCode.FileNotFound);
         }
 
-        // 并行处理所有图片：GIF 转换 + 存储保存
+        if (files.Count > MaxBatchUploadFiles)
+        {
+            return ApiResponse<List<string>>.Fail(ErrorCode.ParameterOutOfRange, $"单次最多上传 {MaxBatchUploadFiles} 张图片");
+        }
+
+        // 并行处理所有图片：校验扩展名、魔数与单文件大小上限，再进行 GIF 转换 + 存储保存
         var validFiles = (from file in files
             let extension = Path.GetExtension(file.FileName).ToLower()
-            where AllowedExtensions.Contains(extension)
+            where file.Length > 0 && file.Length <= MaxSingleImageBytes &&
+                  AllowedExtensions.Contains(extension) &&
+                  HasValidImageMagicBytes(file, extension)
             select file).ToList();
+
+        if (validFiles.Count == 0)
+        {
+            return ApiResponse<List<string>>.Fail(ErrorCode.UnsupportedFileType);
+        }
 
         var totalSw = Stopwatch.StartNew();
 
@@ -229,6 +279,12 @@ public class FileController(
             MultipartSection? section;
             while ((section = await reader.ReadNextSectionAsync()) != null)
             {
+                if (urls.Count >= MaxBatchUploadFiles)
+                {
+                    return ApiResponse<List<string>>.Fail(ErrorCode.ParameterOutOfRange,
+                        $"单次最多上传 {MaxBatchUploadFiles} 张图片");
+                }
+
                 var fileSw = Stopwatch.StartNew();
 
                 if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition))

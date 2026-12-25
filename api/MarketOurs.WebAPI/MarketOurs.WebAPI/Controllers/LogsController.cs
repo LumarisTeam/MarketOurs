@@ -12,7 +12,7 @@ namespace MarketOurs.WebAPI.Controllers;
 /// 可以获取最近的日志条目或按级别过滤日志
 /// </summary>
 [ApiController]
-[Authorize]
+[Authorize(Roles = "Admin")]
 [Route("[controller]")]
 public class LogsController(ILogger<LogsController> logger, IHostEnvironment env)
     : ControllerBase
@@ -239,7 +239,7 @@ public class LogsController(ILogger<LogsController> logger, IHostEnvironment env
             }
 
             return Ok(ApiResponse<PaginatedResponse<LogEntry>>.Fail(ErrorCode.InternalServerError,
-                $"获取日志时发生错误: {ex.Message}"));
+                "获取日志时发生错误"));
         }
     }
 
@@ -293,7 +293,7 @@ public class LogsController(ILogger<LogsController> logger, IHostEnvironment env
                 logger.LogError(ex, "获取日志统计信息时发生错误");
             }
 
-            return Ok(ApiResponse<LogStatistics>.Fail(ErrorCode.InternalServerError, $"获取日志统计信息时发生错误: {ex.Message}"));
+            return Ok(ApiResponse<LogStatistics>.Fail(ErrorCode.InternalServerError, "获取日志统计信息时发生错误"));
         }
     }
 
@@ -343,7 +343,7 @@ public class LogsController(ILogger<LogsController> logger, IHostEnvironment env
                 logger.LogError(ex, "手动清理旧日志时出错");
             }
 
-            return Ok(ApiResponse<object>.Fail(ErrorCode.InternalServerError, $"清理旧日志时出错: {ex.Message}"));
+            return Ok(ApiResponse<object>.Fail(ErrorCode.InternalServerError, "清理旧日志时出错"));
         }
     }
 
@@ -453,7 +453,7 @@ public class LogsController(ILogger<LogsController> logger, IHostEnvironment env
             }
 
             return Ok(ApiResponse<List<LogDistribution>>.Fail(ErrorCode.InternalServerError,
-                $"获取日志分布数据时发生错误: {ex.Message}"));
+                "获取日志分布数据时发生错误"));
         }
     }
 }

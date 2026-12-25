@@ -66,20 +66,10 @@ public class RateLimitMiddleware(
         }
     }
 
-    private string GetClientIp(HttpContext context)
+    private static string GetClientIp(HttpContext context)
     {
-        var forwardedFor = context.Request.Headers["X-Forwarded-For"].FirstOrDefault();
-        if (!string.IsNullOrEmpty(forwardedFor))
-        {
-            return forwardedFor.Split(',')[0].Trim();
-        }
-
-        var realIp = context.Request.Headers["X-Real-IP"].FirstOrDefault();
-        if (!string.IsNullOrEmpty(realIp))
-        {
-            return realIp.Trim();
-        }
-
+        // 依赖已在管道最前运行的 UseForwardedHeaders() 解析真实客户端 IP，
+        // 避免直接信任客户端伪造的 X-Forwarded-For / X-Real-IP 请求头绕过限流和黑名单。
         return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
     }
 }

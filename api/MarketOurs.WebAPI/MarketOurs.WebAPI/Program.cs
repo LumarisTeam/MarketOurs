@@ -151,11 +151,14 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         {
             OnMessageReceived = context =>
             {
-                // 支持从 URL 查询参数获取 token（用于 OAuth 页面跳转场景，如第三方绑定）
-                var token = context.Request.Query["access_token"].FirstOrDefault();
-                if (!string.IsNullOrEmpty(token))
+                // 仅在 OAuth 绑定跳转入口允许通过查询参数传递 access_token，避免全站 URL 暴露 JWT
+                if (context.Request.Path.StartsWithSegments("/Auth/external-login", StringComparison.OrdinalIgnoreCase))
                 {
-                    context.Token = token;
+                    var token = context.Request.Query["access_token"].FirstOrDefault();
+                    if (!string.IsNullOrEmpty(token))
+                    {
+                        context.Token = token;
+                    }
                 }
 
                 return Task.CompletedTask;
@@ -183,6 +186,146 @@ static bool IsOAuthConfigured(string? clientId, string? clientSecret) =>
     !string.Equals(clientId.Trim(), "default", StringComparison.OrdinalIgnoreCase) &&
     !string.Equals(clientSecret.Trim(), "default", StringComparison.OrdinalIgnoreCase);
 
+static bool IsAllowedOAuthReturnUrl(string? url)
+{
+    if (string.IsNullOrWhiteSpace(url)) return false;
+    if (url.StartsWith('/') && !url.StartsWith("//")) return true;
+    if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+    if (string.Equals(uri.Scheme, "marketours", StringComparison.OrdinalIgnoreCase)) return true;
+    if (uri.Scheme is not ("http" or "https")) return false;
+    return uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+           uri.Host.EndsWith(".zeabur.app", StringComparison.OrdinalIgnoreCase) ||
+           uri.Host.EndsWith(".xauat.site", StringComparison.OrdinalIgnoreCase) ||
+           uri.Host.EndsWith(".luckyfishes.site", StringComparison.OrdinalIgnoreCase);
+}
+
+static string? ResolveOAuthReturnUrl(HttpContext httpContext, Microsoft.AspNetCore.Authentication.AuthenticationProperties? properties)
+{
+    if (properties?.Items != null &&
+        properties.Items.TryGetValue("mo_return_url", out var explicitReturn) &&
+        IsAllowedOAuthReturnUrl(explicitReturn))
+    {
+        return explicitReturn;
+    }
+
+    if (!string.IsNullOrWhiteSpace(properties?.RedirectUri) &&
+        Uri.TryCreate(new Uri("https://placeholder.local"), properties.RedirectUri, out var callbackUri))
+    {
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(callbackUri.Query);
+        if (query.TryGetValue("returnUrl", out var fromCallback) && IsAllowedOAuthReturnUrl(fromCallback))
+        {
+            return fromCallback.ToString();
+        }
+    }
+
+    if (httpContext.Request.Cookies.TryGetValue("mo_oauth_return", out var fromCookie) &&
+        IsAllowedOAuthReturnUrl(fromCookie))
+    {
+        return fromCookie;
+    }
+
+    return null;
+}
+
+static void ConfigureExternalOAuthOptions(OAuthOptions options, string providerName, bool isDevelopment)
+{
+    // OAuth2 授权码回调为顶层 GET 重定向，使用 SameSite=Lax 可避免 Safari ITP / 严格隐私模式丢弃 Correlation Cookie
+    options.CorrelationCookie.HttpOnly = true;
+    options.CorrelationCookie.SameSite = SameSiteMode.Lax;
+    options.CorrelationCookie.SecurePolicy = isDevelopment
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
+
+    options.Events.OnAccessDenied = async context =>
+    {
+        var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("ExternalOAuth");
+        logger.LogWarning("用户取消了 {Provider} 第三方授权, RequestId={RequestId}",
+            providerName, context.HttpContext.TraceIdentifier);
+
+        var returnUrl = ResolveOAuthReturnUrl(context.HttpContext, context.Properties);
+        context.HttpContext.Response.Cookies.Delete("mo_oauth_return");
+        if (returnUrl != null)
+        {
+            var sep = returnUrl.Contains('?') ? "&" : "?";
+            context.Response.Redirect(
+                $"{returnUrl}{sep}error={Uri.EscapeDataString("已取消第三方授权")}&errorCode={ErrorCode.OAuthCodeInvalid}&provider={Uri.EscapeDataString(providerName)}");
+            context.HandleResponse();
+            return;
+        }
+
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        context.Response.ContentType = "application/json";
+        var payload = ApiResponse<object>.FailWithExplicitMessage(
+            StatusCodes.Status400BadRequest,
+            ErrorCode.OAuthCodeInvalid,
+            "已取消第三方授权",
+            null,
+            context.HttpContext.TraceIdentifier);
+        await context.Response.WriteAsync(JsonSerializer.Serialize(payload, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        }));
+        context.HandleResponse();
+    };
+
+    options.Events.OnRemoteFailure = async context =>
+    {
+        var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("ExternalOAuth");
+        logger.LogError(context.Failure,
+            "第三方登录远程认证失败: Provider={Provider}, RequestId={RequestId}, Path={Path}, Query={Query}, InnerMessage={InnerMessage}",
+            providerName,
+            context.HttpContext.TraceIdentifier,
+            context.Request.Path,
+            context.Request.QueryString.ToString(),
+            context.Failure?.InnerException?.Message ?? context.Failure?.Message);
+
+        var failureText = $"{context.Failure?.Message} {context.Failure?.InnerException?.Message}";
+        var rootEx = context.Failure?.GetBaseException();
+        var (errorCode, friendlyMessage) = rootEx switch
+        {
+            TimeoutException or TaskCanceledException => (ErrorCode.ExternalServiceTimeout, "连接第三方登录服务超时，请稍后重试"),
+            HttpRequestException => (ErrorCode.NetworkError, "连接第三方登录服务失败，请稍后重试"),
+            _ when failureText.Contains("Correlation failed", StringComparison.OrdinalIgnoreCase) =>
+                (ErrorCode.OAuthCodeInvalid, "登录状态校验失败，请重新发起第三方登录"),
+            _ when failureText.Contains("state", StringComparison.OrdinalIgnoreCase) =>
+                (ErrorCode.OAuthCodeInvalid, "授权状态已过期，请重新发起第三方登录"),
+            _ when failureText.Contains("access_denied", StringComparison.OrdinalIgnoreCase) =>
+                (ErrorCode.OAuthCodeInvalid, "已取消第三方授权"),
+            _ => (ErrorCode.OAuthCodeInvalid, "第三方登录授权失败，请稍后重试")
+        };
+
+        var returnUrl = ResolveOAuthReturnUrl(context.HttpContext, context.Properties);
+        context.HttpContext.Response.Cookies.Delete("mo_oauth_return");
+        if (returnUrl != null)
+        {
+            var sep = returnUrl.Contains('?') ? "&" : "?";
+            context.Response.Redirect(
+                $"{returnUrl}{sep}error={Uri.EscapeDataString(friendlyMessage)}&errorCode={errorCode}&provider={Uri.EscapeDataString(providerName)}");
+            context.HandleResponse();
+            return;
+        }
+
+        var statusCode = ErrorCode.ToHttpStatusCode(errorCode);
+        context.Response.StatusCode = statusCode;
+        context.Response.ContentType = "application/json";
+        var payload = ApiResponse<object>.FailWithExplicitMessage(
+            statusCode,
+            errorCode,
+            friendlyMessage,
+            null,
+            context.HttpContext.TraceIdentifier);
+        await context.Response.WriteAsync(JsonSerializer.Serialize(payload, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        }));
+        context.HandleResponse();
+    };
+}
+
 var authBuilder = builder.Services.AddAuthentication(options =>
     {
         options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -197,17 +340,11 @@ var authBuilder = builder.Services.AddAuthentication(options =>
         options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
         options.SlidingExpiration = true;
         options.Cookie.HttpOnly = true;
-        // 开发环境使用 Lax (支持 HTTP)，生产环境使用 None + Secure (支持跨站 HTTPS)
-        if (builder.Environment.IsDevelopment())
-        {
-            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-            options.Cookie.SameSite = SameSiteMode.Lax;
-        }
-        else
-        {
-            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-            options.Cookie.SameSite = SameSiteMode.None;
-        }
+        // /Auth/signin-* -> /Auth/external-login-callback 为同站跳转，SameSite=Lax 更兼容 Safari / iOS
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
     });
 
 var githubClientId = Environment.GetEnvironmentVariable("GITHUB_CLIENTID", EnvironmentVariableTarget.Process);
@@ -222,6 +359,7 @@ if (IsOAuthConfigured(githubClientId, githubClientSecret))
         options.SignInScheme = "OAuth2";
         options.SaveTokens = true;
         options.Scope.Add("user:email");
+        ConfigureExternalOAuthOptions(options, "GitHub", builder.Environment.IsDevelopment());
         options.Events.OnCreatingTicket = async context =>
         {
             var identity = context.Identity;
@@ -287,6 +425,7 @@ if (IsOAuthConfigured(googleClientId, googleClientSecret))
         options.ClientSecret = googleClientSecret!;
         options.CallbackPath = "/Auth/signin-google";
         options.SignInScheme = "OAuth2";
+        ConfigureExternalOAuthOptions(options, "Google", builder.Environment.IsDevelopment());
     });
 }
 
@@ -300,6 +439,7 @@ if (IsOAuthConfigured(weixinClientId, weixinClientSecret))
         options.ClientSecret = weixinClientSecret!;
         options.CallbackPath = "/Auth/signin-weixin";
         options.SignInScheme = "OAuth2";
+        ConfigureExternalOAuthOptions(options, "Weixin", builder.Environment.IsDevelopment());
     });
 }
 
@@ -348,6 +488,7 @@ if (IsOAuthConfigured(oursClientId, oursClientSecret))
                 }
             }
         };
+        ConfigureExternalOAuthOptions(options, "Ours", builder.Environment.IsDevelopment());
     });
 }
 
@@ -400,10 +541,19 @@ builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
     {
         policy.SetIsOriginAllowed(origin =>
-                origin.EndsWith(".zeabur.app") || // 支持所有 zeabur.app 子域名
-                origin.EndsWith(".xauat.site") || // 支持所有 xauat.site 子域名
-                origin.EndsWith(".luckyfishes.site") || // 支持所有 luckyfishes.site 子域名
-                origin.StartsWith("http://localhost")) // 支持本地开发环境
+            {
+                if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
+                if (uri.Scheme == Uri.UriSchemeHttp &&
+                    uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (uri.Scheme != Uri.UriSchemeHttps) return false;
+                return uri.Host.EndsWith(".zeabur.app", StringComparison.OrdinalIgnoreCase) ||
+                       uri.Host.EndsWith(".xauat.site", StringComparison.OrdinalIgnoreCase) ||
+                       uri.Host.EndsWith(".luckyfishes.site", StringComparison.OrdinalIgnoreCase);
+            })
             .AllowAnyMethod()
             .AllowAnyHeader()
             .AllowCredentials() // 如果需要发送凭据（如cookies、认证头等）
@@ -560,6 +710,9 @@ if (app.Environment.IsDevelopment())
 
 #region 中间件
 
+// 必须在最前处理反向代理头（X-Forwarded-Proto/For），确保后续所有中间件与 OAuth Cookie/redirect_uri 均识别为 HTTPS
+app.UseForwardedHeaders();
+
 // 注册全局异常处理中间件
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
@@ -683,7 +836,6 @@ app.UseStaticFiles();
 // 先配置会话中间件
 app.UseSession(); // 会话中间件应该在认证和跨域中间件之前
 
-app.UseForwardedHeaders();
 app.UseCors();
 if (!app.Environment.IsDevelopment()) app.UseHttpsRedirection();
 app.UseAuthentication(); // 添加这行以启用身份验证中间件
@@ -694,7 +846,10 @@ app.UseMiddleware<RequestMetricsMiddleware>();
 app.UseHttpMetrics();
 
 app.MapControllers();
-app.MapScalarApiReference();
+if (app.Environment.IsDevelopment())
+{
+    app.MapScalarApiReference();
+}
 
 // 暴露 Prometheus 指标端点
 app.MapMetrics("/api/metrics");

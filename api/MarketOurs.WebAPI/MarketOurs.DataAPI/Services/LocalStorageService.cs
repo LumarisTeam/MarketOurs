@@ -7,7 +7,28 @@ namespace MarketOurs.DataAPI.Services;
 
 public class LocalStorageService(IWebHostEnvironment environment, ILogger<LocalStorageService> logger) : IStorageService
 {
-    private readonly string _uploadRoot = Path.Combine(environment.WebRootPath ?? "wwwroot", "uploads");
+    private readonly string _uploadRoot = Path.GetFullPath(Path.Combine(environment.WebRootPath ?? "wwwroot", "uploads"));
+
+    private string ResolveSafeFolder(string subFolder)
+    {
+        var sanitized = (subFolder ?? "uploads").Replace('\\', '/').Trim('/');
+        if (string.IsNullOrWhiteSpace(sanitized) || sanitized.Contains(".."))
+        {
+            throw new ArgumentException("非法的存储目录");
+        }
+
+        var targetFolder = Path.GetFullPath(Path.Combine(_uploadRoot, sanitized));
+        var rootWithSep = _uploadRoot.EndsWith(Path.DirectorySeparatorChar)
+            ? _uploadRoot
+            : _uploadRoot + Path.DirectorySeparatorChar;
+        if (!targetFolder.Equals(_uploadRoot, StringComparison.Ordinal) &&
+            !targetFolder.StartsWith(rootWithSep, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("非法的存储目录");
+        }
+
+        return targetFolder;
+    }
 
     public async Task<string> SaveFileAsync(IFormFile file, string subFolder = "uploads")
     {
@@ -18,7 +39,7 @@ public class LocalStorageService(IWebHostEnvironment environment, ILogger<LocalS
 
         EnsureDirectory(_uploadRoot);
 
-        var targetFolder = Path.Combine(_uploadRoot, subFolder);
+        var targetFolder = ResolveSafeFolder(subFolder);
         EnsureDirectory(targetFolder);
 
         var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
@@ -30,7 +51,7 @@ public class LocalStorageService(IWebHostEnvironment environment, ILogger<LocalS
 
         logger.LogInformation("[Perf] LocalStorage SaveFile 总={TotalMs}ms path={Path}",
             sw.ElapsedMilliseconds, filePath);
-        return $"/uploads/{subFolder}/{fileName}".Replace("\\", "/");
+        return $"/uploads/{subFolder.Trim('/')}/{fileName}".Replace("\\", "/");
     }
 
     public async Task<string> SaveStreamAsync(Stream stream, string fileName, string contentType, string subFolder = "uploads")
@@ -41,7 +62,7 @@ public class LocalStorageService(IWebHostEnvironment environment, ILogger<LocalS
         var sw = Stopwatch.StartNew();
 
         EnsureDirectory(_uploadRoot);
-        var targetFolder = Path.Combine(_uploadRoot, subFolder);
+        var targetFolder = ResolveSafeFolder(subFolder);
         EnsureDirectory(targetFolder);
 
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
@@ -52,7 +73,7 @@ public class LocalStorageService(IWebHostEnvironment environment, ILogger<LocalS
 
         logger.LogInformation("[Perf] LocalStorage SaveStream 总={TotalMs}ms path={Path}",
             sw.ElapsedMilliseconds, filePath);
-        return $"/uploads/{subFolder}/{diskFileName}".Replace("\\", "/");
+        return $"/uploads/{subFolder.Trim('/')}/{diskFileName}".Replace("\\", "/");
     }
 
     private static void EnsureDirectory(string path)
@@ -73,13 +94,24 @@ public class LocalStorageService(IWebHostEnvironment environment, ILogger<LocalS
 
         try
         {
-            var relativePath = fileUrl.TrimStart('/');
-            var filePath = Path.Combine(environment.WebRootPath ?? "wwwroot", relativePath);
+            var webRoot = Path.GetFullPath(environment.WebRootPath ?? "wwwroot");
+            var relativePath = fileUrl.Replace('\\', '/').TrimStart('/');
+            var candidatePath = Path.GetFullPath(Path.Combine(webRoot, relativePath));
+            var uploadRootWithSep = _uploadRoot.EndsWith(Path.DirectorySeparatorChar)
+                ? _uploadRoot
+                : _uploadRoot + Path.DirectorySeparatorChar;
 
-            if (File.Exists(filePath))
+            // 严格限制仅允许删除 uploads 目录内的文件，防止目录穿越删除系统/密钥/数据库文件
+            if (!candidatePath.StartsWith(uploadRootWithSep, StringComparison.Ordinal))
             {
-                File.Delete(filePath);
-                logger.LogInformation("文件已删除: {FilePath}", filePath);
+                logger.LogWarning("拒绝删除越界路径文件: {FileUrl}", fileUrl);
+                return Task.FromResult(false);
+            }
+
+            if (File.Exists(candidatePath))
+            {
+                File.Delete(candidatePath);
+                logger.LogInformation("文件已删除: {FilePath}", candidatePath);
                 return Task.FromResult(true);
             }
         }

@@ -70,6 +70,8 @@ public class AuthController(ILoginService loginService, IUserService userService
     [AllowAnonymous]
     public async Task<ApiResponse<string>> Register([FromBody] UserCreateDto request)
     {
+        // 强制固定普通用户角色，防止客户端篡改 Role 提权为 Admin
+        request.Role = "User";
         logger.LogInformation("新用户发起注册: {Account}", request.Account);
         var regToken = await loginService.RegisterUserAsync(request);
         return ApiResponse<string>.Success(regToken, "请继续进行验证码验证");
@@ -341,6 +343,19 @@ public class AuthController(ILoginService loginService, IUserService userService
     private static readonly HashSet<string> SupportedExternalProviders =
         new(["GitHub", "Google", "Weixin", "Ours"], StringComparer.OrdinalIgnoreCase);
 
+    private static bool IsAllowedReturnUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        if (url.StartsWith('/') && !url.StartsWith("//")) return true;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        if (string.Equals(uri.Scheme, "marketours", StringComparison.OrdinalIgnoreCase)) return true;
+        if (uri.Scheme is not ("http" or "https")) return false;
+        return uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+               uri.Host.EndsWith(".zeabur.app", StringComparison.OrdinalIgnoreCase) ||
+               uri.Host.EndsWith(".xauat.site", StringComparison.OrdinalIgnoreCase) ||
+               uri.Host.EndsWith(".luckyfishes.site", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>
     /// 第三方登录/绑定统一入口
     /// </summary>
@@ -356,6 +371,11 @@ public class AuthController(ILoginService loginService, IUserService userService
         [FromQuery] string provider, [FromQuery] string returnUrl = "/", [FromQuery] string purpose = "login",
         [FromQuery] string deviceType = "Web")
     {
+        if (!IsAllowedReturnUrl(returnUrl))
+        {
+            throw new BusinessException(ErrorCode.ParameterFormatError, "非法的回跳地址", 400, null);
+        }
+
         if (string.IsNullOrWhiteSpace(provider) || !SupportedExternalProviders.Contains(provider))
         {
             throw new BusinessException(ErrorCode.OAuthProviderNotSupported, $"不支持的第三方登录: {provider}", 400,
@@ -374,6 +394,15 @@ public class AuthController(ILoginService loginService, IUserService userService
         // 发起新一轮第三方认证前清理可能残留的旧 OAuth2 Cookie，防止跨账号或跨平台串号
         await HttpContext.SignOutAsync("OAuth2");
 
+        // 写入短期回跳地址 Cookie，确保即使远程授权失败（如 Correlation/State 校验失败）也能回跳到客户端展示错误
+        Response.Cookies.Append("mo_oauth_return", returnUrl, new CookieOptions
+        {
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = Request.IsHttps,
+            MaxAge = TimeSpan.FromMinutes(15)
+        });
+
         var redirectUrl = Url.Action(nameof(ExternalLoginCallback), "Auth", new { returnUrl, deviceType });
         var properties = new AuthenticationProperties
         {
@@ -381,7 +410,8 @@ public class AuthController(ILoginService loginService, IUserService userService
             Items =
             {
                 ["purpose"] = purpose,
-                ["mo_provider"] = scheme.Name
+                ["mo_provider"] = scheme.Name,
+                ["mo_return_url"] = returnUrl
             }
         };
 
@@ -412,17 +442,26 @@ public class AuthController(ILoginService loginService, IUserService userService
     public async Task<IActionResult> ExternalLoginCallback([FromQuery] string returnUrl = "/",
         [FromQuery] string? remoteError = null, [FromQuery] string deviceType = "Web")
     {
+        if (!IsAllowedReturnUrl(returnUrl))
+        {
+            returnUrl = "/";
+        }
+
         if (remoteError != null)
         {
+            Response.Cookies.Delete("mo_oauth_return");
             await HttpContext.SignOutAsync("OAuth2");
-            return Redirect(AppendQuery(returnUrl, $"error={Uri.EscapeDataString(remoteError)}"));
+            return Redirect(AppendQuery(returnUrl,
+                $"error={Uri.EscapeDataString(remoteError)}&errorCode={ErrorCode.OAuthCodeInvalid}"));
         }
 
         var result = await HttpContext.AuthenticateAsync("OAuth2");
         if (!result.Succeeded || result.Principal == null)
         {
+            Response.Cookies.Delete("mo_oauth_return");
             await HttpContext.SignOutAsync("OAuth2");
-            return Redirect(AppendQuery(returnUrl, $"error={Uri.EscapeDataString("认证失败")}"));
+            return Redirect(AppendQuery(returnUrl,
+                $"error={Uri.EscapeDataString("认证失败")}&errorCode={ErrorCode.OAuthCodeInvalid}"));
         }
 
         var items = result.Properties?.Items;
@@ -487,21 +526,25 @@ public class AuthController(ILoginService loginService, IUserService userService
         catch (AuthException ex)
         {
             logger.LogWarning("第三方登录认证失败: {Message}", ex.Message);
-            return Redirect(AppendQuery(returnUrl, $"error={Uri.EscapeDataString(ex.Message)}&{providerQuery}"));
+            return Redirect(AppendQuery(returnUrl,
+                $"error={Uri.EscapeDataString(ex.Message)}&errorCode={ex.ErrorCode}&{providerQuery}"));
         }
         catch (BusinessException ex)
         {
             logger.LogWarning("第三方登录业务异常: {Message}", ex.Message);
-            return Redirect(AppendQuery(returnUrl, $"error={Uri.EscapeDataString(ex.Message)}&{providerQuery}"));
+            return Redirect(AppendQuery(returnUrl,
+                $"error={Uri.EscapeDataString(ex.Message)}&errorCode={ex.ErrorCode}&{providerQuery}"));
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "第三方登录失败");
-            return Redirect(AppendQuery(returnUrl, $"error={Uri.EscapeDataString("登录处理失败")}&{providerQuery}"));
+            return Redirect(AppendQuery(returnUrl,
+                $"error={Uri.EscapeDataString("登录处理失败")}&errorCode={ErrorCode.OperationFailed}&{providerQuery}"));
         }
         finally
         {
             // 无论成功或失败均注销外部 Cookie，防止残留状态影响后续第三方登录
+            Response.Cookies.Delete("mo_oauth_return");
             await HttpContext.SignOutAsync("OAuth2");
         }
     }

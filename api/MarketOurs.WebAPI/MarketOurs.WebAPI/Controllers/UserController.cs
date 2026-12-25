@@ -205,6 +205,12 @@ public class UserController(
     {
         var userId = this.GetRequiredUserId();
 
+        // 防止越权批量赋值：普通用户更新个人资料不允许直接篡改第三方绑定 ID
+        request.GithubId = null;
+        request.GoogleId = null;
+        request.WeixinId = null;
+        request.OursId = null;
+
         logger.LogInformation("User updating their profile: {Id}", userId);
         
         var updatedUser = await userService.UpdateAsync(userId, request);

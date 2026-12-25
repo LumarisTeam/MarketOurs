@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Configs;
@@ -312,6 +313,9 @@ public class LoginService(
     /// <inheritdoc/>
     public async Task<string> RegisterUserAsync(UserCreateDto request)
     {
+        // 强制普通用户角色，防御任何调用方传入提权角色
+        request.Role = "User";
+
         // 1. 检查账号是否已存在
         var existingUser = await userService.GetByAccountAsync(request.Account);
         if (existingUser != null)
@@ -362,9 +366,9 @@ public class LoginService(
         if (captchaToken != null && (captchaService == null || !await captchaService.ValidateCaptchaTokenAsync(captchaToken)))
             throw new BusinessException(ErrorCode.VerificationCodeInvalid, "滑块验证已过期，请重新验证");
 
-        // 2. 生成 6 位纯数字随机验证码
+        // 2. 生成 6 位密码学安全随机验证码
         var isEmail = request.Account.Contains('@');
-        var code = new Random().Next(100000, 999999).ToString();
+        var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
 
         // 3. 存储验证码到 Redis (与 Token 关联)，有效期 15 分钟
         await db.StringSetAsync(CacheKeys.RegistrationCode(regToken), code, TimeSpan.FromMinutes(15));
@@ -454,9 +458,9 @@ public class LoginService(
             return true;
         }
 
-        // 1. 生成 6 位纯数字随机验证码
+        // 1. 生成 6 位密码学安全随机验证码
         var isEmail = account.Contains('@');
-        var code = new Random().Next(100000, 999999).ToString();
+        var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
 
         // 2. 存储验证码到 Redis，有效期 5 分钟
         await db.StringSetAsync(CacheKeys.LoginCode(account), code, TimeSpan.FromMinutes(5));
