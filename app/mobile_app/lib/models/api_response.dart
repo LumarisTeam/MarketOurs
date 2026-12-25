@@ -27,8 +27,7 @@ class ApiResponse<T> {
     this.timestamp,
   });
 
-  String get userFacingMessage =>
-      errorMessageFromCode(errorCode, fallback: message);
+  String get userFacingMessage => errorMessageFromCode(errorCode);
 
   factory ApiResponse.fromJson(
     Map<String, dynamic> json,

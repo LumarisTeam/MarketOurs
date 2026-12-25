@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 import 'package:mobile_app/l10n/app_localizations.dart';
@@ -25,36 +23,38 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  static final _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+  static final _phoneRegex = RegExp(r'^1[3-9]\d{9}$');
+
   final _formKey = GlobalKey<FormState>();
   final _accountController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _otpController = TextEditingController();
   _LoginMode _loginMode = _LoginMode.password;
-  Timer? _countdownTimer;
-  int _countdown = 0;
   bool _isSendingCode = false;
   bool _agreedToTerms = false;
 
   @override
   void dispose() {
-    _countdownTimer?.cancel();
     _accountController.dispose();
     _passwordController.dispose();
-    _otpController.dispose();
     super.dispose();
   }
 
-  Future<void> _sendCode() async {
-    final account = _accountController.text.trim();
-    if (account.isEmpty) {
+  Future<void> _sendCodeAndProceed() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    if (!_agreedToTerms) {
       await McFeedback.showError(
         context,
-        message: AppLocalizations.of(context).validatorAccountRequired,
+        message: AppLocalizations.of(context).authMustAgreeTerms,
       );
       return;
     }
 
-    final captchaToken = await _showCaptcha();
+    final account = _accountController.text.trim();
+    final captchaToken = await _showCaptcha(account);
     if (captchaToken == null || !mounted) return;
 
     setState(() => _isSendingCode = true);
@@ -63,25 +63,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           .read(authControllerProvider.notifier)
           .sendLoginCode(account: account, captchaToken: captchaToken);
       if (!mounted) return;
-      _startCountdown();
+      setState(() => _isSendingCode = false);
       await McFeedback.showSuccess(
         context,
         message: AppLocalizations.of(context).authSendCodeSuccess,
       );
+      if (!mounted) return;
+      context.pushNamed(
+        AppRouteNames.loginVerify,
+        queryParameters: {'account': account},
+      );
     } catch (error) {
       if (!mounted) return;
+      setState(() => _isSendingCode = false);
       await McFeedback.showError(
         context,
         message: extractErrorFromException(error),
       );
-    } finally {
-      if (mounted) {
-        setState(() => _isSendingCode = false);
-      }
     }
   }
 
-  Future<String?> _showCaptcha() {
+  Future<String?> _showCaptcha(String account) {
     final l10n = AppLocalizations.of(context);
     return showMcDialog<String>(
       context: context,
@@ -91,30 +93,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       content: Builder(
         builder: (dialogContext) => SliderCaptcha(
           scene: CaptchaScene.login,
-          account: _accountController.text,
+          account: account,
           onVerify: (token) => Navigator.of(dialogContext).pop(token),
           onCancel: () => Navigator.of(dialogContext).pop(),
         ),
       ),
     );
-  }
-
-  void _startCountdown() {
-    _countdownTimer?.cancel();
-    setState(() => _countdown = 60);
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_countdown <= 1) {
-        timer.cancel();
-        if (mounted) {
-          setState(() => _countdown = 0);
-        }
-        return;
-      }
-
-      if (mounted) {
-        setState(() => _countdown -= 1);
-      }
-    });
   }
 
   void _handleOAuthLogin(String provider) {
@@ -129,6 +113,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (_loginMode == _LoginMode.otp) {
+      await _sendCodeAndProceed();
+      return;
+    }
+
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -142,15 +131,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     final notifier = ref.read(authControllerProvider.notifier);
-    final success = _loginMode == _LoginMode.password
-        ? await notifier.login(
-            account: _accountController.text.trim(),
-            password: _passwordController.text,
-          )
-        : await notifier.loginByCode(
-            account: _accountController.text.trim(),
-            code: _otpController.text.trim(),
-          );
+    final success = await notifier.login(
+      account: _accountController.text.trim(),
+      password: _passwordController.text,
+    );
 
     if (!mounted) {
       return;
@@ -170,31 +154,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
-    final fallbackMessage = _loginMode == _LoginMode.password
-        ? AppLocalizations.of(context).loginFailedCheckAccount
-        : AppLocalizations.of(context).loginFailedCheckCode;
     await McFeedback.showError(
       context,
       message: (errorMessage != null && errorMessage.isNotEmpty)
           ? errorMessage
-          : fallbackMessage,
+          : AppLocalizations.of(context).loginFailedCheckAccount,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final authState = ref.watch(authControllerProvider).asData?.value;
     final isSubmitting = authState?.isSubmitting ?? false;
+    final isBusy = isSubmitting || _isSendingCode;
 
     return AuthScaffold(
-      title: AppLocalizations.of(context).authLogin,
+      title: l10n.authLogin,
       footer: Center(
         child: McButton.ghost(
           size: McButtonSize.large,
-          onPressed: isSubmitting
-              ? null
-              : () => context.go(AppRoutePaths.register),
-          child: Text(AppLocalizations.of(context).authNoAccount),
+          onPressed: isBusy ? null : () => context.go(AppRoutePaths.register),
+          child: Text(l10n.authNoAccount),
         ),
       ),
       child: Form(
@@ -206,16 +187,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               padding: const EdgeInsets.all(4),
               groupValue: _loginMode,
               onValueChanged: (value) {
-                if (value != null) setState(() => _loginMode = value);
+                if (value != null && !isBusy) {
+                  setState(() => _loginMode = value);
+                }
               },
               children: {
                 _LoginMode.password: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(AppLocalizations.of(context).authPasswordLogin),
+                  child: Text(l10n.authPasswordLogin),
                 ),
                 _LoginMode.otp: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(AppLocalizations.of(context).authCodeLogin),
+                  child: Text(l10n.authCodeLogin),
                 ),
               },
             ),
@@ -225,15 +208,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               children: [
                 McField.text(
                   controller: _accountController,
-                  label: AppLocalizations.of(context).authAccount,
-                  placeholder:
-                      AppLocalizations.of(context).authAccountPlaceholder,
-                  textInputAction: TextInputAction.next,
+                  label: l10n.authAccount,
+                  placeholder: _loginMode == _LoginMode.otp
+                      ? l10n.authAccountHint
+                      : l10n.authAccountPlaceholder,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: _loginMode == _LoginMode.otp
+                      ? TextInputAction.done
+                      : TextInputAction.next,
+                  onFieldSubmitted: _loginMode == _LoginMode.otp
+                      ? (_) {
+                          if (!isBusy && _agreedToTerms) {
+                            _submit();
+                          }
+                        }
+                      : null,
                   validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return AppLocalizations.of(
-                        context,
-                      ).validatorAccountRequired;
+                    final trimmed = value?.trim() ?? '';
+                    if (trimmed.isEmpty) {
+                      return l10n.validatorAccountRequired;
+                    }
+                    if (_loginMode == _LoginMode.otp &&
+                        !_emailRegex.hasMatch(trimmed) &&
+                        !_phoneRegex.hasMatch(trimmed)) {
+                      return l10n.validatorEmailOrPhoneRequired;
                     }
                     return null;
                   },
@@ -241,16 +239,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 if (_loginMode == _LoginMode.password)
                   PasswordFormField(
                     controller: _passwordController,
-                    label: AppLocalizations.of(context).authPassword,
-                    placeholder: AppLocalizations.of(
-                      context,
-                    ).validatorPasswordRequired,
-                    onFieldSubmitted: (_) => isSubmitting ? null : _submit(),
+                    label: l10n.authPassword,
+                    placeholder: l10n.validatorPasswordRequired,
+                    onFieldSubmitted: (_) => isBusy ? null : _submit(),
                     validator: (value) {
                       if (value == null || value.isEmpty) {
-                        return AppLocalizations.of(
-                          context,
-                        ).validatorPasswordRequired;
+                        return l10n.validatorPasswordRequired;
                       }
                       return null;
                     },
@@ -263,93 +257,48 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: McButton.ghost(
                   size: McButtonSize.large,
                   padding: const EdgeInsets.symmetric(horizontal: McSpacing.md),
-                  onPressed: isSubmitting
+                  onPressed: isBusy
                       ? null
                       : () => context.go(AppRoutePaths.forgotPassword),
-                  child: Text(
-                    AppLocalizations.of(context).authForgotPasswordPrompt,
-                  ),
+                  child: Text(l10n.authForgotPasswordPrompt),
                 ),
               )
-            else ...[
-              const SizedBox(height: McSpacing.xl),
-              McSectionHeader(
-                title: Text(AppLocalizations.of(context).authVerificationCode),
-              ),
-              McCard.elevated(
-                // The button below the cells brings its own space.
-                padding: const EdgeInsets.fromLTRB(
-                  McSpacing.md,
-                  McSpacing.sm,
-                  McSpacing.md,
-                  McSpacing.xxs,
-                ),
-                child: McCodeField(
-                  controller: _otpController,
-                  enabled: !isSubmitting,
-                  semanticLabel: AppLocalizations.of(context)
-                      .authVerificationCode,
-                  onFieldSubmitted: (_) => isSubmitting ? null : _submit(),
-                  footer: Center(
-                    child: McButton.ghost(
-                      size: McButtonSize.large,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: McSpacing.md,
-                      ),
-                      onPressed: isSubmitting || _isSendingCode || _countdown > 0
-                          ? null
-                          : _sendCode,
-                      child: Text(
-                        _isSendingCode
-                            ? AppLocalizations.of(context).profileSaving
-                            : _countdown > 0
-                            ? '${_countdown}s'
-                            : AppLocalizations.of(context).authSendCode,
-                      ),
-                    ),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return AppLocalizations.of(context).validatorCodeRequired;
-                    }
-                    return null;
-                  },
-                ),
-              ),
-              const SizedBox(height: McSpacing.sm),
-            ],
+            else
+              const SizedBox(height: McSpacing.md),
             AuthAgreement(
               value: _agreedToTerms,
               onChanged: (value) => setState(() => _agreedToTerms = value),
             ),
             const SizedBox(height: McSpacing.sm),
             McButton.primary(
-              onPressed: isSubmitting || !_agreedToTerms ? null : _submit,
-              loading: isSubmitting,
+              onPressed: isBusy || !_agreedToTerms ? null : _submit,
+              loading: isBusy,
               expand: true,
-              child: Text(AppLocalizations.of(context).authLogin),
+              child: Text(
+                _loginMode == _LoginMode.otp
+                    ? (_isSendingCode ? l10n.authSendingCode : l10n.authSendCode)
+                    : (isSubmitting ? l10n.profileSubmitting : l10n.authLogin),
+              ),
             ),
             const SizedBox(height: McSpacing.xl),
-            McSectionHeader(
-              title: Text(AppLocalizations.of(context).oauthOtherMethods),
-            ),
+            McSectionHeader(title: Text(l10n.oauthOtherMethods)),
             Row(
               spacing: McSpacing.sm,
               children: [
                 _SocialButton(
                   icon: CupertinoIcons.person_circle,
                   label: 'Ours',
-                  onPressed: () => _handleOAuthLogin('Ours'),
+                  onPressed: isBusy ? null : () => _handleOAuthLogin('Ours'),
                 ),
                 _SocialButton(
                   icon: CupertinoIcons.globe,
                   label: 'Google',
-                  onPressed: () => _handleOAuthLogin('Google'),
+                  onPressed: isBusy ? null : () => _handleOAuthLogin('Google'),
                 ),
                 _SocialButton(
                   icon: CupertinoIcons.cloud,
                   label: 'GitHub',
-                  onPressed: () => _handleOAuthLogin('Github'),
+                  onPressed: isBusy ? null : () => _handleOAuthLogin('Github'),
                 ),
               ],
             ),

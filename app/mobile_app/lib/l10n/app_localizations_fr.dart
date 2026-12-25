@@ -1770,4 +1770,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get settingsLiquidGlassUnsupported =>
       'Indisponible sur cet appareil ou avec ce réglage de contraste ; l\'effet verre dépoli est utilisé';
+
+  @override
+  String get authSendingCode => 'Envoi...';
+
+  @override
+  String get authLoginVerifyTitle => 'Saisir le code';
 }

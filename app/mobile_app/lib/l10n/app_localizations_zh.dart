@@ -1708,4 +1708,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsLiquidGlassUnsupported => '当前设备或系统设置不支持，将使用毛玻璃效果';
+
+  @override
+  String get authSendingCode => '发送中...';
+
+  @override
+  String get authLoginVerifyTitle => '输入验证码';
 }

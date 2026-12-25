@@ -31,9 +31,15 @@ class OAuthWebViewScreen extends ConsumerStatefulWidget {
 }
 
 class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
+  // Remember previously handled or pre-existing callback URIs so neither
+  // iOS AppLinks' sticky initialLink nor OS redeliveries can replay an old
+  // OAuth session when switching providers (e.g. Google -> GitHub).
+  static final Set<String> _consumedCallbackUris = <String>{};
+
   final AppLinks _appLinks = AppLinks();
   StreamSubscription<Uri>? _linkSubscription;
   bool _isLaunching = true;
+  bool _awaitingCallback = false;
   bool _callbackHandled = false;
   String? _statusMessage;
 
@@ -72,13 +78,21 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
     });
 
     try {
-      final initialUri = await _appLinks.getInitialLink();
-      if (initialUri != null && AuthService.isOAuthCallback(initialUri)) {
-        _handleIncomingUri(initialUri);
-        return;
+      // Mark any stale deep links from earlier OAuth attempts as consumed
+      // before opening the browser for this new attempt.
+      final previousInitial = await _appLinks.getInitialLink();
+      if (previousInitial != null && AuthService.isOAuthCallback(previousInitial)) {
+        _consumedCallbackUris.add(previousInitial.toString());
+      }
+      final previousLatest = await _appLinks.getLatestLink();
+      if (previousLatest != null && AuthService.isOAuthCallback(previousLatest)) {
+        _consumedCallbackUris.add(previousLatest.toString());
       }
 
+      if (!mounted || _callbackHandled) return;
+
       final loginUrl = await _buildLoginUrl();
+      _awaitingCallback = true;
       final launched = await launchUrl(
         Uri.parse(loginUrl),
         mode: LaunchMode.externalApplication,
@@ -116,9 +130,27 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
   }
 
   void _handleIncomingUri(Uri uri) {
-    if (_callbackHandled || !AuthService.isOAuthCallback(uri)) {
+    if (!_awaitingCallback ||
+        _callbackHandled ||
+        !AuthService.isOAuthCallback(uri)) {
       return;
     }
+
+    final rawUri = uri.toString();
+    if (_consumedCallbackUris.contains(rawUri)) {
+      return;
+    }
+
+    // If the server returned the provider that completed auth, make sure it
+    // matches the provider this screen initiated.
+    final callbackProvider = uri.queryParameters['provider'];
+    if (callbackProvider != null &&
+        callbackProvider.isNotEmpty &&
+        callbackProvider.toLowerCase() != widget.provider.toLowerCase()) {
+      return;
+    }
+
+    _consumedCallbackUris.add(rawUri);
     _callbackHandled = true;
     _handleCallback(uri);
   }
@@ -133,7 +165,10 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
     final message = uri.queryParameters['message'];
     final isBindSuccess =
         message != null &&
-        (message.contains(AppLocalizations.of(context).commentBindingSuccess) ||
+        (message.contains('绑定成功') ||
+            message.contains(
+              AppLocalizations.of(context).commentBindingSuccess,
+            ) ||
             message.contains('Binding successful'));
     if (isBindSuccess) {
       _handleBindSuccess();

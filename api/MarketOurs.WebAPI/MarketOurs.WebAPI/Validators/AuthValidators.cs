@@ -15,7 +15,7 @@ public class LoginRequestValidator : AbstractValidator<LoginRequest>
         RuleFor(x => x.Password)
             .NotEmpty().WithMessage("密码不能为空")
             .MinimumLength(6).WithMessage("密码长度不能少于6位")
-            .MaximumLength(32).WithMessage("密码长度不能超过128位");
+            .MaximumLength(128).WithMessage("密码长度不能超过128位");
     }
 }
 
@@ -32,7 +32,7 @@ public class UserCreateDtoValidator : AbstractValidator<UserCreateDto>
         RuleFor(x => x.Password)
             .NotEmpty().WithMessage("密码不能为空")
             .MinimumLength(6).WithMessage("密码长度不能少于6位")
-            .MaximumLength(32).WithMessage("密码长度不能超过128位")
+            .MaximumLength(128).WithMessage("密码长度不能超过128位")
             .Matches(@"[A-Z]").WithMessage("密码必须包含至少一个大写字母")
             .Matches(@"[a-z]").WithMessage("密码必须包含至少一个小写字母")
             .Matches(@"[0-9]").WithMessage("密码必须包含至少一个数字");
@@ -65,7 +65,7 @@ public class ResetPasswordRequestValidator : AbstractValidator<ResetPasswordRequ
         RuleFor(x => x.NewPassword)
             .NotEmpty().WithMessage("新密码不能为空")
             .MinimumLength(6).WithMessage("新密码长度不能少于6位")
-            .MaximumLength(32).WithMessage("新密码长度不能超过128位")
+            .MaximumLength(128).WithMessage("新密码长度不能超过128位")
             .Matches(@"[A-Z]").WithMessage("新密码必须包含至少一个大写字母")
             .Matches(@"[a-z]").WithMessage("新密码必须包含至少一个小写字母")
             .Matches(@"[0-9]").WithMessage("新密码必须包含至少一个数字");

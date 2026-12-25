@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../pages/auth/auth_loading_screen.dart';
 import '../pages/auth/forgot_password_screen.dart';
 import '../pages/auth/login_screen.dart';
+import '../pages/auth/login_verify_screen.dart';
 import '../pages/auth/oauth_webview_screen.dart';
 import '../pages/auth/register_screen.dart';
 import '../pages/auth/register_verify_screen.dart';
@@ -29,6 +30,7 @@ import '../providers/notification_provider.dart';
 abstract final class AppRoutePaths {
   static const splash = '/splash';
   static const login = '/login';
+  static const loginVerify = '/login/verify';
   static const register = '/register';
   static const registerVerify = '/register/verify';
   static const forgotPassword = '/forgot-password';
@@ -53,6 +55,7 @@ abstract final class AppRoutePaths {
 abstract final class AppRouteNames {
   static const splash = 'splash';
   static const login = 'login';
+  static const loginVerify = 'login-verify';
   static const register = 'register';
   static const registerVerify = 'register-verify';
   static const forgotPassword = 'forgot-password';
@@ -143,6 +146,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutePaths.login,
         name: AppRouteNames.login,
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoutePaths.loginVerify,
+        name: AppRouteNames.loginVerify,
+        builder: (context, state) {
+          final account = state.uri.queryParameters['account'];
+          if (account == null || account.isEmpty) {
+            return const LoginScreen();
+          }
+          return LoginVerifyScreen(account: account);
+        },
       ),
       GoRoute(
         path: AppRoutePaths.register,
@@ -307,6 +321,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
 const _authRoutes = {
   AppRoutePaths.login,
+  AppRoutePaths.loginVerify,
   AppRoutePaths.register,
   AppRoutePaths.registerVerify,
   AppRoutePaths.forgotPassword,

@@ -3,6 +3,7 @@ using MarketOurs.DataAPI.Exceptions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Jpeg;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
@@ -54,7 +55,27 @@ public class CaptchaService(
     private const int ChallengeTtlMinutes = 5;
     private const int CaptchaTokenTtlMinutes = 5;
 
-    private static readonly PngEncoder PngEncoder = new();
+    private static readonly PngEncoder PngEncoder = new() { CompressionLevel = PngCompressionLevel.BestCompression };
+    private static readonly JpegEncoder BackgroundJpegEncoder = new() { Quality = 75 };
+
+    /// <summary>
+    /// 将滑块背景图重编码为轻量级 JPEG（约 8-12KB），避免大体积 PNG 在弱网/直连环境下超时。
+    /// </summary>
+    public static string CompressBackgroundImageBase64(string rawBase64)
+    {
+        try
+        {
+            var bytes = Convert.FromBase64String(rawBase64);
+            using var image = Image.Load<Rgb24>(bytes);
+            using var ms = new MemoryStream();
+            image.Save(ms, BackgroundJpegEncoder);
+            return Convert.ToBase64String(ms.ToArray());
+        }
+        catch
+        {
+            return rawBase64;
+        }
+    }
 
     private void EnsureInitialized()
     {
@@ -218,7 +239,7 @@ public class CaptchaService(
         }
 
         using var ms = new MemoryStream();
-        bg.Save(ms, PngEncoder);
+        bg.Save(ms, BackgroundJpegEncoder);
         return Convert.ToBase64String(ms.ToArray());
     }
 

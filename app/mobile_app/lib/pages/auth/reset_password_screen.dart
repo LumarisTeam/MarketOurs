@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
+import '../../utils/dto_validation.dart';
 import 'auth_scaffold.dart';
 import 'password_form_field.dart';
 
@@ -25,6 +26,10 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   late final TextEditingController _tokenController;
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+
+  static final _passwordRegex = RegExp(
+    r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}$',
+  );
 
   @override
   void initState() {
@@ -103,6 +108,9 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             McFormSection(
+              footer: Text(
+                AppLocalizations.of(context).authPasswordRequirement,
+              ),
               children: [
                 McField.text(
                   controller: _tokenController,
@@ -120,7 +128,8 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                 PasswordFormField(
                   controller: _passwordController,
                   placeholder:
-                      AppLocalizations.of(context).passwordNewPlaceholder,
+                      AppLocalizations.of(context).passwordRequirementHint,
+                  maxLength: DtoLimits.userPasswordMax,
                   textInputAction: TextInputAction.next,
                   validator: (value) {
                     if (value == null || value.isEmpty) {
@@ -128,10 +137,20 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                         context,
                       ).validatorPasswordRequired;
                     }
-                    if (value.length < 6) {
+                    if (value.length < DtoLimits.userPasswordMin) {
                       return AppLocalizations.of(
                         context,
                       ).validatorPasswordMinLength;
+                    }
+                    if (value.length > DtoLimits.userPasswordMax) {
+                      return AppLocalizations.of(
+                        context,
+                      ).passwordMaxLength(DtoLimits.userPasswordMax);
+                    }
+                    if (!_passwordRegex.hasMatch(value)) {
+                      return AppLocalizations.of(
+                        context,
+                      ).authPasswordRequirement;
                     }
                     return null;
                   },
@@ -139,6 +158,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                 PasswordFormField(
                   controller: _confirmPasswordController,
                   placeholder: AppLocalizations.of(context).authConfirmPassword,
+                  maxLength: DtoLimits.userPasswordMax,
                   textInputAction: TextInputAction.done,
                   validator: (value) {
                     if (value != _passwordController.text) {
@@ -157,7 +177,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
               expand: true,
               child: Text(
                 isSubmitting
-                    ? AppLocalizations.of(context).profileSaving
+                    ? AppLocalizations.of(context).profileSubmitting
                     : AppLocalizations.of(context).authResetPassword,
               ),
             ),

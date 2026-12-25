@@ -595,5 +595,7 @@
   "appUpdateDownloadOpened": "Lien de téléchargement ouvert dans le navigateur",
   "settingsLiquidGlass": "Liquid Glass",
   "settingsLiquidGlassDesc": "Utiliser des surfaces Liquid Glass réfractives",
-  "settingsLiquidGlassUnsupported": "Indisponible sur cet appareil ou avec ce réglage de contraste ; l''effet verre dépoli est utilisé"
+  "settingsLiquidGlassUnsupported": "Indisponible sur cet appareil ou avec ce réglage de contraste ; l''effet verre dépoli est utilisé",
+  "authSendingCode": "Envoi...",
+  "authLoginVerifyTitle": "Saisir le code"
 }

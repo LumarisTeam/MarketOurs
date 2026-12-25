@@ -87,6 +87,11 @@ const errorCodeMessages: Record<number, string> = {
   4102: '评论创建失败',
   4103: '评论更新失败',
 
+  // 举报错误 (4200-4299)
+  4200: '举报记录不存在',
+  4201: '你已举报过该内容，请勿重复提交',
+  4202: '该内容不支持举报',
+
   // 关注/屏蔽错误 (5000-5099)
   5000: '不能关注自己',
   5001: '不能屏蔽自己',
@@ -128,8 +133,39 @@ const errorCodeMessages: Record<number, string> = {
 const DEFAULT_ERROR_MESSAGE = '操作失败，请稍后重试';
 
 /**
- * 根据后端返回的 errorCode 获取用户可读消息。
- * 优先使用 errorCode 映射；其次使用 fallback；最后使用默认消息。
+ * 当响应未携带 errorCode 时，根据 HTTP 状态码推断业务错误码。
+ */
+export function inferErrorCodeFromStatus(status?: number | null, hasValidationErrors = false): number | null {
+  if (hasValidationErrors) return 1003;
+  switch (status) {
+    case 400:
+      return 1003;
+    case 401:
+      return 2000;
+    case 403:
+      return 2100;
+    case 404:
+      return 1101;
+    case 409:
+      return 1100;
+    case 413:
+      return 6003;
+    case 415:
+      return 1005;
+    case 429:
+      return 9000;
+    case 502:
+    case 503:
+    case 504:
+      return 8100;
+    default:
+      if (status != null && status >= 500) return 8000;
+      return null;
+  }
+}
+
+/**
+ * 严格根据后端返回的 errorCode 推断用户可读消息（不直接回显服务端原始 message）。
  */
 export function getErrorMessage(errorCode?: number | null, fallback?: string | null): string {
   if (errorCode != null && errorCode !== 0 && errorCodeMessages[errorCode]) {
@@ -142,23 +178,15 @@ export function getErrorMessage(errorCode?: number | null, fallback?: string | n
 }
 
 /**
- * 从任意 catch 到的 error 中提取用户可读消息。
- * 支持：ApiResponse 错误对象、标准 Error、字符串。
+ * 从任意 catch 到的 error 中提取基于 errorCode 推断的用户可读消息。
  */
 export function extractUserMessage(err: unknown, fallback?: string): string {
-  if (err && typeof err === 'object' && 'userMessage' in err) {
-    return (err as { userMessage: string }).userMessage;
-  }
   if (err && typeof err === 'object' && 'errorCode' in err) {
-    const code = (err as { errorCode: number }).errorCode;
-    const msg = (err as { message?: string }).message;
-    return getErrorMessage(code, msg);
+    const code = (err as { errorCode?: number | null }).errorCode;
+    return getErrorMessage(code, fallback);
   }
-  if (err && typeof err === 'object' && 'message' in err) {
-    return (err as { message: string }).message || fallback || DEFAULT_ERROR_MESSAGE;
-  }
-  if (typeof err === 'string') {
-    return err || fallback || DEFAULT_ERROR_MESSAGE;
+  if (err && typeof err === 'object' && 'userMessage' in err) {
+    return (err as { userMessage: string }).userMessage || fallback || DEFAULT_ERROR_MESSAGE;
   }
   return fallback || DEFAULT_ERROR_MESSAGE;
 }

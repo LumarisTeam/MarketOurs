@@ -627,5 +627,7 @@
   "appUpdateDownloadOpened": "Opened download link in browser",
   "settingsLiquidGlass": "Liquid Glass",
   "settingsLiquidGlassDesc": "Use refracting Liquid Glass surfaces",
-  "settingsLiquidGlassUnsupported": "Unavailable on this device or contrast setting; frosted glass is used"
+  "settingsLiquidGlassUnsupported": "Unavailable on this device or contrast setting; frosted glass is used",
+  "authSendingCode": "Sending...",
+  "authLoginVerifyTitle": "Enter Code"
 }

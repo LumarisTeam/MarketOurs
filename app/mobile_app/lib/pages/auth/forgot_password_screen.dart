@@ -137,7 +137,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               expand: true,
               child: Text(
                 isSubmitting
-                    ? AppLocalizations.of(context).profileSaving
+                    ? AppLocalizations.of(context).authSendingCode
                     : AppLocalizations.of(context).authSendCode,
               ),
             ),

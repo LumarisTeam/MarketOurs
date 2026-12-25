@@ -469,7 +469,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               expand: true,
               child: Text(
                 isSubmitting
-                    ? AppLocalizations.of(context).profileSaving
+                    ? AppLocalizations.of(context).profileSubmitting
                     : AppLocalizations.of(context).authRegister,
               ),
             ),

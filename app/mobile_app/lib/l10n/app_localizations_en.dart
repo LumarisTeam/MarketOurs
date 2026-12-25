@@ -1774,4 +1774,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsLiquidGlassUnsupported =>
       'Unavailable on this device or contrast setting; frosted glass is used';
+
+  @override
+  String get authSendingCode => 'Sending...';
+
+  @override
+  String get authLoginVerifyTitle => 'Enter Code';
 }

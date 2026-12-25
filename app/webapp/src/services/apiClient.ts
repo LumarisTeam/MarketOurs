@@ -7,7 +7,7 @@ import {
 } from './authSession';
 import { store } from '../stores';
 import { logout } from '../stores/authSlice';
-import { getErrorMessage } from './errorCodes';
+import { getErrorMessage, inferErrorCodeFromStatus } from './errorCodes';
 
 export const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5053';
 
@@ -19,10 +19,19 @@ function resetAuthState() {
 }
 
 async function parseResponse<T>(response: Response): Promise<ApiResponse<T>> {
-  const data = await response.json();
+  let data: any = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
 
   if (!response.ok) {
-    const userMessage = getErrorMessage(data.errorCode, data.message);
+    const resolvedErrorCode =
+      typeof data?.errorCode === 'number' && data.errorCode !== 0
+        ? data.errorCode
+        : inferErrorCodeFromStatus(response.status, Boolean(data?.errors));
+    const userMessage = getErrorMessage(resolvedErrorCode);
     const error = new Error(userMessage) as Error & {
       userMessage: string;
       errorCode: number;
@@ -31,9 +40,9 @@ async function parseResponse<T>(response: Response): Promise<ApiResponse<T>> {
       rawResponse: typeof data;
     };
     error.userMessage = userMessage;
-    error.errorCode = data.errorCode ?? 0;
-    error.errorName = data.errorName ?? '';
-    error.detail = data.detail;
+    error.errorCode = resolvedErrorCode ?? 0;
+    error.errorName = data?.errorName ?? '';
+    error.detail = data?.detail ?? null;
     error.rawResponse = data;
     throw error;
   }
@@ -161,32 +170,43 @@ async function requestWithProgress<T>(
         }
       }
 
+      let data: any = null;
       try {
-        const data = JSON.parse(xhr.responseText);
-        if (!String(xhr.status).startsWith('2')) {
-          const userMessage = getErrorMessage(data.errorCode, data.message);
-          const error = new Error(userMessage) as Error & {
-            userMessage: string;
-            errorCode: number;
-            errorName: string;
-            detail: string | null;
-            rawResponse: typeof data;
-          };
-          error.userMessage = userMessage;
-          error.errorCode = data.errorCode ?? 0;
-          error.errorName = data.errorName ?? '';
-          error.detail = data.detail;
-          error.rawResponse = data;
-          reject(error);
-          return;
-        }
-        resolve(data as ApiResponse<T>);
-      } catch (e) {
-        reject(e);
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        data = null;
       }
+
+      if (!String(xhr.status).startsWith('2')) {
+        const resolvedErrorCode =
+          typeof data?.errorCode === 'number' && data.errorCode !== 0
+            ? data.errorCode
+            : inferErrorCodeFromStatus(xhr.status, Boolean(data?.errors));
+        const userMessage = getErrorMessage(resolvedErrorCode);
+        const error = new Error(userMessage) as Error & {
+          userMessage: string;
+          errorCode: number;
+          errorName: string;
+          detail: string | null;
+          rawResponse: typeof data;
+        };
+        error.userMessage = userMessage;
+        error.errorCode = resolvedErrorCode ?? 0;
+        error.errorName = data?.errorName ?? '';
+        error.detail = data?.detail ?? null;
+        error.rawResponse = data;
+        reject(error);
+        return;
+      }
+
+      if (data == null) {
+        reject(new Error(getErrorMessage(8102)));
+        return;
+      }
+      resolve(data as ApiResponse<T>);
     };
 
-    xhr.onerror = () => reject(new Error('Network error'));
+    xhr.onerror = () => reject(new Error(getErrorMessage(8004)));
     xhr.send(body);
   });
 }

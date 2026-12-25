@@ -671,5 +671,7 @@
   "appUpdateDownloadOpened": "已在浏览器中打开下载链接",
   "settingsLiquidGlass": "液态玻璃",
   "settingsLiquidGlassDesc": "开启后使用液态玻璃视觉效果",
-  "settingsLiquidGlassUnsupported": "当前设备或系统设置不支持，将使用毛玻璃效果"
+  "settingsLiquidGlassUnsupported": "当前设备或系统设置不支持，将使用毛玻璃效果",
+  "authSendingCode": "发送中...",
+  "authLoginVerifyTitle": "输入验证码"
 }

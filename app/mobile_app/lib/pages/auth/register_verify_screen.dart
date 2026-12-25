@@ -33,6 +33,7 @@ class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
   Timer? _countdownTimer;
   int _countdown = 60;
   bool _isCodeValid = false;
+  bool _isResending = false;
 
   @override
   void initState() {
@@ -68,11 +69,12 @@ class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
   }
 
   Future<void> _resendCode() async {
-    if (_countdown > 0) return;
+    if (_countdown > 0 || _isResending) return;
 
     final captchaToken = await _showCaptcha();
-    if (captchaToken == null) return;
+    if (captchaToken == null || !mounted) return;
 
+    setState(() => _isResending = true);
     try {
       await ref
           .read(authControllerProvider.notifier)
@@ -81,11 +83,15 @@ class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
             captchaToken: captchaToken,
           );
       if (mounted) {
-        setState(() => _countdown = 60);
+        setState(() {
+          _isResending = false;
+          _countdown = 60;
+        });
         _startCountdown();
       }
     } catch (_) {
       if (!mounted) return;
+      setState(() => _isResending = false);
       final errorMessage = ref
           .read(authControllerProvider)
           .asData
@@ -217,11 +223,13 @@ class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
                     padding: const EdgeInsets.symmetric(
                       horizontal: McSpacing.md,
                     ),
-                    onPressed: isSubmitting || _countdown > 0
+                    onPressed: isSubmitting || _isResending || _countdown > 0
                         ? null
                         : _resendCode,
                     child: Text(
-                      _countdown > 0
+                      _isResending
+                          ? AppLocalizations.of(context).authSendingCode
+                          : _countdown > 0
                           ? AppLocalizations.of(context)
                                 .codeResendAfterSeconds(_countdown)
                           : AppLocalizations.of(context).authResendCode,
@@ -238,7 +246,7 @@ class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
               expand: true,
               child: Text(
                 isSubmitting
-                    ? AppLocalizations.of(context).profileSaving
+                    ? AppLocalizations.of(context).profileSubmitting
                     : AppLocalizations.of(context).submit,
               ),
             ),

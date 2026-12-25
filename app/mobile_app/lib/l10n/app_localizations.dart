@@ -3351,6 +3351,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'当前设备或系统设置不支持，将使用毛玻璃效果'**
   String get settingsLiquidGlassUnsupported;
+
+  /// No description provided for @authSendingCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'发送中...'**
+  String get authSendingCode;
+
+  /// No description provided for @authLoginVerifyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入验证码'**
+  String get authLoginVerifyTitle;
 }
 
 class _AppLocalizationsDelegate

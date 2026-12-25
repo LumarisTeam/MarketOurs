@@ -1750,4 +1750,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get settingsLiquidGlassUnsupported =>
       'Недоступно на этом устройстве или при текущих настройках контрастности; используется матовое стекло';
+
+  @override
+  String get authSendingCode => 'Отправка...';
+
+  @override
+  String get authLoginVerifyTitle => 'Введите код';
 }

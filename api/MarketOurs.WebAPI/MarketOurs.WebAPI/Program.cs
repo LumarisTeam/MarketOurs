@@ -6,7 +6,9 @@ using System.Security.Cryptography;
 using MarketOurs.Data;
 using MarketOurs.Data.DataModels;
 using MarketOurs.DataAPI.Configs;
+using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Services;
+using MarketOurs.WebAPI.Controllers;
 using MarketOurs.WebAPI.Extensions;
 using MarketOurs.WebAPI.Filters;
 using MarketOurs.WebAPI.IdentityModels;
@@ -17,6 +19,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
@@ -62,7 +65,30 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.RequireHeaderSymmetry = false;
 });
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            var errors = context.ModelState
+                .Where(kvp => kvp.Value?.Errors.Count > 0)
+                .SelectMany(kvp => kvp.Value!.Errors.Select(e =>
+                    string.IsNullOrWhiteSpace(e.ErrorMessage) ? "请求参数验证失败" : e.ErrorMessage))
+                .Distinct()
+                .ToList();
+
+            var message = errors.FirstOrDefault() ?? "请求参数验证失败";
+            var detail = errors.Count > 1 ? string.Join("；", errors) : message;
+            var response = ApiResponse<object>.FailWithExplicitMessage(
+                StatusCodes.Status400BadRequest,
+                ErrorCode.ParameterValidationFailed,
+                message,
+                detail,
+                context.HttpContext.TraceIdentifier);
+
+            return new BadRequestObjectResult(response);
+        };
+    });
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddFluentValidationClientsideAdapters();
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
@@ -151,7 +177,13 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         };
     });
 
-builder.Services.AddAuthentication(options =>
+static bool IsOAuthConfigured(string? clientId, string? clientSecret) =>
+    !string.IsNullOrWhiteSpace(clientId) &&
+    !string.IsNullOrWhiteSpace(clientSecret) &&
+    !string.Equals(clientId.Trim(), "default", StringComparison.OrdinalIgnoreCase) &&
+    !string.Equals(clientSecret.Trim(), "default", StringComparison.OrdinalIgnoreCase);
+
+var authBuilder = builder.Services.AddAuthentication(options =>
     {
         options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
         options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -176,13 +208,16 @@ builder.Services.AddAuthentication(options =>
             options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
             options.Cookie.SameSite = SameSiteMode.None;
         }
-    })
-    .AddGitHub(options =>
+    });
+
+var githubClientId = Environment.GetEnvironmentVariable("GITHUB_CLIENTID", EnvironmentVariableTarget.Process);
+var githubClientSecret = Environment.GetEnvironmentVariable("GITHUB_CLIENTSECRET", EnvironmentVariableTarget.Process);
+if (IsOAuthConfigured(githubClientId, githubClientSecret))
+{
+    authBuilder.AddGitHub(options =>
     {
-        options.ClientId = Environment.GetEnvironmentVariable("GITHUB_CLIENTID", EnvironmentVariableTarget.Process) ??
-                           "default";
-        options.ClientSecret =
-            Environment.GetEnvironmentVariable("GITHUB_CLIENTSECRET", EnvironmentVariableTarget.Process) ?? "default";
+        options.ClientId = githubClientId!;
+        options.ClientSecret = githubClientSecret!;
         options.CallbackPath = "/Auth/signin-github";
         options.SignInScheme = "OAuth2";
         options.SaveTokens = true;
@@ -239,31 +274,43 @@ builder.Services.AddAuthentication(options =>
                 logger.LogError(ex, "GitHub /user/emails 调用异常");
             }
         };
-    })
-    .AddGoogle(options =>
+    });
+}
+
+var googleClientId = Environment.GetEnvironmentVariable("GOOGLE_CLIENTID", EnvironmentVariableTarget.Process);
+var googleClientSecret = Environment.GetEnvironmentVariable("GOOGLE_CLIENTSECRET", EnvironmentVariableTarget.Process);
+if (IsOAuthConfigured(googleClientId, googleClientSecret))
+{
+    authBuilder.AddGoogle(options =>
     {
-        options.ClientId = Environment.GetEnvironmentVariable("GOOGLE_CLIENTID", EnvironmentVariableTarget.Process) ??
-                           "default";
-        options.ClientSecret =
-            Environment.GetEnvironmentVariable("GOOGLE_CLIENTSECRET", EnvironmentVariableTarget.Process) ?? "default";
+        options.ClientId = googleClientId!;
+        options.ClientSecret = googleClientSecret!;
         options.CallbackPath = "/Auth/signin-google";
         options.SignInScheme = "OAuth2";
-    })
-    .AddWeixin(options =>
+    });
+}
+
+var weixinClientId = Environment.GetEnvironmentVariable("WEIXIN_CLIENTID", EnvironmentVariableTarget.Process);
+var weixinClientSecret = Environment.GetEnvironmentVariable("WEIXIN_CLIENTSECRET", EnvironmentVariableTarget.Process);
+if (IsOAuthConfigured(weixinClientId, weixinClientSecret))
+{
+    authBuilder.AddWeixin(options =>
     {
-        options.ClientId = Environment.GetEnvironmentVariable("WEIXIN_CLIENTID", EnvironmentVariableTarget.Process) ??
-                           "default";
-        options.ClientSecret =
-            Environment.GetEnvironmentVariable("WEIXIN_CLIENTSECRET", EnvironmentVariableTarget.Process) ?? "default";
+        options.ClientId = weixinClientId!;
+        options.ClientSecret = weixinClientSecret!;
         options.CallbackPath = "/Auth/signin-weixin";
         options.SignInScheme = "OAuth2";
-    })
-    .AddOAuth("Ours", options =>
+    });
+}
+
+var oursClientId = Environment.GetEnvironmentVariable("OURS_CLIENTID", EnvironmentVariableTarget.Process);
+var oursClientSecret = Environment.GetEnvironmentVariable("OURS_CLIENTSECRET", EnvironmentVariableTarget.Process);
+if (IsOAuthConfigured(oursClientId, oursClientSecret))
+{
+    authBuilder.AddOAuth("Ours", options =>
     {
-        options.ClientId = Environment.GetEnvironmentVariable("OURS_CLIENTID", EnvironmentVariableTarget.Process) ??
-                           "default";
-        options.ClientSecret =
-            Environment.GetEnvironmentVariable("OURS_CLIENTSECRET", EnvironmentVariableTarget.Process) ?? "default";
+        options.ClientId = oursClientId!;
+        options.ClientSecret = oursClientSecret!;
         options.CallbackPath = "/Auth/signin-ours";
         options.AuthorizationEndpoint = "https://ids.xauat.edu.cn/authserver/oauth2.0/authorize";
         options.TokenEndpoint = "https://ids.xauat.edu.cn/authserver/oauth2.0/accessToken";
@@ -302,6 +349,7 @@ builder.Services.AddAuthentication(options =>
             }
         };
     });
+}
 
 #endregion
 
@@ -468,7 +516,7 @@ builder.Services.AddSingleton(luckyVerify);
 builder.Services.AddHttpClient<LuckyVerifyClient>(client =>
     {
         client.BaseAddress = luckyVerify.BaseAddress;
-        client.Timeout = TimeSpan.FromSeconds(10);
+        client.Timeout = TimeSpan.FromSeconds(15);
         client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
     })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
@@ -625,6 +673,9 @@ using (var scope = app.Services.CreateScope())
         await context.DisposeAsync();
     }
 }
+
+// 启用响应压缩（大幅减小 JSON 与验证码等响应体积）
+app.UseResponseCompression();
 
 // 启用静态文件支持 (用于访问上传的图片)
 app.UseStaticFiles();

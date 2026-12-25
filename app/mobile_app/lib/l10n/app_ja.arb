@@ -595,5 +595,7 @@
   "appUpdateDownloadOpened": "ブラウザでダウンロードリンクを開きました",
   "settingsLiquidGlass": "Liquid Glass",
   "settingsLiquidGlassDesc": "屈折効果のあるLiquid Glassサーフェスを使用",
-  "settingsLiquidGlassUnsupported": "このデバイスまたはコントラスト設定では利用できないため、すりガラス効果を使用します"
+  "settingsLiquidGlassUnsupported": "このデバイスまたはコントラスト設定では利用できないため、すりガラス効果を使用します",
+  "authSendingCode": "送信中...",
+  "authLoginVerifyTitle": "認証コードを入力"
 }

@@ -1765,4 +1765,10 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settingsLiquidGlassUnsupported =>
       'Auf diesem Gerät oder bei dieser Kontrasteinstellung nicht verfügbar; es wird Milchglas verwendet';
+
+  @override
+  String get authSendingCode => 'Wird gesendet...';
+
+  @override
+  String get authLoginVerifyTitle => 'Code eingeben';
 }

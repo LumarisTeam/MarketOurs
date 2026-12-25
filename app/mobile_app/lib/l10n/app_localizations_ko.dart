@@ -1722,4 +1722,10 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get settingsLiquidGlassUnsupported =>
       '현재 기기 또는 대비 설정에서는 지원되지 않아 반투명 유리 효과가 사용됩니다';
+
+  @override
+  String get authSendingCode => '전송 중...';
+
+  @override
+  String get authLoginVerifyTitle => '인증 코드 입력';
 }

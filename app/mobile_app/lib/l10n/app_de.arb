@@ -596,5 +596,7 @@
   "appUpdateDownloadOpened": "Download-Link im Browser geöffnet",
   "settingsLiquidGlass": "Liquid Glass",
   "settingsLiquidGlassDesc": "Lichtbrechende Liquid-Glass-Oberflächen verwenden",
-  "settingsLiquidGlassUnsupported": "Auf diesem Gerät oder bei dieser Kontrasteinstellung nicht verfügbar; es wird Milchglas verwendet"
+  "settingsLiquidGlassUnsupported": "Auf diesem Gerät oder bei dieser Kontrasteinstellung nicht verfügbar; es wird Milchglas verwendet",
+  "authSendingCode": "Wird gesendet...",
+  "authLoginVerifyTitle": "Code eingeben"
 }

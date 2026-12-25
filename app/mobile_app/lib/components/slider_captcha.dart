@@ -6,6 +6,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
 import '../services/auth_service.dart';
+import '../services/error_messages.dart';
 import '../l10n/app_localizations.dart';
 
 const _kDisplayWidth = 280.0;
@@ -71,10 +72,7 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
     ui.Image? background;
     ui.Image? puzzle;
     try {
-      final challenge = await _authService.getCaptchaChallenge(
-        scene: widget.scene,
-        channel: _channel,
-      );
+      final challenge = await _fetchChallengeWithRetry();
       background = await _decodeBase64(challenge.backgroundImage);
       puzzle = await _decodeBase64(challenge.puzzleImage);
       if (!mounted) return;
@@ -102,6 +100,25 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
     }
   }
 
+  Future<CaptchaChallenge> _fetchChallengeWithRetry() async {
+    try {
+      return await _authService.getCaptchaChallenge(
+        scene: widget.scene,
+        channel: _channel,
+      );
+    } on DioException catch (error) {
+      final isTransient =
+          error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.connectionError;
+      if (!isTransient || !mounted) rethrow;
+      return _authService.getCaptchaChallenge(
+        scene: widget.scene,
+        channel: _channel,
+      );
+    }
+  }
+
   Future<ui.Image> _decodeBase64(String base64) async {
     final codec = await ui.instantiateImageCodec(base64Decode(base64));
     try {
@@ -112,11 +129,7 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
   }
 
   String _errorMessage(Object error, String fallback) {
-    final data = error is DioException ? error.response?.data : null;
-    if (data case {'message': final String message}) {
-      return message;
-    }
-    return fallback;
+    return extractErrorFromException(error, fallback: fallback);
   }
 
   Future<void> _verify() async {

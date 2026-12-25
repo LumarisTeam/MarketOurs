@@ -19,6 +19,8 @@ class ApiService {
 
   static String? _currentLocale;
 
+  static String? get currentLocale => _currentLocale;
+
   static void setLocale(String locale) {
     _currentLocale = locale;
   }

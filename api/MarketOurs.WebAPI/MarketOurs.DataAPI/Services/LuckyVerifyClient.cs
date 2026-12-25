@@ -76,11 +76,12 @@ public sealed class LuckyVerifyClient(
             string.IsNullOrEmpty(challenge.Token))
             throw Unavailable();
 
-        // Keep the MarketOurs response compatible with clients expecting raw PNG base64.
+        // Re-encode the opaque background as lightweight JPEG (~10KB vs ~120KB PNG)
+        // so clients on slow or direct cross-border networks load the captcha reliably.
         return new CaptchaChallengeDto
         {
             Token = challenge.Token,
-            BackgroundImage = GetPngBase64(challenge.BackgroundImage),
+            BackgroundImage = CaptchaService.CompressBackgroundImageBase64(GetPngBase64(challenge.BackgroundImage)),
             PuzzleImage = GetPngBase64(challenge.PuzzleImage),
             PuzzleY = challenge.PuzzleY,
             PuzzleWidth = challenge.PuzzleWidth,

@@ -338,6 +338,9 @@ public class AuthController(ILoginService loginService, IUserService userService
         return ApiResponse<string>.Success(captchaToken, "验证成功");
     }
 
+    private static readonly HashSet<string> SupportedExternalProviders =
+        new(["GitHub", "Google", "Weixin", "Ours"], StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// 第三方登录/绑定统一入口
     /// </summary>
@@ -353,14 +356,23 @@ public class AuthController(ILoginService loginService, IUserService userService
         [FromQuery] string provider, [FromQuery] string returnUrl = "/", [FromQuery] string purpose = "login",
         [FromQuery] string deviceType = "Web")
     {
+        if (string.IsNullOrWhiteSpace(provider) || !SupportedExternalProviders.Contains(provider))
+        {
+            throw new BusinessException(ErrorCode.OAuthProviderNotSupported, $"不支持的第三方登录: {provider}", 400,
+                $"provider={provider}");
+        }
+
         var scheme = (await schemeProvider.GetAllSchemesAsync())
             .FirstOrDefault(s => string.Equals(s.Name, provider, StringComparison.OrdinalIgnoreCase));
 
         if (scheme == null)
         {
-            throw new BusinessException(ErrorCode.OAuthProviderNotSupported, $"不支持的第三方登录: {provider}", 400,
+            throw new BusinessException(ErrorCode.OAuthProviderNotSupported, $"当前未启用该第三方登录: {provider}", 400,
                 $"provider={provider}");
         }
+
+        // 发起新一轮第三方认证前清理可能残留的旧 OAuth2 Cookie，防止跨账号或跨平台串号
+        await HttpContext.SignOutAsync("OAuth2");
 
         var redirectUrl = Url.Action(nameof(ExternalLoginCallback), "Auth", new { returnUrl, deviceType });
         var properties = new AuthenticationProperties
@@ -368,7 +380,8 @@ public class AuthController(ILoginService loginService, IUserService userService
             RedirectUri = redirectUrl,
             Items =
             {
-                ["purpose"] = purpose
+                ["purpose"] = purpose,
+                ["mo_provider"] = scheme.Name
             }
         };
 
@@ -379,6 +392,12 @@ public class AuthController(ILoginService loginService, IUserService userService
         }
 
         return Challenge(properties, scheme.Name);
+    }
+
+    private static string AppendQuery(string baseUrl, string query)
+    {
+        var separator = baseUrl.Contains('?') ? "&" : "?";
+        return $"{baseUrl}{separator}{query}";
     }
 
     /// <summary>
@@ -395,21 +414,31 @@ public class AuthController(ILoginService loginService, IUserService userService
     {
         if (remoteError != null)
         {
-            return Redirect($"{returnUrl}?error={Uri.EscapeDataString(remoteError)}");
+            await HttpContext.SignOutAsync("OAuth2");
+            return Redirect(AppendQuery(returnUrl, $"error={Uri.EscapeDataString(remoteError)}"));
         }
 
         var result = await HttpContext.AuthenticateAsync("OAuth2");
         if (!result.Succeeded || result.Principal == null)
         {
-            return Redirect($"{returnUrl}?error={Uri.EscapeDataString("认证失败")}");
+            await HttpContext.SignOutAsync("OAuth2");
+            return Redirect(AppendQuery(returnUrl, $"error={Uri.EscapeDataString("认证失败")}"));
         }
 
-        var purpose = result.Properties?.Items["purpose"] ?? "login";
-        var userIdForBind = result.Properties?.Items.ContainsKey("mo_user_id") == true
-            ? result.Properties.Items["mo_user_id"]
+        var items = result.Properties?.Items;
+        var purpose = items != null && items.TryGetValue("purpose", out var purposeValue) && !string.IsNullOrEmpty(purposeValue)
+            ? purposeValue
+            : "login";
+        var userIdForBind = items != null && items.TryGetValue("mo_user_id", out var bindUserId)
+            ? bindUserId
             : null;
+        var provider = items != null && items.TryGetValue("mo_provider", out var explicitProvider) && !string.IsNullOrEmpty(explicitProvider)
+            ? explicitProvider
+            : items != null && items.TryGetValue(".AuthScheme", out var authScheme) && !string.IsNullOrEmpty(authScheme)
+                ? authScheme
+                : "Unknown";
 
-        var provider = result.Properties?.Items[".AuthScheme"] ?? "Unknown";
+        var providerQuery = $"provider={Uri.EscapeDataString(provider)}";
         var providerId = result.Principal.FindFirstValue(ClaimTypes.NameIdentifier);
         var email = result.Principal.FindFirstValue(ClaimTypes.Email);
         var phone = result.Principal.FindFirstValue(ClaimTypes.MobilePhone);
@@ -418,55 +447,62 @@ public class AuthController(ILoginService loginService, IUserService userService
                      ?? result.Principal.FindFirstValue("image")
                      ?? string.Empty;
 
-        if (string.IsNullOrEmpty(providerId))
-        {
-            return Redirect($"{returnUrl}?error={Uri.EscapeDataString("无法获取第三方用户信息")}");
-        }
-
-        if (string.Equals(provider, "GitHub", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(email))
-        {
-            return Redirect(
-                $"{returnUrl}?error={Uri.EscapeDataString("无法获取 GitHub 已验证邮箱，请确认 GitHub 账号至少有一个已验证邮箱并重新授权。")}");
-        }
-
-        if (string.IsNullOrEmpty(phone))
-        {
-            phone = $"+test {providerId}";
-        }
-
         try
         {
+            if (string.IsNullOrEmpty(providerId))
+            {
+                return Redirect(AppendQuery(returnUrl,
+                    $"error={Uri.EscapeDataString("无法获取第三方用户信息")}&{providerQuery}"));
+            }
+
+            if (string.Equals(provider, "GitHub", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(email))
+            {
+                return Redirect(AppendQuery(returnUrl,
+                    $"error={Uri.EscapeDataString("无法获取 GitHub 已验证邮箱，请确认 GitHub 账号至少有一个已验证邮箱并重新授权。")}&{providerQuery}"));
+            }
+
+            if (string.IsNullOrEmpty(phone))
+            {
+                phone = $"+test {providerId}";
+            }
+
             if (purpose == "bind")
             {
                 if (string.IsNullOrEmpty(userIdForBind))
                 {
-                    return Redirect($"{returnUrl}?error={Uri.EscapeDataString("请先登录")}");
+                    return Redirect(AppendQuery(returnUrl, $"error={Uri.EscapeDataString("请先登录")}&{providerQuery}"));
                 }
 
                 await loginService.BindThirdPartyAsync(userIdForBind, provider, providerId);
-                await HttpContext.SignOutAsync("OAuth2");
-                return Redirect($"{returnUrl}?message={Uri.EscapeDataString("绑定成功")}");
+                return Redirect(AppendQuery(returnUrl, $"message={Uri.EscapeDataString("绑定成功")}&{providerQuery}"));
             }
 
             var token = await loginService.LoginWithOAuthAsync(provider, providerId, email ?? phone, name ?? "User",
                 avatar,
                 deviceType);
 
-            // 登录成功后注销外部cookie，保持状态清晰
-            await HttpContext.SignOutAsync("OAuth2");
-
-            return Redirect(
-                $"{returnUrl}?accessToken={Uri.EscapeDataString(token.AccessToken)}&refreshToken={Uri.EscapeDataString(token.RefreshToken)}");
+            return Redirect(AppendQuery(returnUrl,
+                $"accessToken={Uri.EscapeDataString(token.AccessToken)}&refreshToken={Uri.EscapeDataString(token.RefreshToken)}&{providerQuery}"));
         }
         catch (AuthException ex)
         {
             logger.LogWarning("第三方登录认证失败: {Message}", ex.Message);
-            return Redirect($"{returnUrl}?error={Uri.EscapeDataString(ex.Message)}");
+            return Redirect(AppendQuery(returnUrl, $"error={Uri.EscapeDataString(ex.Message)}&{providerQuery}"));
+        }
+        catch (BusinessException ex)
+        {
+            logger.LogWarning("第三方登录业务异常: {Message}", ex.Message);
+            return Redirect(AppendQuery(returnUrl, $"error={Uri.EscapeDataString(ex.Message)}&{providerQuery}"));
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "第三方登录失败");
-            return Redirect($"{returnUrl}?error={Uri.EscapeDataString("登录处理失败")}");
+            return Redirect(AppendQuery(returnUrl, $"error={Uri.EscapeDataString("登录处理失败")}&{providerQuery}"));
+        }
+        finally
+        {
+            // 无论成功或失败均注销外部 Cookie，防止残留状态影响后续第三方登录
+            await HttpContext.SignOutAsync("OAuth2");
         }
     }
 }

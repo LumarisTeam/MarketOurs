@@ -11,6 +11,13 @@ interface SliderCaptchaProps {
 
 const DISPLAY_WIDTH = 280;
 
+function toImageDataUri(raw: string): string {
+  if (raw.startsWith("data:")) return raw;
+  if (raw.startsWith("/9j/")) return `data:image/jpeg;base64,${raw}`;
+  if (raw.startsWith("UklGR")) return `data:image/webp;base64,${raw}`;
+  return `data:image/png;base64,${raw}`;
+}
+
 export function SliderCaptcha({ scene, account, onVerify, onCancel }: SliderCaptchaProps) {
   const [challenge, setChallenge] = useState<CaptchaChallenge | null>(null);
   const [loading, setLoading] = useState(true);
@@ -133,13 +140,13 @@ export function SliderCaptcha({ scene, account, onVerify, onCancel }: SliderCapt
                 alt=""
                 draggable={false}
                 className="block h-full w-full"
-                src={`data:image/png;base64,${challenge.backgroundImage}`}
+                src={toImageDataUri(challenge.backgroundImage)}
               />
               <img
                 alt=""
                 draggable={false}
                 className="pointer-events-none absolute"
-                src={`data:image/png;base64,${challenge.puzzleImage}`}
+                src={toImageDataUri(challenge.puzzleImage)}
                 style={{
                   left: `${sliderValue / width * 100}%`,
                   top: `${challenge.puzzleY / height * 100}%`,

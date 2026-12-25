@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../models/api_response.dart';
 import '../models/auth.dart';
 import '../models/user.dart';
@@ -215,6 +217,14 @@ class AuthService {
     return isMobileCallback || isWebCallback;
   }
 
+  static Options _captchaOptions() {
+    final base = ApiService.anonymousOptions();
+    return base.copyWith(
+      sendTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(seconds: 30),
+    );
+  }
+
   Future<CaptchaChallenge> getCaptchaChallenge({
     required CaptchaScene scene,
     required String channel,
@@ -222,7 +232,7 @@ class AuthService {
     final response = await _api.get(
       '/Auth/captcha-challenge',
       queryParameters: {'scene': scene.value, 'channel': channel},
-      options: ApiService.anonymousOptions(),
+      options: _captchaOptions(),
     );
     return CaptchaChallenge.fromJson(
       response.data['data'] as Map<String, dynamic>,
@@ -238,7 +248,7 @@ class AuthService {
     final response = await _api.post(
       '/Auth/verify-captcha',
       data: {'token': token, 'x': x, 'scene': scene.value, 'channel': channel},
-      options: ApiService.anonymousOptions(),
+      options: _captchaOptions(),
     );
     return response.data['data'] as String;
   }

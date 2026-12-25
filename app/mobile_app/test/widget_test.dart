@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:luamris_ui/luamris_ui.dart';
@@ -15,6 +16,7 @@ import 'package:mobile_app/providers/home_tab_provider.dart';
 import 'package:mobile_app/providers/post_feed_provider.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/auth_storage.dart';
+import 'package:mobile_app/services/error_messages.dart';
 import 'package:mobile_app/ui/app_responsive.dart';
 
 void main() {
@@ -75,23 +77,146 @@ void main() {
 
       await tester.tap(find.text('验证码登录'));
       await tester.pumpAndSettle();
-      final codeField = find.byType(McCodeField);
-      expect(
-        find.descendant(of: codeField, matching: find.text('发送验证码')),
-        findsOneWidget,
-      );
+      // Step 1 of OTP login collects the email/phone first; the 6-digit code
+      // lives on the dedicated LoginVerifyScreen after slider captcha.
+      expect(find.byType(McCodeField), findsNothing);
+      final sendCodeButton = find.widgetWithText(McButton, '发送验证码');
+      expect(sendCodeButton, findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // A validation message must preserve the six cells and resend action
-      // without overflowing the form.
       await tester.tap(find.byIcon(CupertinoIcons.circle));
       await tester.pump();
-      await tester.tap(loginButton);
+      await tester.tap(sendCodeButton);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('发送验证码'), findsOneWidget);
+      expect(find.text('请输入账号'), findsOneWidget);
     });
   }
+
+  testWidgets('code login verify screen renders paste menu without error', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authStorageProvider.overrideWithValue(_TestAuthStorage()),
+          authServiceProvider.overrideWithValue(_FakeAuthService()),
+        ],
+        child: const MarketOursApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final router = GoRouter.of(tester.element(find.text('登录').first));
+    router.push('/login/verify?account=demo%40example.com');
+    await tester.pumpAndSettle();
+
+    expect(find.text('输入验证码'), findsOneWidget);
+    expect(find.text('验证码已发送至 demo@example.com'), findsOneWidget);
+    final codeField = find.byType(McCodeField);
+    expect(codeField, findsOneWidget);
+
+    // Long-pressing a cell opens the Cupertino paste toolbar; Flutter's
+    // GlobalCupertinoLocalizations must be registered so it never throws.
+    final firstCellCenter =
+        tester.getTopLeft(codeField) + const Offset(24, 32);
+    await tester.longPressAt(firstCellCenter);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('粘贴'), findsOneWidget);
+  });
+
+  test('extractErrorFromException maps strictly from errorCode and hides raw server/Dio text', () {
+    final requestOptions = RequestOptions(path: '/Auth/reset-password');
+    final validationError = DioException.badResponse(
+      statusCode: 400,
+      requestOptions: requestOptions,
+      response: Response(
+        requestOptions: requestOptions,
+        statusCode: 400,
+        data: {
+          'title': 'One or more validation errors occurred.',
+          'status': 400,
+          'errors': {
+            'NewPassword': ['raw backend field text'],
+          },
+        },
+      ),
+    );
+    expect(
+      extractErrorCode(validationError),
+      AppErrorCodes.parameterValidationFailed,
+    );
+    expect(
+      extractErrorFromException(validationError),
+      errorMessageFromCode(AppErrorCodes.parameterValidationFailed),
+    );
+    expect(
+      extractErrorFromException(validationError),
+      isNot(contains('raw backend field text')),
+    );
+
+    final apiCodeError = DioException.badResponse(
+      statusCode: 401,
+      requestOptions: requestOptions,
+      response: Response(
+        requestOptions: requestOptions,
+        statusCode: 401,
+        data: {
+          'code': 401,
+          'errorCode': AppErrorCodes.verificationCodeInvalid,
+          'message': 'raw server internal message',
+          'detail': 'stack trace detail',
+        },
+      ),
+    );
+    expect(
+      extractErrorCode(apiCodeError),
+      AppErrorCodes.verificationCodeInvalid,
+    );
+    expect(
+      extractErrorFromException(apiCodeError),
+      errorMessageFromCode(AppErrorCodes.verificationCodeInvalid),
+    );
+    expect(
+      extractErrorFromException(apiCodeError),
+      isNot(contains('raw server internal message')),
+    );
+
+    final opaque400 = DioException.badResponse(
+      statusCode: 400,
+      requestOptions: requestOptions,
+      response: Response(
+        requestOptions: requestOptions,
+        statusCode: 400,
+        data: 'bad request',
+      ),
+    );
+    expect(
+      extractErrorCode(opaque400),
+      AppErrorCodes.parameterValidationFailed,
+    );
+    expect(
+      extractErrorFromException(opaque400),
+      errorMessageFromCode(AppErrorCodes.parameterValidationFailed),
+    );
+    expect(
+      extractErrorFromException(opaque400),
+      isNot(contains('RequestOptions.validateStatus')),
+    );
+
+    expect(
+      extractErrorFromException(Exception('internal secret stack')),
+      isNot(contains('internal secret stack')),
+    );
+  });
 
   testWidgets('shows home when token restore succeeds', (tester) async {
     final storage = _TestAuthStorage(

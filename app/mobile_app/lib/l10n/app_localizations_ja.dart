@@ -1722,4 +1722,10 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get settingsLiquidGlassUnsupported =>
       'このデバイスまたはコントラスト設定では利用できないため、すりガラス効果を使用します';
+
+  @override
+  String get authSendingCode => '送信中...';
+
+  @override
+  String get authLoginVerifyTitle => '認証コードを入力';
 }
