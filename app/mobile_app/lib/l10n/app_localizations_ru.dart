@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -111,7 +112,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get teacherCommentsTitle => 'Отзывы о курсах';
 
   @override
-  String get teacherCommentsSubtitle => 'Search teachers or courses to view reviews, or submit your own course experience.';
+  String get teacherCommentsSubtitle =>
+      'Search teachers or courses to view reviews, or submit your own course experience.';
 
   @override
   String get teacherCommentsSearchPlaceholder => 'Search teacher or course';
@@ -135,19 +137,22 @@ class AppLocalizationsRu extends AppLocalizations {
   String get teacherCommentsApprovedComments => 'Approved Reviews';
 
   @override
-  String get teacherCommentsSearchFirst => 'Search a teacher or course to view reviews.';
+  String get teacherCommentsSearchFirst =>
+      'Search a teacher or course to view reviews.';
 
   @override
   String get teacherCommentsNoApprovedComments => 'No approved reviews yet.';
 
   @override
-  String get teacherCommentsEmptyList => 'No approved teacher course reviews yet.';
+  String get teacherCommentsEmptyList =>
+      'No approved teacher course reviews yet.';
 
   @override
   String get teacherCommentsCreateTitle => 'Submit Review';
 
   @override
-  String get teacherCommentsCreateSubtitle => 'Submissions enter AI review before they are shown publicly.';
+  String get teacherCommentsCreateSubtitle =>
+      'Submissions enter AI review before they are shown publicly.';
 
   @override
   String get teacherCommentsLoginRequired => 'Log in to submit a review';
@@ -162,13 +167,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get teacherCommentsStarLabel => 'Rating';
 
   @override
-  String get teacherCommentsCommentPlaceholder => 'Course experience, teaching style, workload...';
+  String get teacherCommentsCommentPlaceholder =>
+      'Course experience, teaching style, workload...';
 
   @override
   String get teacherCommentsSubmit => 'Submit Review';
 
   @override
-  String get teacherCommentsSubmitted => 'Review submitted. It will appear after approval.';
+  String get teacherCommentsSubmitted =>
+      'Review submitted. It will appear after approval.';
 
   @override
   String get teacherCommentsTeacherRequired => 'Please enter a teacher name';
@@ -191,10 +198,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get teacherCommentsMyComments => 'My Reviews';
 
   @override
-  String get teacherCommentsMineEmpty => 'You haven\'t submitted any reviews yet.';
+  String get teacherCommentsMineEmpty =>
+      'You haven\'t submitted any reviews yet.';
 
   @override
-  String get teacherCommentsMineLoadError => 'Failed to load your reviews. Please try again later.';
+  String get teacherCommentsMineLoadError =>
+      'Failed to load your reviews. Please try again later.';
 
   @override
   String get teacherCommentsEdit => 'Edit';
@@ -206,13 +215,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get teacherCommentsEditTitle => 'Edit Review';
 
   @override
-  String get teacherCommentsEditSubtitle => 'Edited reviews are re-reviewed before being shown publicly.';
+  String get teacherCommentsEditSubtitle =>
+      'Edited reviews are re-reviewed before being shown publicly.';
 
   @override
   String get teacherCommentsSave => 'Save';
 
   @override
-  String get teacherCommentsUpdated => 'Review updated and re-submitted for review';
+  String get teacherCommentsUpdated =>
+      'Review updated and re-submitted for review';
 
   @override
   String get teacherCommentsDeleted => 'Review deleted';
@@ -221,7 +232,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get teacherCommentsDeleteTitle => 'Delete Review';
 
   @override
-  String get teacherCommentsDeleteDescription => 'This action cannot be undone. Are you sure you want to delete this review?';
+  String get teacherCommentsDeleteDescription =>
+      'This action cannot be undone. Are you sure you want to delete this review?';
 
   @override
   String get teacherCommentsStatusApproved => 'Approved';
@@ -287,7 +299,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get authConfirmPassword => 'Подтвердите пароль';
 
   @override
-  String get authPasswordRequirement => 'Минимум 6 символов с заглавными, строчными и цифрами';
+  String get authPasswordRequirement =>
+      'Минимум 6 символов с заглавными, строчными и цифрами';
 
   @override
   String get authCodeLogin => 'Вход по коду';
@@ -524,7 +537,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get profileRecentPosts => 'Недавние посты';
 
   @override
-  String get profileRecentPostsSubtitle => 'Посмотрите, чем поделился этот студент.';
+  String get profileRecentPostsSubtitle =>
+      'Посмотрите, чем поделился этот студент.';
 
   @override
   String get profileNoPublicPosts => 'Нет публичных постов';
@@ -716,7 +730,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get notificationTypeCommentReplyTitle => 'Ответ';
 
   @override
-  String notificationTypeCommentReplyContent(String commenterName, String bodySnippet) {
+  String notificationTypeCommentReplyContent(
+    String commenterName,
+    String bodySnippet,
+  ) {
     return '$commenterName ответил(а) вам: $bodySnippet';
   }
 
@@ -724,7 +741,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get notificationTypePostReplyTitle => 'Новый комментарий';
 
   @override
-  String notificationTypePostReplyContent(String commenterName, String bodySnippet) {
+  String notificationTypePostReplyContent(
+    String commenterName,
+    String bodySnippet,
+  ) {
     return '$commenterName прокомментировал(а) ваш пост: $bodySnippet';
   }
 
@@ -744,7 +764,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get notificationTypeReviewEntityComment => 'ваш комментарий';
 
   @override
-  String get notificationTypeReviewEntityTeacherComment => 'ваш отзыв о преподавателе';
+  String get notificationTypeReviewEntityTeacherComment =>
+      'ваш отзыв о преподавателе';
 
   @override
   String notificationTypeReviewApproved(String entity, String name) {
@@ -752,7 +773,11 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String notificationTypeReviewRejected(String entity, String name, String reason) {
+  String notificationTypeReviewRejected(
+    String entity,
+    String name,
+    String reason,
+  ) {
     return '$entity \'$name\' отклонён(а): $reason';
   }
 
@@ -997,7 +1022,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get validatorConfirmPasswordMismatch => 'Пароли не совпадают';
 
   @override
-  String get validatorPasswordWeak => 'Минимум 6 символов с заглавными, строчными и цифрами';
+  String get validatorPasswordWeak =>
+      'Минимум 6 символов с заглавными, строчными и цифрами';
 
   @override
   String get validatorEmailInvalid => 'Введите корректный email';
@@ -1018,10 +1044,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get oauthWebViewOpenBrowser => 'Открытие браузера';
 
   @override
-  String get oauthWebViewAuthorizeInBrowser => 'Завершите авторизацию в браузере';
+  String get oauthWebViewAuthorizeInBrowser =>
+      'Завершите авторизацию в браузере';
 
   @override
-  String get oauthWebViewAutoReturn => 'Автоматический возврат после завершения';
+  String get oauthWebViewAutoReturn =>
+      'Автоматический возврат после завершения';
 
   @override
   String get oauthWebViewOpening => 'Открытие';
@@ -1063,7 +1091,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get commentBindingSuccess => 'Привязка выполнена';
 
   @override
-  String get commentBindingSuccessRefreshFailed => 'Привязка выполнена, но профиль не обновлён';
+  String get commentBindingSuccessRefreshFailed =>
+      'Привязка выполнена, но профиль не обновлён';
 
   @override
   String get postEditTitle => 'Редактировать';
@@ -1109,7 +1138,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get passwordNewPlaceholder => 'Новый пароль';
 
   @override
-  String get passwordRequirementHint => 'Пароль: мин. 6 симв., загл., строчн., цифры';
+  String get passwordRequirementHint =>
+      'Пароль: мин. 6 симв., загл., строчн., цифры';
 
   @override
   String get authAgreeToTermsPrefix => 'Я прочитал(а) и согласен(на) с';
@@ -1118,7 +1148,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get authAnd => 'и';
 
   @override
-  String get authMustAgreeTerms => 'Пожалуйста, прочитайте и согласитесь с условиями использования и политикой конфиденциальности';
+  String get authMustAgreeTerms =>
+      'Пожалуйста, прочитайте и согласитесь с условиями использования и политикой конфиденциальности';
 
   @override
   String get noTagAvailable => 'Нет доступных тегов';
@@ -1375,7 +1406,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get profileUnblockLabel => 'Разблокировать';
 
   @override
-  String get profileFollowingEmptyDesc => 'Найдите и подпишитесь на интересных пользователей';
+  String get profileFollowingEmptyDesc =>
+      'Найдите и подпишитесь на интересных пользователей';
 
   @override
   String get profileBlockListEmptyDesc => 'Список блокировки пуст';
@@ -1461,7 +1493,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get pushNotificationChannelName => 'LightHub Уведомления';
 
   @override
-  String get pushNotificationChannelDesc => 'Для ответов, трендов и системных уведомлений';
+  String get pushNotificationChannelDesc =>
+      'Для ответов, трендов и системных уведомлений';
 
   @override
   String get pushTokenUpdateFailed => 'Ошибка обновления push-токена';
@@ -1485,7 +1518,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get detailLoadFailed => 'Ошибка загрузки деталей';
 
   @override
-  String get tokenRefreshIncomplete => 'Ошибка обновления токена: неполные данные';
+  String get tokenRefreshIncomplete =>
+      'Ошибка обновления токена: неполные данные';
 
   @override
   String get changeActionLabel => 'Изменить';
@@ -1532,10 +1566,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get feedbackSubmitting => 'Отправка…';
 
   @override
-  String get feedbackSubmitSuccess => 'Обратная связь отправлена. Спасибо за вашу поддержку!';
+  String get feedbackSubmitSuccess =>
+      'Обратная связь отправлена. Спасибо за вашу поддержку!';
 
   @override
-  String get feedbackPickImageFailed => 'Не удалось выбрать изображение, попробуйте еще раз';
+  String get feedbackPickImageFailed =>
+      'Не удалось выбрать изображение, попробуйте еще раз';
 
   @override
   String get feedbackImageTooMany => 'До 6 изображений';
@@ -1547,10 +1583,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get permissionSettingsTitle => 'Управление разрешениями';
 
   @override
-  String get permissionSettingsEntryDesc => 'Просмотр системных разрешений приложения';
+  String get permissionSettingsEntryDesc =>
+      'Просмотр системных разрешений приложения';
 
   @override
-  String get permissionSettingsIntro => 'LightHub запрашивает разрешения только при использовании соответствующих функций. На разных системах список может отличаться. Здесь можно проверить статус или изменить его в системных настройках.';
+  String get permissionSettingsIntro =>
+      'LightHub запрашивает разрешения только при использовании соответствующих функций. На разных системах список может отличаться. Здесь можно проверить статус или изменить его в системных настройках.';
 
   @override
   String get permissionSectionTitle => 'Системные разрешения';
@@ -1564,7 +1602,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get permissionNotificationsTitle => 'Уведомления';
 
   @override
-  String get permissionNotificationsDesc => 'Ответы на комментарии, уведомления о популярных постах и системные сообщения';
+  String get permissionNotificationsDesc =>
+      'Ответы на комментарии, уведомления о популярных постах и системные сообщения';
 
   @override
   String get permissionCameraTitle => 'Камера';
@@ -1573,13 +1612,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get permissionCameraDesc => 'Съёмка аватара и изображений для постов';
 
   @override
-  String get permissionCameraNeeded => 'Доступ к камере отключён. Включите его в системных настройках';
+  String get permissionCameraNeeded =>
+      'Доступ к камере отключён. Включите его в системных настройках';
 
   @override
   String get permissionPhotosTitle => 'Фотографии';
 
   @override
-  String get permissionPhotosDesc => 'Выбор изображений из галереи и сохранение изображений постов';
+  String get permissionPhotosDesc =>
+      'Выбор изображений из галереи и сохранение изображений постов';
 
   @override
   String get permissionStatusGranted => 'Включено';
@@ -1600,28 +1641,34 @@ class AppLocalizationsRu extends AppLocalizations {
   String get permissionOpenSettings => 'Открыть настройки';
 
   @override
-  String get permissionSettingsHint => 'Если система больше не показывает запрос, включите разрешение вручную в настройках.';
+  String get permissionSettingsHint =>
+      'Если система больше не показывает запрос, включите разрешение вручную в настройках.';
 
   @override
   String get permissionManageDialogTitle => 'Управление в настройках';
 
   @override
-  String get permissionManageDialogMessage => 'Чтобы включить, отключить или изменить это разрешение, воспользуйтесь системными настройками.';
+  String get permissionManageDialogMessage =>
+      'Чтобы включить, отключить или изменить это разрешение, воспользуйтесь системными настройками.';
 
   @override
   String get permissionGrantedToast => 'Разрешение включено';
 
   @override
-  String get permissionRequestDenied => 'Разрешение не получено. Попробуйте позже';
+  String get permissionRequestDenied =>
+      'Разрешение не получено. Попробуйте позже';
 
   @override
-  String get permissionRequestFailed => 'Не удалось запросить разрешение. Попробуйте позже';
+  String get permissionRequestFailed =>
+      'Не удалось запросить разрешение. Попробуйте позже';
 
   @override
-  String get permissionUnsupportedTitle => 'На этой платформе управление разрешениями недоступно';
+  String get permissionUnsupportedTitle =>
+      'На этой платформе управление разрешениями недоступно';
 
   @override
-  String get permissionUnsupportedDesc => 'Управляйте разрешениями приложения на устройстве iOS или Android.';
+  String get permissionUnsupportedDesc =>
+      'Управляйте разрешениями приложения на устройстве iOS или Android.';
 
   @override
   String get permissionLoadFailed => 'Не удалось загрузить статус разрешений';
@@ -1638,7 +1685,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get courseCommentsDistribution => 'Распределение оценок';
 
   @override
-  String get courseCommentsAllTeachers => 'Включены одобренные отзывы обо всех преподавателях курса';
+  String get courseCommentsAllTeachers =>
+      'Включены одобренные отзывы обо всех преподавателях курса';
 
   @override
   String get courseCommentsEmpty => 'Курсы с одобренными отзывами не найдены.';
@@ -1665,7 +1713,8 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get appUpdateNoNotes => 'Это обновление включает улучшения и исправления ошибок.';
+  String get appUpdateNoNotes =>
+      'Это обновление включает улучшения и исправления ошибок.';
 
   @override
   String get appUpdateDownload => 'Скачать';
@@ -1680,22 +1729,27 @@ class AppLocalizationsRu extends AppLocalizations {
   String get appUpdateUpToDate => 'У вас установлена последняя версия';
 
   @override
-  String get appUpdateCheckFailed => 'Не удалось проверить обновления. Попробуйте позже.';
+  String get appUpdateCheckFailed =>
+      'Не удалось проверить обновления. Попробуйте позже.';
 
   @override
-  String get appUpdateOpenDownloadFailed => 'Не удалось открыть ссылку для скачивания.';
+  String get appUpdateOpenDownloadFailed =>
+      'Не удалось открыть ссылку для скачивания.';
 
   @override
-  String get appUpdateDownloadOpened => 'Ссылка для скачивания открыта в браузере';
+  String get appUpdateDownloadOpened =>
+      'Ссылка для скачивания открыта в браузере';
 
   @override
   String get settingsLiquidGlass => 'Liquid Glass';
 
   @override
-  String get settingsLiquidGlassDesc => 'Использовать преломляющие поверхности Liquid Glass';
+  String get settingsLiquidGlassDesc =>
+      'Использовать преломляющие поверхности Liquid Glass';
 
   @override
-  String get settingsLiquidGlassUnsupported => 'Недоступно на этом устройстве или при текущих настройках контрастности; используется матовое стекло';
+  String get settingsLiquidGlassUnsupported =>
+      'Недоступно на этом устройстве или при текущих настройках контрастности; используется матовое стекло';
 
   @override
   String get authSendingCode => 'Отправка...';

@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -111,7 +112,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get teacherCommentsTitle => 'Kursbewertungen';
 
   @override
-  String get teacherCommentsSubtitle => 'Search teachers or courses to view reviews, or submit your own course experience.';
+  String get teacherCommentsSubtitle =>
+      'Search teachers or courses to view reviews, or submit your own course experience.';
 
   @override
   String get teacherCommentsSearchPlaceholder => 'Search teacher or course';
@@ -135,19 +137,22 @@ class AppLocalizationsDe extends AppLocalizations {
   String get teacherCommentsApprovedComments => 'Approved Reviews';
 
   @override
-  String get teacherCommentsSearchFirst => 'Search a teacher or course to view reviews.';
+  String get teacherCommentsSearchFirst =>
+      'Search a teacher or course to view reviews.';
 
   @override
   String get teacherCommentsNoApprovedComments => 'No approved reviews yet.';
 
   @override
-  String get teacherCommentsEmptyList => 'No approved teacher course reviews yet.';
+  String get teacherCommentsEmptyList =>
+      'No approved teacher course reviews yet.';
 
   @override
   String get teacherCommentsCreateTitle => 'Submit Review';
 
   @override
-  String get teacherCommentsCreateSubtitle => 'Submissions enter AI review before they are shown publicly.';
+  String get teacherCommentsCreateSubtitle =>
+      'Submissions enter AI review before they are shown publicly.';
 
   @override
   String get teacherCommentsLoginRequired => 'Log in to submit a review';
@@ -162,13 +167,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get teacherCommentsStarLabel => 'Rating';
 
   @override
-  String get teacherCommentsCommentPlaceholder => 'Course experience, teaching style, workload...';
+  String get teacherCommentsCommentPlaceholder =>
+      'Course experience, teaching style, workload...';
 
   @override
   String get teacherCommentsSubmit => 'Submit Review';
 
   @override
-  String get teacherCommentsSubmitted => 'Review submitted. It will appear after approval.';
+  String get teacherCommentsSubmitted =>
+      'Review submitted. It will appear after approval.';
 
   @override
   String get teacherCommentsTeacherRequired => 'Please enter a teacher name';
@@ -191,10 +198,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get teacherCommentsMyComments => 'My Reviews';
 
   @override
-  String get teacherCommentsMineEmpty => 'You haven\'t submitted any reviews yet.';
+  String get teacherCommentsMineEmpty =>
+      'You haven\'t submitted any reviews yet.';
 
   @override
-  String get teacherCommentsMineLoadError => 'Failed to load your reviews. Please try again later.';
+  String get teacherCommentsMineLoadError =>
+      'Failed to load your reviews. Please try again later.';
 
   @override
   String get teacherCommentsEdit => 'Edit';
@@ -206,13 +215,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get teacherCommentsEditTitle => 'Edit Review';
 
   @override
-  String get teacherCommentsEditSubtitle => 'Edited reviews are re-reviewed before being shown publicly.';
+  String get teacherCommentsEditSubtitle =>
+      'Edited reviews are re-reviewed before being shown publicly.';
 
   @override
   String get teacherCommentsSave => 'Save';
 
   @override
-  String get teacherCommentsUpdated => 'Review updated and re-submitted for review';
+  String get teacherCommentsUpdated =>
+      'Review updated and re-submitted for review';
 
   @override
   String get teacherCommentsDeleted => 'Review deleted';
@@ -221,7 +232,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get teacherCommentsDeleteTitle => 'Delete Review';
 
   @override
-  String get teacherCommentsDeleteDescription => 'This action cannot be undone. Are you sure you want to delete this review?';
+  String get teacherCommentsDeleteDescription =>
+      'This action cannot be undone. Are you sure you want to delete this review?';
 
   @override
   String get teacherCommentsStatusApproved => 'Approved';
@@ -287,7 +299,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get authConfirmPassword => 'Passwort bestätigen';
 
   @override
-  String get authPasswordRequirement => 'Mind. 6 Zeichen mit Groß-, Kleinbuchstaben und Ziffer';
+  String get authPasswordRequirement =>
+      'Mind. 6 Zeichen mit Groß-, Kleinbuchstaben und Ziffer';
 
   @override
   String get authCodeLogin => 'Code-Login';
@@ -332,7 +345,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get authVerifyFailed => 'Verifizierung fehlgeschlagen';
 
   @override
-  String get authUsernameOrPasswordWrong => 'Falscher Benutzername oder Passwort';
+  String get authUsernameOrPasswordWrong =>
+      'Falscher Benutzername oder Passwort';
 
   @override
   String get authRegisterVerifyTitle => 'Registrierung bestätigen';
@@ -716,7 +730,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get notificationTypeCommentReplyTitle => 'Antwort';
 
   @override
-  String notificationTypeCommentReplyContent(String commenterName, String bodySnippet) {
+  String notificationTypeCommentReplyContent(
+    String commenterName,
+    String bodySnippet,
+  ) {
     return '$commenterName hat dir geantwortet: $bodySnippet';
   }
 
@@ -724,7 +741,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get notificationTypePostReplyTitle => 'Neuer Kommentar';
 
   @override
-  String notificationTypePostReplyContent(String commenterName, String bodySnippet) {
+  String notificationTypePostReplyContent(
+    String commenterName,
+    String bodySnippet,
+  ) {
     return '$commenterName hat deinen Beitrag kommentiert: $bodySnippet';
   }
 
@@ -744,7 +764,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get notificationTypeReviewEntityComment => 'dein Kommentar';
 
   @override
-  String get notificationTypeReviewEntityTeacherComment => 'deine Lehrerbewertung';
+  String get notificationTypeReviewEntityTeacherComment =>
+      'deine Lehrerbewertung';
 
   @override
   String notificationTypeReviewApproved(String entity, String name) {
@@ -752,7 +773,11 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String notificationTypeReviewRejected(String entity, String name, String reason) {
+  String notificationTypeReviewRejected(
+    String entity,
+    String name,
+    String reason,
+  ) {
     return '$entity \'$name\' wurde abgelehnt: $reason';
   }
 
@@ -857,7 +882,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get errorMessage_k2002 => 'Konto existiert bereits';
 
   @override
-  String get errorMessage_k2003 => 'Benutzer nicht gefunden oder falsches Passwort';
+  String get errorMessage_k2003 =>
+      'Benutzer nicht gefunden oder falsches Passwort';
 
   @override
   String get errorMessage_k2004 => 'Konto deaktiviert';
@@ -994,10 +1020,12 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get validatorConfirmPasswordMismatch => 'Passwörter stimmen nicht überein';
+  String get validatorConfirmPasswordMismatch =>
+      'Passwörter stimmen nicht überein';
 
   @override
-  String get validatorPasswordWeak => '6+ Zeichen mit Groß-, Kleinbuchstaben und Ziffer';
+  String get validatorPasswordWeak =>
+      '6+ Zeichen mit Groß-, Kleinbuchstaben und Ziffer';
 
   @override
   String get validatorEmailInvalid => 'Gültige E-Mail eingeben';
@@ -1006,10 +1034,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get oauthWebViewCantReceive => 'Kann Login-Callback nicht empfangen';
 
   @override
-  String get oauthWebViewCantOpenBrowser => 'Browser kann nicht geöffnet werden';
+  String get oauthWebViewCantOpenBrowser =>
+      'Browser kann nicht geöffnet werden';
 
   @override
-  String get oauthWebViewCantInitiate => 'Authentifizierung kann nicht gestartet werden';
+  String get oauthWebViewCantInitiate =>
+      'Authentifizierung kann nicht gestartet werden';
 
   @override
   String get oauthWebViewLoginFailed => 'Anmeldung fehlgeschlagen, Token fehlt';
@@ -1018,7 +1048,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get oauthWebViewOpenBrowser => 'Browser wird geöffnet';
 
   @override
-  String get oauthWebViewAuthorizeInBrowser => 'Autorisierung im Browser abschließen';
+  String get oauthWebViewAuthorizeInBrowser =>
+      'Autorisierung im Browser abschließen';
 
   @override
   String get oauthWebViewAutoReturn => 'Automatische Rückkehr nach Abschluss';
@@ -1040,7 +1071,8 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get verifyCodeSentContinue => 'Code gesendet, Passwort zurücksetzen fortsetzen';
+  String get verifyCodeSentContinue =>
+      'Code gesendet, Passwort zurücksetzen fortsetzen';
 
   @override
   String get loginFailedCheckAccount => 'Anmeldung fehlgeschlagen';
@@ -1063,7 +1095,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get commentBindingSuccess => 'Verknüpfung erfolgreich';
 
   @override
-  String get commentBindingSuccessRefreshFailed => 'Verknüpft, aber Profil-Update fehlgeschlagen';
+  String get commentBindingSuccessRefreshFailed =>
+      'Verknüpft, aber Profil-Update fehlgeschlagen';
 
   @override
   String get postEditTitle => 'Bearbeiten';
@@ -1086,7 +1119,8 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get passwordResetSuccess => 'Passwort zurückgesetzt, bitte neu anmelden';
+  String get passwordResetSuccess =>
+      'Passwort zurückgesetzt, bitte neu anmelden';
 
   @override
   String get registerComplete => 'Registrierung abgeschlossen';
@@ -1118,7 +1152,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get authAnd => 'und';
 
   @override
-  String get authMustAgreeTerms => 'Bitte lesen und akzeptieren Sie die Nutzungsbedingungen und Datenschutzrichtlinie';
+  String get authMustAgreeTerms =>
+      'Bitte lesen und akzeptieren Sie die Nutzungsbedingungen und Datenschutzrichtlinie';
 
   @override
   String get noTagAvailable => 'Keine Tags verfügbar';
@@ -1133,7 +1168,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get unnamedTag => 'Unbenannter Tag';
 
   @override
-  String get waitFirstPoster => 'Warte auf den ersten Beitrag oder aktualisiere später.';
+  String get waitFirstPoster =>
+      'Warte auf den ersten Beitrag oder aktualisiere später.';
 
   @override
   String get tryDifferentKeyword => 'Anderes Stichwort versuchen';
@@ -1162,7 +1198,8 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get validatorEmailOrPhoneRequired => 'Gültige E-Mail oder Telefonnummer';
+  String get validatorEmailOrPhoneRequired =>
+      'Gültige E-Mail oder Telefonnummer';
 
   @override
   String get validatorPasswordMinLength => 'Passwort mindestens 6 Zeichen';
@@ -1288,7 +1325,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get tagSearchPlaceholder => 'Beiträge unter diesem Tag suchen';
 
   @override
-  String get tagNoPostsDesc => 'Beiträge erscheinen hier, sobald mehr geteilt wird.';
+  String get tagNoPostsDesc =>
+      'Beiträge erscheinen hier, sobald mehr geteilt wird.';
 
   @override
   String get tagNoSearchResultsDesc => 'Anderes Stichwort versuchen.';
@@ -1366,7 +1404,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get profileConfirmLogout => 'Abmelden bestätigen?';
 
   @override
-  String get profileConfirmLogoutDesc => 'Abmelden löscht die aktuelle Sitzung.';
+  String get profileConfirmLogoutDesc =>
+      'Abmelden löscht die aktuelle Sitzung.';
 
   @override
   String get profileUnfollowLabel => 'Entfolgen';
@@ -1375,7 +1414,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get profileUnblockLabel => 'Entblocken';
 
   @override
-  String get profileFollowingEmptyDesc => 'Entdecke und folge interessanten Benutzern';
+  String get profileFollowingEmptyDesc =>
+      'Entdecke und folge interessanten Benutzern';
 
   @override
   String get profileBlockListEmptyDesc => 'Deine Blockierliste ist leer';
@@ -1390,10 +1430,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get bindingTitle => 'Verknüpfungen';
 
   @override
-  String get bindingSubtitle => 'Konto mit Drittanbieter-Plattformen verknüpfen';
+  String get bindingSubtitle =>
+      'Konto mit Drittanbieter-Plattformen verknüpfen';
 
   @override
-  String get bindingFirstWarning => 'Bitte E-Mail oder Telefon vor dem Lösen verknüpfen';
+  String get bindingFirstWarning =>
+      'Bitte E-Mail oder Telefon vor dem Lösen verknüpfen';
 
   @override
   String bindingUnbindCheckTitle(String provider) {
@@ -1401,7 +1443,8 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get bindingUnbindCheckDesc => 'E-Mail- oder Telefon-Verifikation vor dem Lösen.';
+  String get bindingUnbindCheckDesc =>
+      'E-Mail- oder Telefon-Verifikation vor dem Lösen.';
 
   @override
   String get bindingContinue => 'Weiter';
@@ -1461,7 +1504,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get pushNotificationChannelName => 'LightHub Benachrichtigungen';
 
   @override
-  String get pushNotificationChannelDesc => 'Für Kommentare, Trends und Systemmeldungen';
+  String get pushNotificationChannelDesc =>
+      'Für Kommentare, Trends und Systemmeldungen';
 
   @override
   String get pushTokenUpdateFailed => 'Push-Token-Update fehlgeschlagen';
@@ -1485,7 +1529,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get detailLoadFailed => 'Details laden fehlgeschlagen';
 
   @override
-  String get tokenRefreshIncomplete => 'Token-Aktualisierung: unvollständige Daten';
+  String get tokenRefreshIncomplete =>
+      'Token-Aktualisierung: unvollständige Daten';
 
   @override
   String get changeActionLabel => 'Ändern';
@@ -1502,13 +1547,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get feedbackTitle => 'Feedback';
 
   @override
-  String get feedbackSubtitle => 'Melde ein Problem oder schlage eine Verbesserung vor';
+  String get feedbackSubtitle =>
+      'Melde ein Problem oder schlage eine Verbesserung vor';
 
   @override
   String get feedbackContentLabel => 'Beschreibung';
 
   @override
-  String get feedbackContentPlaceholder => 'Beschreibe das aufgetretene Problem';
+  String get feedbackContentPlaceholder =>
+      'Beschreibe das aufgetretene Problem';
 
   @override
   String get feedbackContentRequired => 'Bitte beschreibe das Problem';
@@ -1532,10 +1579,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get feedbackSubmitting => 'Wird gesendet…';
 
   @override
-  String get feedbackSubmitSuccess => 'Feedback gesendet. Danke für deine Unterstützung!';
+  String get feedbackSubmitSuccess =>
+      'Feedback gesendet. Danke für deine Unterstützung!';
 
   @override
-  String get feedbackPickImageFailed => 'Bildauswahl fehlgeschlagen, bitte erneut versuchen';
+  String get feedbackPickImageFailed =>
+      'Bildauswahl fehlgeschlagen, bitte erneut versuchen';
 
   @override
   String get feedbackImageTooMany => 'Bis zu 6 Bilder';
@@ -1547,10 +1596,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get permissionSettingsTitle => 'Berechtigungen';
 
   @override
-  String get permissionSettingsEntryDesc => 'Vom System angeforderte Berechtigungen anzeigen';
+  String get permissionSettingsEntryDesc =>
+      'Vom System angeforderte Berechtigungen anzeigen';
 
   @override
-  String get permissionSettingsIntro => 'LightHub fragt Berechtigungen nur bei der Nutzung entsprechender Funktionen an. Die Liste kann je nach System variieren; prüfe den Status hier oder ändere ihn jederzeit in den Systemeinstellungen.';
+  String get permissionSettingsIntro =>
+      'LightHub fragt Berechtigungen nur bei der Nutzung entsprechender Funktionen an. Die Liste kann je nach System variieren; prüfe den Status hier oder ändere ihn jederzeit in den Systemeinstellungen.';
 
   @override
   String get permissionSectionTitle => 'Systemberechtigungen';
@@ -1564,7 +1615,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get permissionNotificationsTitle => 'Mitteilungen';
 
   @override
-  String get permissionNotificationsDesc => 'Antworten auf Kommentare, Trend-Hinweise und Systemnachrichten erhalten';
+  String get permissionNotificationsDesc =>
+      'Antworten auf Kommentare, Trend-Hinweise und Systemnachrichten erhalten';
 
   @override
   String get permissionCameraTitle => 'Kamera';
@@ -1573,13 +1625,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get permissionCameraDesc => 'Profil- und Beitragsbilder aufnehmen';
 
   @override
-  String get permissionCameraNeeded => 'Kamerazugriff ist deaktiviert. Aktiviere ihn in den Systemeinstellungen';
+  String get permissionCameraNeeded =>
+      'Kamerazugriff ist deaktiviert. Aktiviere ihn in den Systemeinstellungen';
 
   @override
   String get permissionPhotosTitle => 'Fotos';
 
   @override
-  String get permissionPhotosDesc => 'Bilder aus der Galerie auswählen oder Beitragsbilder speichern';
+  String get permissionPhotosDesc =>
+      'Bilder aus der Galerie auswählen oder Beitragsbilder speichern';
 
   @override
   String get permissionStatusGranted => 'Aktiviert';
@@ -1600,31 +1654,39 @@ class AppLocalizationsDe extends AppLocalizations {
   String get permissionOpenSettings => 'Systemeinstellungen öffnen';
 
   @override
-  String get permissionSettingsHint => 'Wenn das System keine Abfrage mehr anzeigt, aktiviere die Berechtigung manuell in den Systemeinstellungen.';
+  String get permissionSettingsHint =>
+      'Wenn das System keine Abfrage mehr anzeigt, aktiviere die Berechtigung manuell in den Systemeinstellungen.';
 
   @override
-  String get permissionManageDialogTitle => 'In den Systemeinstellungen verwalten';
+  String get permissionManageDialogTitle =>
+      'In den Systemeinstellungen verwalten';
 
   @override
-  String get permissionManageDialogMessage => 'Um diese Berechtigung zu aktivieren, zu deaktivieren oder anzupassen, verwende die Systemeinstellungen.';
+  String get permissionManageDialogMessage =>
+      'Um diese Berechtigung zu aktivieren, zu deaktivieren oder anzupassen, verwende die Systemeinstellungen.';
 
   @override
   String get permissionGrantedToast => 'Berechtigung aktiviert';
 
   @override
-  String get permissionRequestDenied => 'Berechtigung nicht erteilt. Versuche es später erneut';
+  String get permissionRequestDenied =>
+      'Berechtigung nicht erteilt. Versuche es später erneut';
 
   @override
-  String get permissionRequestFailed => 'Berechtigungsanfrage fehlgeschlagen. Versuche es später erneut';
+  String get permissionRequestFailed =>
+      'Berechtigungsanfrage fehlgeschlagen. Versuche es später erneut';
 
   @override
-  String get permissionUnsupportedTitle => 'Berechtigungsverwaltung auf dieser Plattform nicht verfügbar';
+  String get permissionUnsupportedTitle =>
+      'Berechtigungsverwaltung auf dieser Plattform nicht verfügbar';
 
   @override
-  String get permissionUnsupportedDesc => 'Verwalte die App-Berechtigungen auf einem iOS- oder Android-Gerät.';
+  String get permissionUnsupportedDesc =>
+      'Verwalte die App-Berechtigungen auf einem iOS- oder Android-Gerät.';
 
   @override
-  String get permissionLoadFailed => 'Berechtigungsstatus konnte nicht geladen werden';
+  String get permissionLoadFailed =>
+      'Berechtigungsstatus konnte nicht geladen werden';
 
   @override
   String get permissionLoadFailedDesc => 'Bitte versuche es später erneut';
@@ -1638,10 +1700,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get courseCommentsDistribution => 'Bewertungsverteilung';
 
   @override
-  String get courseCommentsAllTeachers => 'Enthält freigegebene Bewertungen aller Lehrkräfte dieses Kurses';
+  String get courseCommentsAllTeachers =>
+      'Enthält freigegebene Bewertungen aller Lehrkräfte dieses Kurses';
 
   @override
-  String get courseCommentsEmpty => 'Keine Kurse mit freigegebenen Bewertungen gefunden.';
+  String get courseCommentsEmpty =>
+      'Keine Kurse mit freigegebenen Bewertungen gefunden.';
 
   @override
   String get appVersionTitle => 'App-Version';
@@ -1665,7 +1729,8 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get appUpdateNoNotes => 'Dieses Update enthält Verbesserungen und Fehlerbehebungen.';
+  String get appUpdateNoNotes =>
+      'Dieses Update enthält Verbesserungen und Fehlerbehebungen.';
 
   @override
   String get appUpdateDownload => 'Herunterladen';
@@ -1680,10 +1745,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get appUpdateUpToDate => 'Sie verwenden bereits die neueste Version';
 
   @override
-  String get appUpdateCheckFailed => 'Update-Prüfung fehlgeschlagen. Bitte versuchen Sie es später erneut.';
+  String get appUpdateCheckFailed =>
+      'Update-Prüfung fehlgeschlagen. Bitte versuchen Sie es später erneut.';
 
   @override
-  String get appUpdateOpenDownloadFailed => 'Download-Link konnte nicht geöffnet werden.';
+  String get appUpdateOpenDownloadFailed =>
+      'Download-Link konnte nicht geöffnet werden.';
 
   @override
   String get appUpdateDownloadOpened => 'Download-Link im Browser geöffnet';
@@ -1692,10 +1759,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsLiquidGlass => 'Liquid Glass';
 
   @override
-  String get settingsLiquidGlassDesc => 'Lichtbrechende Liquid-Glass-Oberflächen verwenden';
+  String get settingsLiquidGlassDesc =>
+      'Lichtbrechende Liquid-Glass-Oberflächen verwenden';
 
   @override
-  String get settingsLiquidGlassUnsupported => 'Auf diesem Gerät oder bei dieser Kontrasteinstellung nicht verfügbar; es wird Milchglas verwendet';
+  String get settingsLiquidGlassUnsupported =>
+      'Auf diesem Gerät oder bei dieser Kontrasteinstellung nicht verfügbar; es wird Milchglas verwendet';
 
   @override
   String get authSendingCode => 'Wird gesendet...';

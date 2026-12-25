@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -111,7 +112,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get teacherCommentsTitle => '강의 평가';
 
   @override
-  String get teacherCommentsSubtitle => 'Search teachers or courses to view reviews, or submit your own course experience.';
+  String get teacherCommentsSubtitle =>
+      'Search teachers or courses to view reviews, or submit your own course experience.';
 
   @override
   String get teacherCommentsSearchPlaceholder => 'Search teacher or course';
@@ -135,19 +137,22 @@ class AppLocalizationsKo extends AppLocalizations {
   String get teacherCommentsApprovedComments => 'Approved Reviews';
 
   @override
-  String get teacherCommentsSearchFirst => 'Search a teacher or course to view reviews.';
+  String get teacherCommentsSearchFirst =>
+      'Search a teacher or course to view reviews.';
 
   @override
   String get teacherCommentsNoApprovedComments => 'No approved reviews yet.';
 
   @override
-  String get teacherCommentsEmptyList => 'No approved teacher course reviews yet.';
+  String get teacherCommentsEmptyList =>
+      'No approved teacher course reviews yet.';
 
   @override
   String get teacherCommentsCreateTitle => 'Submit Review';
 
   @override
-  String get teacherCommentsCreateSubtitle => 'Submissions enter AI review before they are shown publicly.';
+  String get teacherCommentsCreateSubtitle =>
+      'Submissions enter AI review before they are shown publicly.';
 
   @override
   String get teacherCommentsLoginRequired => 'Log in to submit a review';
@@ -162,13 +167,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get teacherCommentsStarLabel => 'Rating';
 
   @override
-  String get teacherCommentsCommentPlaceholder => 'Course experience, teaching style, workload...';
+  String get teacherCommentsCommentPlaceholder =>
+      'Course experience, teaching style, workload...';
 
   @override
   String get teacherCommentsSubmit => 'Submit Review';
 
   @override
-  String get teacherCommentsSubmitted => 'Review submitted. It will appear after approval.';
+  String get teacherCommentsSubmitted =>
+      'Review submitted. It will appear after approval.';
 
   @override
   String get teacherCommentsTeacherRequired => 'Please enter a teacher name';
@@ -191,10 +198,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get teacherCommentsMyComments => 'My Reviews';
 
   @override
-  String get teacherCommentsMineEmpty => 'You haven\'t submitted any reviews yet.';
+  String get teacherCommentsMineEmpty =>
+      'You haven\'t submitted any reviews yet.';
 
   @override
-  String get teacherCommentsMineLoadError => 'Failed to load your reviews. Please try again later.';
+  String get teacherCommentsMineLoadError =>
+      'Failed to load your reviews. Please try again later.';
 
   @override
   String get teacherCommentsEdit => 'Edit';
@@ -206,13 +215,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get teacherCommentsEditTitle => 'Edit Review';
 
   @override
-  String get teacherCommentsEditSubtitle => 'Edited reviews are re-reviewed before being shown publicly.';
+  String get teacherCommentsEditSubtitle =>
+      'Edited reviews are re-reviewed before being shown publicly.';
 
   @override
   String get teacherCommentsSave => 'Save';
 
   @override
-  String get teacherCommentsUpdated => 'Review updated and re-submitted for review';
+  String get teacherCommentsUpdated =>
+      'Review updated and re-submitted for review';
 
   @override
   String get teacherCommentsDeleted => 'Review deleted';
@@ -221,7 +232,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get teacherCommentsDeleteTitle => 'Delete Review';
 
   @override
-  String get teacherCommentsDeleteDescription => 'This action cannot be undone. Are you sure you want to delete this review?';
+  String get teacherCommentsDeleteDescription =>
+      'This action cannot be undone. Are you sure you want to delete this review?';
 
   @override
   String get teacherCommentsStatusApproved => 'Approved';
@@ -716,7 +728,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get notificationTypeCommentReplyTitle => '답글';
 
   @override
-  String notificationTypeCommentReplyContent(String commenterName, String bodySnippet) {
+  String notificationTypeCommentReplyContent(
+    String commenterName,
+    String bodySnippet,
+  ) {
     return '$commenterName 님이 답글을 남겼습니다: $bodySnippet';
   }
 
@@ -724,7 +739,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get notificationTypePostReplyTitle => '새 댓글';
 
   @override
-  String notificationTypePostReplyContent(String commenterName, String bodySnippet) {
+  String notificationTypePostReplyContent(
+    String commenterName,
+    String bodySnippet,
+  ) {
     return '$commenterName 님이 게시물에 댓글을 남겼습니다: $bodySnippet';
   }
 
@@ -752,7 +770,11 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String notificationTypeReviewRejected(String entity, String name, String reason) {
+  String notificationTypeReviewRejected(
+    String entity,
+    String name,
+    String reason,
+  ) {
     return '$entity \'$name\' 거부되었습니다: $reason';
   }
 
@@ -1550,7 +1572,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get permissionSettingsEntryDesc => '앱이 요청하는 시스템 권한을 확인합니다';
 
   @override
-  String get permissionSettingsIntro => 'LightHub는 관련 기능을 사용할 때만 권한을 요청합니다. 시스템마다 표시되는 권한이 다를 수 있으며, 여기에서 상태를 확인하거나 시스템 설정에서 언제든지 변경할 수 있습니다.';
+  String get permissionSettingsIntro =>
+      'LightHub는 관련 기능을 사용할 때만 권한을 요청합니다. 시스템마다 표시되는 권한이 다를 수 있으며, 여기에서 상태를 확인하거나 시스템 설정에서 언제든지 변경할 수 있습니다.';
 
   @override
   String get permissionSectionTitle => '시스템 권한';
@@ -1600,13 +1623,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get permissionOpenSettings => '시스템 설정 열기';
 
   @override
-  String get permissionSettingsHint => '시스템에서 권한 요청 창이 더 이상 표시되지 않으면 시스템 설정에서 직접 켜 주세요.';
+  String get permissionSettingsHint =>
+      '시스템에서 권한 요청 창이 더 이상 표시되지 않으면 시스템 설정에서 직접 켜 주세요.';
 
   @override
   String get permissionManageDialogTitle => '시스템 설정에서 관리';
 
   @override
-  String get permissionManageDialogMessage => '이 권한을 켜거나 끄거나 조정하려면 시스템 설정에서 변경해 주세요.';
+  String get permissionManageDialogMessage =>
+      '이 권한을 켜거나 끄거나 조정하려면 시스템 설정에서 변경해 주세요.';
 
   @override
   String get permissionGrantedToast => '권한이 켜졌습니다';
@@ -1695,7 +1720,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get settingsLiquidGlassDesc => '빛이 굴절되는 Liquid Glass 효과 사용';
 
   @override
-  String get settingsLiquidGlassUnsupported => '현재 기기 또는 대비 설정에서는 지원되지 않아 반투명 유리 효과가 사용됩니다';
+  String get settingsLiquidGlassUnsupported =>
+      '현재 기기 또는 대비 설정에서는 지원되지 않아 반투명 유리 효과가 사용됩니다';
 
   @override
   String get authSendingCode => '전송 중...';
