@@ -1,6 +1,8 @@
 # MarketOurs 多学校 PRD
 
-**版本 0.1 · 评审稿**
+**版本 0.2 · 多学校实施方案配套稿**
+
+[实施方案总览](./multi-school-architecture.md) · [Design](./multi-school/design.md) · [Plan](./multi-school/plan.md) · [Task](./multi-school/task.md) · [Test](./multi-school/test.md)
 
 ## 1. 概述
 
@@ -9,7 +11,7 @@ MarketOurs 将从西建大单校集市扩展为多学校平台。师生从各自
 ## 2. 背景
 
 - 现有帖子、评论、标签、教师评价和举报的数据模型没有学校归属。后台以全局 `Admin` 角色保护管理入口，每日热榜从全站取榜和找收件人。开通第二所学校前，需要补齐数据和权限边界。 [数据模型](../api/MarketOurs.WebAPI/MarketOurs.Data/MarketContext.cs#L12) · [管理入口](../api/MarketOurs.WebAPI/MarketOurs.WebAPI/Controllers/AdminController.cs#L10) · [每日热榜](../api/MarketOurs.WebAPI/MarketOurs.DataAPI/Services/Background/DailyHotListBackgroundService.cs#L52)
-- 西建大校园 OAuth 写死在服务配置中，Flutter 的反馈 SDK 也固定使用 `xauat`。现有公开帖子支持匿名访问，验证码登录可能自动创建账号。这些入口都需要学校规则。 [校园 OAuth](../api/MarketOurs.WebAPI/MarketOurs.WebAPI/Program.cs#L267) · [Flutter 初始化](../app/mobile_app/lib/main.dart#L24) · [帖子接口](../api/MarketOurs.WebAPI/MarketOurs.WebAPI/Controllers/PostController.cs#L22) · [验证码登录](../api/MarketOurs.WebAPI/MarketOurs.DataAPI/Services/LoginService.cs#L493)
+- 校园 OAuth 目前按部署配置，尚未区分学校，Flutter 的反馈 SDK 也固定使用 `xauat`。现有公开帖子支持匿名访问，验证码登录可能自动创建账号。这些入口都需要学校规则。 [校园 OAuth](../api/MarketOurs.WebAPI/MarketOurs.WebAPI/Program.cs) · [Flutter 初始化](../app/mobile_app/lib/main.dart#L33) · [帖子接口](../api/MarketOurs.WebAPI/MarketOurs.WebAPI/Controllers/PostController.cs#L22) · [验证码登录](../api/MarketOurs.WebAPI/MarketOurs.DataAPI/Services/LoginService.cs#L507)
 
 ## 3. 目标与衡量
 
@@ -68,18 +70,18 @@ MarketOurs 将从西建大单校集市扩展为多学校平台。师生从各自
 ### 6.3 技术方案与数据边界
 
 - **共用应用和数据库。** 新增 `School` 及学校配置。学校内容、校内成员和用户关系使用 `SchoolId`。平台级配置由平台权限管理。保留历史主键，到数据库层约束帖子与评论、帖子与标签等关系的学校一致性。每校标签允许同名，数据库按学校约束标签名唯一，初始化使用独立 ID。
-- **服务端解析学校。** 学校路径或 API 参数用于选定学校，服务端根据学校状态、访问策略和会话校验权限。业务查询通过带学校上下文的 DbContext 统一限定学校。每次从池中取得上下文时设置学校，写入和关联操作另做同校校验。PostgreSQL 的 ParadeDB 搜索与 SQLite 回退查询都在分页前限定学校。 [当前 DbContext 工厂](../api/MarketOurs.WebAPI/MarketOurs.WebAPI/Program.cs#L378) · [搜索实现](../api/MarketOurs.WebAPI/MarketOurs.DataAPI/Repos/PostRepo.cs#L287) · [EF Core 上下文池](https://learn.microsoft.com/en-us/ef/core/performance/advanced-performance-topics)
+- **服务端解析学校。** 学校路径或 API 参数用于选定学校，服务端根据学校状态、访问策略和会话校验权限。业务查询通过带学校上下文的 DbContext 统一限定学校。每次从池中取得上下文时设置学校，写入和关联操作另做同校校验。PostgreSQL 的 ParadeDB 搜索与 SQLite 回退查询都在分页前限定学校。 [当前 DbContext 工厂](../api/MarketOurs.WebAPI/MarketOurs.WebAPI/Program.cs#L570) · [搜索实现](../api/MarketOurs.WebAPI/MarketOurs.DataAPI/Repos/PostRepo.cs#L287) · [EF Core 上下文池](https://learn.microsoft.com/en-us/ef/core/performance/advanced-performance-topics)
 - **缓存和后台与数据库使用同一边界。** 以学校 ID 区分校内业务缓存、会话、验证码和分布式锁。任务从消息读取学校上下文，校级定时任务按启用学校执行。检查旧 Redis 键、待处理任务、上传凭证和设备推送注册的迁移策略。 [现有缓存键](../api/MarketOurs.WebAPI/MarketOurs.DataAPI/Configs/CacheKeys.cs#L7)
-- **历史数据保留原标识。** 核对用户、内容、关系、通知与附件实际归属，把归属明确的单校历史数据迁入 `xauat`。历史管理员按职责重新授权，平台权限逐账号确认。无法自动确认归属的记录进入人工核对清单。
+- **历史数据保留原标识。** 已确认现有数据库全部属于西安建筑科技大学（`xauat`）。每个历史账号保留平台登录凭据，并建立西建大成员。存量学校业务全量归入西建大，平台权限单独授权。新校从空业务数据开始。
 
-### 6.4 假设与待决问题
+### 6.4 已定范围与试点输入
 
-| 待决问题 | 估算采用的口径 | 决策时点及影响 |
+| 事项 | 首版决策 | 上线前准备 |
 | --- | --- | --- |
-| 一个账号能否同时加入多校 | 首版一个账号归属一校，登录标识沿用平台账号口径，允许浏览按规则公开的外校页面。 | 数据模型设计前确认。若同时加入多校，使用账号与学校成员关系表，在成员关系保存角色和状态，扩展切校、会话和用户关系规则并重估。 |
-| 外校及访客能看哪些内容 | 保留西建大现有公开内容的浏览方式。第二校优先通过邀请控制参与资格，公开或成员专属的可见性由试点校确认。 | 开发定范围前确认各校的帖子、教师评价、个人主页和附件可见性。成员专属内容需要鉴权读取附件。若西建大历史附件也改为私有，需评估存储迁移和旧链接处理。 |
-| 第二所学校是谁、如何核验成员 | 按一个试点校、邀请码为主估算。邮箱域验证是否可用取决于试点校。 | 试点前落实学校、准入负责人和本校管理员。若首批要使用校方统一身份认证，需提前核对协议、测试账号和接入周期。 |
-| 谁运营学校以及如何处理历史账号 | 平台内部开校，指定校管理员。暂按西建大单校历史估算回填量。 | 迁移演练前确认历史数据归属、角色清单、旧客户端兼容窗口和原有 OAuth 账号绑定。 |
+| 账号与学校 | 一个全局账号同时绑定一校，校内身份独立建模。转校需平台审批，旧内容留在原校 | 指定转校和历史内容申诉负责人 |
+| 访问策略 | 西建大保留原有公开范围。第二校默认仅成员可见，凭邀请加入 | 核对西建大旧入口、公开字段，验证第二校私有附件 |
+| 第二校接入 | 平台后台创建，模板初始化，定向邀请首位校管理员，内测后再正式开放 | 填写真实校名、标识、管理员邮箱、邀请名额和试点日期 |
+| 历史数据 | 全量属于西建大，所有老用户自动建立该校成员 | 核对历史角色、原有 OAuth 绑定、旧客户端兼容窗口及迁移对账结果 |
 
 ### 6.5 双校验收
 
@@ -104,14 +106,6 @@ MarketOurs 将从西建大单校集市扩展为多学校平台。师生从各自
 
 发现跨校数据暴露、越权写入、误推送或迁移核对失败时，暂停扩量。可按影响范围停用第二校入口、暂停受影响任务或回滚应用。数据迁移先做兼容性变更，收紧约束前演练回滚。第二校开始写入后，只回滚到已支持学校隔离的应用版本。需要恢复单校应用时，使用仅含西建大数据的数据库，并单独保全第二校新增数据。
 
-按一名熟悉仓库的开发者估算，共 **17–25 人日，约 4–6 周**。按共享部署、单校账号和邀请试点估算，学校审批、各校统一身份认证对接及历史附件私有化迁移另计。
-
-| 工作项 | 人日 |
-| --- | --- |
-| 学校入口与数据层 | 3–4 |
-| 注册、登录与权限 | 4–6 |
-| 内容、搜索、缓存与后台任务 | 4–6 |
-| Web、Flutter 与管理后台 | 3–4 |
-| 数据迁移、验证与试点 | 3–5 |
+原 17–25 人日估算仅覆盖早期范围。历史成员、管理员邀请、转校审批、私有附件与恢复演练纳入首版后，以[分阶段计划](./multi-school/plan.md)为准。
 
 **后续范围**包括学校自助开通、自定义域名和品牌、多校成员身份、跨校交易与信息流，以及按校独立部署。是否启动这些功能，以试点需求和运营成本评估为准。

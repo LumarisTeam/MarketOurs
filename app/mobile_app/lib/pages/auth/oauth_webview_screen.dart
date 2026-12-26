@@ -16,6 +16,7 @@ import '../../router/app_router.dart';
 import '../../services/auth_service.dart';
 import '../../services/error_messages.dart';
 import '../../ui/app_responsive.dart';
+import '../../utils/oauth_providers.dart';
 
 class OAuthWebViewScreen extends ConsumerStatefulWidget {
   const OAuthWebViewScreen({
@@ -250,9 +251,12 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final providerLabel =
+        findOAuthProviderMeta(widget.provider)?.localizedLabel(l10n) ??
+        widget.provider;
     final title = widget.purpose == 'bind'
-        ? l10n.oauthBindProvider(widget.provider)
-        : l10n.oauthLoginProvider(widget.provider);
+        ? l10n.oauthBindProvider(providerLabel)
+        : l10n.oauthLoginProvider(providerLabel);
 
     return McPageScaffold.builder(
       title: title,

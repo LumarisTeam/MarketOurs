@@ -29,8 +29,14 @@ import {
 import type { UserDto } from "../../types";
 import { DTO_LIMITS, optionalMax, requiredMax } from "../../lib/dtoValidation";
 import { formatLocalDate } from "../../lib/dateTime";
+import {
+  findOAuthProviderMeta,
+  resolveBindingOAuthProviders,
+  useExternalOAuthProviders,
+  type OAuthProviderId,
+} from "../../lib/oauthProviders";
 
-type ThirdPartyProvider = 'Ours' | 'Github' | 'Google' | 'Weixin';
+type ThirdPartyProvider = OAuthProviderId;
 type VerificationChannel = 'email' | 'phone';
 
 export default function ProfilePage() {
@@ -56,6 +62,8 @@ export default function ProfilePage() {
   const [isSendingUnbindCode, setIsSendingUnbindCode] = useState(false);
   const [isUnbinding, setIsUnbinding] = useState(false);
   const [unbindCountdown, setUnbindCountdown] = useState(0);
+  const { enabledIds } = useExternalOAuthProviders();
+  const bindingProviders = resolveBindingOAuthProviders(enabledIds, user);
 
   // Form states
   const [name, setName] = useState(currentUser?.name || "");
@@ -269,7 +277,10 @@ export default function ProfilePage() {
         channel: unbindChannel,
         code: unbindCode,
       });
-      setMessage({ type: 'success', text: t("profile.unbind_success", { provider: unbindProvider }) });
+      const providerLabel = findOAuthProviderMeta(unbindProvider)
+        ? t(findOAuthProviderMeta(unbindProvider)!.labelKey)
+        : unbindProvider;
+      setMessage({ type: 'success', text: t("profile.unbind_success", { provider: providerLabel }) });
       setUnbindProvider(null);
       setUnbindCode("");
       await fetchProfile();
@@ -536,51 +547,52 @@ export default function ProfilePage() {
               </div>
 
                 {/* Third Party Bindings */}
-                <div className="p-6 rounded-3xl bg-muted/30 border border-border/50 space-y-4">
-                  <h4 className="text-sm font-bold uppercase tracking-widest text-muted-foreground ml-1">
-                    {t("profile.third_party_bindings")}
-                  </h4>
-                  
-                  {[
-                    { name: 'Ours', id: user.oursId },
-                    { name: 'Github', id: user.githubId },
-                    { name: 'Google', id: user.googleId },
-                    { name: 'Weixin', id: user.weixinId },
-                  ].map((platform) => (
-                    <div key={platform.name} className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${platform.id ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground'}`}>
-                          {platform.name[0]}
+                {bindingProviders.length > 0 && (
+                  <div className="p-6 rounded-3xl bg-muted/30 border border-border/50 space-y-4">
+                    <h4 className="text-sm font-bold uppercase tracking-widest text-muted-foreground ml-1">
+                      {t("profile.third_party_bindings")}
+                    </h4>
+
+                    {bindingProviders.map((item) => {
+                      const label = t(item.meta.labelKey);
+                      return (
+                        <div key={item.meta.id} className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${item.isBound ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                              {item.meta.icon}
+                            </div>
+                            <span className="text-sm font-medium">{label}</span>
+                          </div>
+                          {item.isBound ? (
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-1 rounded-lg">
+                                {t("profile.bound")}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenUnbind(item.meta.id)}
+                                className="text-xs font-bold text-destructive hover:text-destructive/80 transition-colors"
+                              >
+                                {t("profile.unbind")}
+                              </button>
+                            </div>
+                          ) : item.isEnabled ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const returnUrl = window.location.origin + "/profile";
+                                window.location.href = authService.getExternalLoginUrl(item.meta.id, returnUrl, 'bind');
+                              }}
+                              className="text-xs font-bold text-muted-foreground hover:text-primary transition-colors"
+                            >
+                              {t("profile.bind_now")}
+                            </button>
+                          ) : null}
                         </div>
-                        <span className="text-sm font-medium">{platform.name}</span>
-                      </div>
-                      {platform.id ? (
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-1 rounded-lg">
-                            {t("profile.bound")}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenUnbind(platform.name as ThirdPartyProvider)}
-                            className="text-xs font-bold text-destructive hover:text-destructive/80 transition-colors"
-                          >
-                            {t("profile.unbind")}
-                          </button>
-                        </div>
-                      ) : (
-                        <button 
-                          onClick={() => {
-                            const returnUrl = window.location.origin + "/profile";
-                            window.location.href = authService.getExternalLoginUrl(platform.name, returnUrl, 'bind');
-                          }}
-                          className="text-xs font-bold text-muted-foreground hover:text-primary transition-colors"
-                        >
-                          {t("profile.bind_now")}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Account Metadata */}
                 <div className="p-6 rounded-3xl bg-muted/30 border border-border/50 space-y-4">
@@ -697,7 +709,13 @@ export default function ProfilePage() {
             <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={() => setUnbindProvider(null)} />
             <div className="relative w-full max-w-md glass-card rounded-[2.5rem] p-8 space-y-6 animate-in zoom-in duration-300">
               <div className="flex items-center justify-between">
-                <h3 className="text-xl font-bold">{t("profile.unbind_title", { provider: unbindProvider })}</h3>
+                <h3 className="text-xl font-bold">
+                  {t("profile.unbind_title", {
+                    provider: findOAuthProviderMeta(unbindProvider)
+                      ? t(findOAuthProviderMeta(unbindProvider)!.labelKey)
+                      : unbindProvider,
+                  })}
+                </h3>
                 <button onClick={() => setUnbindProvider(null)} className="p-2 hover:bg-muted rounded-full transition-colors">
                   <X size={20} />
                 </button>

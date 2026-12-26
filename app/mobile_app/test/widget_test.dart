@@ -816,6 +816,11 @@ class _FakeAuthService extends AuthService {
   Future<ApiResponse> logout({String deviceType = 'Web'}) async {
     return ApiResponse(message: 'ok');
   }
+
+  @override
+  Future<List<String>> getExternalProviders() async {
+    return const <String>['Google', 'GitHub'];
+  }
 }
 
 class _FakeHomeFeedNotifier extends HomeFeedNotifier {

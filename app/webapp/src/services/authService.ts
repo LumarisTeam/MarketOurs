@@ -67,6 +67,8 @@ export const authService = {
 
   unbindThirdParty: (data: UnbindThirdPartyRequest) => apiClient.post<void>('/Auth/unbind-third-party', data),
 
+  getExternalProviders: () => apiClient.get<string[]>('/Auth/external-providers'),
+
   getExternalLoginUrl: (provider: string, returnUrl: string, purpose: 'login' | 'bind' = 'login') => {
     let url = `${BASE_URL}/Auth/external-login?provider=${provider}&returnUrl=${encodeURIComponent(returnUrl)}&purpose=${purpose}`;
     if (purpose === 'bind') {

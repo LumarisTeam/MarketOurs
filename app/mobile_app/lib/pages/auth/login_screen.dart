@@ -9,6 +9,7 @@ import '../../services/auth_service.dart' show CaptchaScene;
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/error_messages.dart';
+import '../../utils/oauth_providers.dart';
 import 'auth_agreement.dart';
 import 'auth_scaffold.dart';
 import 'password_form_field.dart';
@@ -166,6 +167,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final authState = ref.watch(authControllerProvider).asData?.value;
+    final externalProviderIds =
+        ref.watch(externalOAuthProvidersProvider).asData?.value ??
+        const <String>[];
+    final enabledProviders = resolveEnabledOAuthProviders(externalProviderIds);
     final isSubmitting = authState?.isSubmitting ?? false;
     final isBusy = isSubmitting || _isSendingCode;
 
@@ -280,28 +285,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     : (isSubmitting ? l10n.profileSubmitting : l10n.authLogin),
               ),
             ),
-            const SizedBox(height: McSpacing.xl),
-            McSectionHeader(title: Text(l10n.oauthOtherMethods)),
-            Row(
-              spacing: McSpacing.sm,
-              children: [
-                _SocialButton(
-                  icon: CupertinoIcons.person_circle,
-                  label: 'Ours',
-                  onPressed: isBusy ? null : () => _handleOAuthLogin('Ours'),
-                ),
-                _SocialButton(
-                  icon: CupertinoIcons.globe,
-                  label: 'Google',
-                  onPressed: isBusy ? null : () => _handleOAuthLogin('Google'),
-                ),
-                _SocialButton(
-                  icon: CupertinoIcons.cloud,
-                  label: 'GitHub',
-                  onPressed: isBusy ? null : () => _handleOAuthLogin('Github'),
-                ),
-              ],
-            ),
+            if (enabledProviders.isNotEmpty) ...[
+              const SizedBox(height: McSpacing.xl),
+              McSectionHeader(title: Text(l10n.oauthOtherMethods)),
+              Row(
+                spacing: McSpacing.sm,
+                children: [
+                  for (final provider in enabledProviders)
+                    _SocialButton(
+                      icon: provider.icon,
+                      label: provider.localizedLabel(l10n),
+                      onPressed: isBusy
+                          ? null
+                          : () => _handleOAuthLogin(provider.id),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

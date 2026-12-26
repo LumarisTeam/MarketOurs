@@ -180,6 +180,18 @@ class AuthService {
     return ApiResponse.fromJson(response.data, (json) => json);
   }
 
+  Future<List<String>> getExternalProviders() async {
+    final response = await _api.get(
+      '/Auth/external-providers',
+      options: ApiService.anonymousOptions(),
+    );
+    final parsed = ApiResponse<List<String>>.fromJson(
+      response.data,
+      (json) => (json as List<dynamic>).whereType<String>().toList(),
+    );
+    return parsed.data ?? const <String>[];
+  }
+
   String buildExternalLoginUrl({
     required String provider,
     required String returnUrl,

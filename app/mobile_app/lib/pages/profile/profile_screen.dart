@@ -21,6 +21,7 @@ import '../../services/app_update_service.dart';
 import '../../ui/app_responsive.dart';
 import '../../ui/app_slivers.dart';
 import '../../utils/dto_validation.dart';
+import '../../utils/oauth_providers.dart';
 import 'change_password_sheet.dart';
 import 'profile_edit_controller.dart';
 
@@ -34,6 +35,13 @@ class ProfileScreen extends ConsumerWidget {
     final authState = ref.watch(authControllerProvider).asData?.value;
     final user = authState?.user;
     final isSubmitting = authState?.isSubmitting ?? false;
+    final externalProvidersAsync = ref.watch(externalOAuthProvidersProvider);
+    final showBindingsRow =
+        !externalProvidersAsync.hasValue ||
+        resolveBindingOAuthProviders(
+          externalProvidersAsync.value!,
+          user,
+        ).isNotEmpty;
 
     if (user == null) {
       return McPageScaffold(
@@ -138,13 +146,14 @@ class ProfileScreen extends ConsumerWidget {
                             .profileFollowBlockDesc,
                         onTap: () => context.push(AppRoutePaths.following),
                       ),
-                      _NavRow(
-                        icon: CupertinoIcons.link,
-                        title: AppLocalizations.of(context).profileBindings,
-                        subtitle: AppLocalizations.of(context)
-                            .profileManageSocialDesc,
-                        onTap: () => context.push(AppRoutePaths.bindings),
-                      ),
+                      if (showBindingsRow)
+                        _NavRow(
+                          icon: CupertinoIcons.link,
+                          title: AppLocalizations.of(context).profileBindings,
+                          subtitle: AppLocalizations.of(context)
+                              .profileManageSocialDesc,
+                          onTap: () => context.push(AppRoutePaths.bindings),
+                        ),
                     ],
                   ),
                   const SizedBox(height: McSpacing.md),

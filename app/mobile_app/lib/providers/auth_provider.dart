@@ -63,6 +63,16 @@ final authStorageProvider = Provider<AuthStorage>((ref) => SecureAuthStorage());
 final authServiceProvider = Provider<AuthService>((ref) => AuthService());
 final userServiceProvider = Provider<UserService>((ref) => UserService());
 
+final externalOAuthProvidersProvider = FutureProvider<List<String>>((
+  ref,
+) async {
+  try {
+    return await ref.watch(authServiceProvider).getExternalProviders();
+  } catch (_) {
+    return const <String>[];
+  }
+});
+
 final authControllerProvider = AsyncNotifierProvider<AuthController, AuthState>(
   AuthController.new,
 );

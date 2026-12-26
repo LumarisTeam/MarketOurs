@@ -10,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/error_messages.dart';
 import '../../ui/app_responsive.dart';
+import '../../utils/oauth_providers.dart';
 import '../../l10n/app_localizations.dart';
 
 class BindingScreen extends ConsumerWidget {
@@ -19,17 +20,27 @@ class BindingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authControllerProvider).asData?.value;
     final user = authState?.user;
+    final providersAsync = ref.watch(externalOAuthProvidersProvider);
 
     return McPageScaffold(
       title: AppLocalizations.of(context).bindingTitle,
       navigationBarStyle: McNavigationBarStyle.compact,
-      onRefresh: () =>
+      onRefresh: () async {
+        ref.invalidate(externalOAuthProvidersProvider);
+        await Future.wait([
           ref.read(authControllerProvider.notifier).refreshProfile(),
+          ref.read(externalOAuthProvidersProvider.future),
+        ]);
+      },
       slivers: [
         SliverToBoxAdapter(
           child: AppResponsiveCenter(
             padding: AppResponsive.sliverPagePadding(context),
-            child: _BindingSection(user: user),
+            child: _BindingSection(
+              user: user,
+              enabledProviderIds: providersAsync.asData?.value ?? const [],
+              isLoadingProviders: providersAsync.isLoading,
+            ),
           ),
         ),
       ],
@@ -38,47 +49,64 @@ class BindingScreen extends ConsumerWidget {
 }
 
 class _BindingSection extends StatelessWidget {
-  const _BindingSection({required this.user});
+  const _BindingSection({
+    required this.user,
+    required this.enabledProviderIds,
+    required this.isLoadingProviders,
+  });
 
   final UserDto? user;
+  final List<String> enabledProviderIds;
+  final bool isLoadingProviders;
 
   @override
   Widget build(BuildContext context) {
-    final providers = [
-      _ProviderInfo(
-        name: 'Ours',
-        icon: CupertinoIcons.person_circle,
-        isBound: user?.oursId != null,
-        user: user,
-      ),
-      _ProviderInfo(
-        name: 'Github',
-        icon: CupertinoIcons.cloud,
-        isBound: user?.githubId != null,
-        user: user,
-      ),
-      _ProviderInfo(
-        name: 'Google',
-        icon: CupertinoIcons.globe,
-        isBound: user?.googleId != null,
-        user: user,
-      ),
-      _ProviderInfo(
-        name: 'Weixin',
-        icon: CupertinoIcons.chat_bubble_text,
-        isBound: user?.weixinId != null,
-        user: user,
-      ),
-    ];
+    final l10n = AppLocalizations.of(context);
+    final items = resolveBindingOAuthProviders(enabledProviderIds, user);
+
+    if (items.isEmpty) {
+      if (isLoadingProviders) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: McSpacing.xxl),
+          child: Center(child: CupertinoActivityIndicator()),
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: McSpacing.xxl),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                CupertinoIcons.link,
+                size: 36,
+                color: context.mc.secondaryLabel,
+              ),
+              const SizedBox(height: McSpacing.sm),
+              Text(
+                l10n.oauthNotBound,
+                style: context.mc.textMuted,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return McSection(
-      footer: Text(AppLocalizations.of(context).bindingSubtitle),
+      footer: Text(l10n.bindingSubtitle),
       children: [
-        for (final provider in providers)
+        for (final item in items)
           _BindingRow(
-            provider: provider,
-            onBind: () => _handleBind(context, provider.name),
-            onUnbind: () => _handleUnbind(context, provider),
+            item: item,
+            label: item.meta.localizedLabel(l10n),
+            onBind: () => _handleBind(context, item.meta.id),
+            onUnbind: () => _handleUnbind(
+              context,
+              providerId: item.meta.id,
+              providerLabel: item.meta.localizedLabel(l10n),
+              currentUser: user,
+            ),
           ),
       ],
     );
@@ -97,10 +125,11 @@ class _BindingSection extends StatelessWidget {
   }
 
   static Future<void> _handleUnbind(
-    BuildContext context,
-    _ProviderInfo provider,
-  ) async {
-    final currentUser = provider.user;
+    BuildContext context, {
+    required String providerId,
+    required String providerLabel,
+    required UserDto? currentUser,
+  }) async {
     if (currentUser == null) {
       final l10n = AppLocalizations.of(context);
       await McFeedback.showError(context, message: l10n.postPleaseLogin);
@@ -118,7 +147,7 @@ class _BindingSection extends StatelessWidget {
     final confirmed = await McFeedback.confirm(
       context,
       title: AppLocalizations.of(context)
-          .bindingUnbindCheckTitle(provider.name),
+          .bindingUnbindCheckTitle(providerLabel),
       message: AppLocalizations.of(context).bindingUnbindCheckDesc,
       confirmText: AppLocalizations.of(context).bindingContinue,
       destructive: true,
@@ -129,11 +158,11 @@ class _BindingSection extends StatelessWidget {
     final success = await showMcDialog<bool>(
       context: context,
       barrierDismissible: false,
-      title: AppLocalizations.of(context).bindingUnbindTitle(provider.name),
+      title: AppLocalizations.of(context).bindingUnbindTitle(providerLabel),
       // Actions live inside the content so their labels and enabled state can
       // follow the widget's submitting state.
       content: _UnbindThirdPartyDialog(
-        provider: provider.name,
+        provider: providerId,
         user: currentUser,
       ),
     );
@@ -142,7 +171,7 @@ class _BindingSection extends StatelessWidget {
       await McFeedback.showSuccess(
         context,
         message: AppLocalizations.of(context)
-            .bindingUnboundSuccess(provider.name),
+            .bindingUnboundSuccess(providerLabel),
       );
     }
   }
@@ -151,50 +180,45 @@ class _BindingSection extends StatelessWidget {
       value != null && value.trim().isNotEmpty;
 }
 
-class _ProviderInfo {
-  final String name;
-  final IconData icon;
-  final bool isBound;
-  final UserDto? user;
-
-  const _ProviderInfo({
-    required this.name,
-    required this.icon,
-    required this.isBound,
-    required this.user,
-  });
-}
-
 class _BindingRow extends StatelessWidget {
   const _BindingRow({
-    required this.provider,
+    required this.item,
+    required this.label,
     required this.onBind,
     required this.onUnbind,
   });
 
-  final _ProviderInfo provider;
+  final BindingOAuthProviderItem item;
+  final String label;
   final VoidCallback onBind;
   final VoidCallback onUnbind;
 
   @override
   Widget build(BuildContext context) {
     return McListTile(
-      leading: Icon(provider.icon, color: context.mc.primary),
-      title: Text(provider.name),
-      subtitle: provider.isBound
+      leading: Icon(item.meta.icon, color: context.mc.primary),
+      title: Text(label),
+      subtitle: item.isBound
           ? Text(AppLocalizations.of(context).bindingBound)
           : null,
-      trailing: McButton.ghost(
-        size: McButtonSize.small,
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        onPressed: provider.isBound ? onUnbind : onBind,
-        child: provider.isBound
-            ? Text(
+      trailing: item.isBound
+          ? McButton.ghost(
+              size: McButtonSize.small,
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              onPressed: onUnbind,
+              child: Text(
                 AppLocalizations.of(context).bindingUnbind,
                 style: TextStyle(color: context.mc.destructive),
-              )
-            : Text(AppLocalizations.of(context).bindingGoBind),
-      ),
+              ),
+            )
+          : item.isEnabled
+          ? McButton.ghost(
+              size: McButtonSize.small,
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              onPressed: onBind,
+              child: Text(AppLocalizations.of(context).bindingGoBind),
+            )
+          : null,
     );
   }
 }

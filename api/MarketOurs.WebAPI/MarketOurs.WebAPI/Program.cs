@@ -180,12 +180,6 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         };
     });
 
-static bool IsOAuthConfigured(string? clientId, string? clientSecret) =>
-    !string.IsNullOrWhiteSpace(clientId) &&
-    !string.IsNullOrWhiteSpace(clientSecret) &&
-    !string.Equals(clientId.Trim(), "default", StringComparison.OrdinalIgnoreCase) &&
-    !string.Equals(clientSecret.Trim(), "default", StringComparison.OrdinalIgnoreCase);
-
 static bool IsAllowedOAuthReturnUrl(string? url)
 {
     if (string.IsNullOrWhiteSpace(url)) return false;
@@ -347,19 +341,20 @@ var authBuilder = builder.Services.AddAuthentication(options =>
             : CookieSecurePolicy.Always;
     });
 
-var githubClientId = Environment.GetEnvironmentVariable("GITHUB_CLIENTID", EnvironmentVariableTarget.Process);
-var githubClientSecret = Environment.GetEnvironmentVariable("GITHUB_CLIENTSECRET", EnvironmentVariableTarget.Process);
-if (IsOAuthConfigured(githubClientId, githubClientSecret))
+var externalOAuthConfig = ExternalOAuthConfig.FromEnvironment();
+builder.Services.AddSingleton(externalOAuthConfig);
+
+if (externalOAuthConfig.IsEnabled(ExternalAuthProviders.GitHub))
 {
     authBuilder.AddGitHub(options =>
     {
-        options.ClientId = githubClientId!;
-        options.ClientSecret = githubClientSecret!;
+        options.ClientId = externalOAuthConfig.GitHubClientId!;
+        options.ClientSecret = externalOAuthConfig.GitHubClientSecret!;
         options.CallbackPath = "/Auth/signin-github";
         options.SignInScheme = "OAuth2";
         options.SaveTokens = true;
         options.Scope.Add("user:email");
-        ConfigureExternalOAuthOptions(options, "GitHub", builder.Environment.IsDevelopment());
+        ConfigureExternalOAuthOptions(options, ExternalAuthProviders.GitHub, builder.Environment.IsDevelopment());
         options.Events.OnCreatingTicket = async context =>
         {
             var identity = context.Identity;
@@ -415,80 +410,78 @@ if (IsOAuthConfigured(githubClientId, githubClientSecret))
     });
 }
 
-var googleClientId = Environment.GetEnvironmentVariable("GOOGLE_CLIENTID", EnvironmentVariableTarget.Process);
-var googleClientSecret = Environment.GetEnvironmentVariable("GOOGLE_CLIENTSECRET", EnvironmentVariableTarget.Process);
-if (IsOAuthConfigured(googleClientId, googleClientSecret))
+if (externalOAuthConfig.IsEnabled(ExternalAuthProviders.Google))
 {
     authBuilder.AddGoogle(options =>
     {
-        options.ClientId = googleClientId!;
-        options.ClientSecret = googleClientSecret!;
+        options.ClientId = externalOAuthConfig.GoogleClientId!;
+        options.ClientSecret = externalOAuthConfig.GoogleClientSecret!;
         options.CallbackPath = "/Auth/signin-google";
         options.SignInScheme = "OAuth2";
-        ConfigureExternalOAuthOptions(options, "Google", builder.Environment.IsDevelopment());
+        ConfigureExternalOAuthOptions(options, ExternalAuthProviders.Google, builder.Environment.IsDevelopment());
     });
 }
 
-var weixinClientId = Environment.GetEnvironmentVariable("WEIXIN_CLIENTID", EnvironmentVariableTarget.Process);
-var weixinClientSecret = Environment.GetEnvironmentVariable("WEIXIN_CLIENTSECRET", EnvironmentVariableTarget.Process);
-if (IsOAuthConfigured(weixinClientId, weixinClientSecret))
+if (externalOAuthConfig.IsEnabled(ExternalAuthProviders.Weixin))
 {
     authBuilder.AddWeixin(options =>
     {
-        options.ClientId = weixinClientId!;
-        options.ClientSecret = weixinClientSecret!;
+        options.ClientId = externalOAuthConfig.WeixinClientId!;
+        options.ClientSecret = externalOAuthConfig.WeixinClientSecret!;
         options.CallbackPath = "/Auth/signin-weixin";
         options.SignInScheme = "OAuth2";
-        ConfigureExternalOAuthOptions(options, "Weixin", builder.Environment.IsDevelopment());
+        ConfigureExternalOAuthOptions(options, ExternalAuthProviders.Weixin, builder.Environment.IsDevelopment());
     });
 }
 
-var oursClientId = Environment.GetEnvironmentVariable("OURS_CLIENTID", EnvironmentVariableTarget.Process);
-var oursClientSecret = Environment.GetEnvironmentVariable("OURS_CLIENTSECRET", EnvironmentVariableTarget.Process);
-if (IsOAuthConfigured(oursClientId, oursClientSecret))
+if (externalOAuthConfig.IsEnabled(ExternalAuthProviders.Ours))
 {
-    authBuilder.AddOAuth("Ours", options =>
+    authBuilder.AddOAuth(ExternalAuthProviders.Ours, options =>
     {
-        options.ClientId = oursClientId!;
-        options.ClientSecret = oursClientSecret!;
+        options.ClientId = externalOAuthConfig.OursClientId!;
+        options.ClientSecret = externalOAuthConfig.OursClientSecret!;
         options.CallbackPath = "/Auth/signin-ours";
-        options.AuthorizationEndpoint = "https://ids.xauat.edu.cn/authserver/oauth2.0/authorize";
-        options.TokenEndpoint = "https://ids.xauat.edu.cn/authserver/oauth2.0/accessToken";
-        options.UserInformationEndpoint = "https://ids.xauat.edu.cn/authserver/oauth2.0/profile";
+        options.AuthorizationEndpoint = externalOAuthConfig.OursAuthorizationEndpoint!;
+        options.TokenEndpoint = externalOAuthConfig.OursTokenEndpoint!;
+        options.UserInformationEndpoint = externalOAuthConfig.OursUserInfoEndpoint!;
         options.SignInScheme = "OAuth2";
         options.SaveTokens = true;
-        options.Events = new OAuthEvents
+        ConfigureExternalOAuthOptions(options, ExternalAuthProviders.Ours, builder.Environment.IsDevelopment());
+        options.Events.OnCreatingTicket = async context =>
         {
-            OnCreatingTicket = async context =>
+            using var request = new HttpRequestMessage(HttpMethod.Get, context.Options.UserInformationEndpoint);
+            request.Headers.Accept.Add(
+                new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
+            request.Headers.Authorization =
+                new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", context.AccessToken);
+
+            var response = await context.Backchannel.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
+                context.HttpContext.RequestAborted);
+            response.EnsureSuccessStatusCode();
+
+            using var user = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var root = user.RootElement;
+            var id = (root.TryGetProperty("id", out var idProp) ? idProp.GetString() : null)
+                     ?? (root.TryGetProperty("sub", out var subProp) ? subProp.GetString() : null);
+            var name = (root.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : null)
+                       ?? (root.TryGetProperty("username", out var userProp) ? userProp.GetString() : null);
+            var email = root.TryGetProperty("email", out var emailProp) ? emailProp.GetString() : null;
+
+            if (!string.IsNullOrEmpty(id))
             {
-                var request = new HttpRequestMessage(HttpMethod.Get, context.Options.UserInformationEndpoint);
-                request.Headers.Accept.Add(
-                    new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
-                request.Headers.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", context.AccessToken);
+                context.Identity?.AddClaim(new Claim(ClaimTypes.NameIdentifier, id));
+            }
 
-                var response = await context.Backchannel.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
-                    context.HttpContext.RequestAborted);
-                response.EnsureSuccessStatusCode();
+            if (!string.IsNullOrEmpty(name))
+            {
+                context.Identity?.AddClaim(new Claim(ClaimTypes.Name, name));
+            }
 
-                var user = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-                // OURS 返回的通常是学工号 id 和姓名 name
-                var root = user.RootElement;
-                var id = root.GetProperty("id").GetString();
-                var name = root.GetProperty("name").GetString();
-
-                if (!string.IsNullOrEmpty(id))
-                {
-                    context.Identity?.AddClaim(new Claim(ClaimTypes.NameIdentifier, id));
-                }
-
-                if (!string.IsNullOrEmpty(name))
-                {
-                    context.Identity?.AddClaim(new Claim(ClaimTypes.Name, name));
-                }
+            if (!string.IsNullOrEmpty(email))
+            {
+                context.Identity?.AddClaim(new Claim(ClaimTypes.Email, email));
             }
         };
-        ConfigureExternalOAuthOptions(options, "Ours", builder.Environment.IsDevelopment());
     });
 }
 
@@ -700,6 +693,18 @@ builder.Services.Configure<GzipCompressionProviderOptions>(options => { options.
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
+
+if (externalOAuthConfig.UnknownRequestedProviders.Count > 0)
+{
+    app.Logger.LogWarning("OAUTH_ENABLED_PROVIDERS 包含不支持的平台名称，已忽略: {Providers}",
+        string.Join(", ", externalOAuthConfig.UnknownRequestedProviders));
+}
+
+if (externalOAuthConfig.UnconfiguredRequestedProviders.Count > 0)
+{
+    app.Logger.LogWarning("OAUTH_ENABLED_PROVIDERS 中的部分平台缺少有效密钥或端点配置，未启用: {Providers}",
+        string.Join(", ", externalOAuthConfig.UnconfiguredRequestedProviders));
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

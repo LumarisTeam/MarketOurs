@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using MarketOurs.Data.DTOs;
+using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -16,7 +17,7 @@ namespace MarketOurs.WebAPI.Controllers;
 [ApiController]
 [Route("[controller]")]
 public class AuthController(ILoginService loginService, IUserService userService, ICaptchaService captchaService,
-    LuckyVerifyClient luckyVerify, ILogger<AuthController> logger)
+    LuckyVerifyClient luckyVerify, ILogger<AuthController> logger, ExternalOAuthConfig? externalOAuthConfig = null)
     : ControllerBase
 {
     /// <summary>
@@ -340,9 +341,6 @@ public class AuthController(ILoginService loginService, IUserService userService
         return ApiResponse<string>.Success(captchaToken, "验证成功");
     }
 
-    private static readonly HashSet<string> SupportedExternalProviders =
-        new(["GitHub", "Google", "Weixin", "Ours"], StringComparer.OrdinalIgnoreCase);
-
     private static bool IsAllowedReturnUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return false;
@@ -357,10 +355,30 @@ public class AuthController(ILoginService loginService, IUserService userService
     }
 
     /// <summary>
+    /// 获取当前后端已启用的第三方登录平台列表（按配置顺序返回）
+    /// </summary>
+    [HttpGet("external-providers")]
+    [AllowAnonymous]
+    public async Task<ApiResponse<IReadOnlyList<string>>> GetExternalProviders(
+        [FromServices] IAuthenticationSchemeProvider schemeProvider)
+    {
+        var registeredSchemes = (await schemeProvider.GetAllSchemesAsync())
+            .Select(s => s.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var candidateOrder = externalOAuthConfig?.EnabledProviders ?? ExternalAuthProviders.DefaultOrder;
+        var providers = candidateOrder
+            .Where(registeredSchemes.Contains)
+            .ToList();
+
+        return ApiResponse<IReadOnlyList<string>>.Success(providers, "获取第三方登录列表成功");
+    }
+
+    /// <summary>
     /// 第三方登录/绑定统一入口
     /// </summary>
     /// <param name="schemeProvider">用于校验提供商名称并查找认证方案的提供商</param>
-    /// <param name="provider">登录提供方 (如 GitHub, Google, Weixin)</param>
+    /// <param name="provider">登录提供方 (如 GitHub, Google, Weixin, Ours)</param>
     /// <param name="returnUrl">登录成功后的回跳地址</param>
     /// <param name="purpose">用途: login 或 bind</param>
     /// <param name="deviceType">设备类型</param>
@@ -376,18 +394,25 @@ public class AuthController(ILoginService loginService, IUserService userService
             throw new BusinessException(ErrorCode.ParameterFormatError, "非法的回跳地址", 400, null);
         }
 
-        if (string.IsNullOrWhiteSpace(provider) || !SupportedExternalProviders.Contains(provider))
+        var canonicalProvider = ExternalAuthProviders.Normalize(provider);
+        if (canonicalProvider == null)
         {
             throw new BusinessException(ErrorCode.OAuthProviderNotSupported, $"不支持的第三方登录: {provider}", 400,
                 $"provider={provider}");
         }
 
+        if (externalOAuthConfig != null && !externalOAuthConfig.IsEnabled(canonicalProvider))
+        {
+            throw new BusinessException(ErrorCode.OAuthProviderNotSupported, $"当前未启用该第三方登录: {canonicalProvider}", 400,
+                $"provider={provider}");
+        }
+
         var scheme = (await schemeProvider.GetAllSchemesAsync())
-            .FirstOrDefault(s => string.Equals(s.Name, provider, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(s => string.Equals(s.Name, canonicalProvider, StringComparison.OrdinalIgnoreCase));
 
         if (scheme == null)
         {
-            throw new BusinessException(ErrorCode.OAuthProviderNotSupported, $"当前未启用该第三方登录: {provider}", 400,
+            throw new BusinessException(ErrorCode.OAuthProviderNotSupported, $"当前未启用该第三方登录: {canonicalProvider}", 400,
                 $"provider={provider}");
         }
 
