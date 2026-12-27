@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
+import 'package:mobile_app/components/cover_image.dart';
 import 'package:mobile_app/components/post_card.dart';
 import 'package:mobile_app/components/post_image_grid.dart';
 import 'package:mobile_app/components/thread_feed_item.dart';
@@ -49,6 +50,35 @@ void main() {
     expect(find.byType(ListView), findsNothing);
     expect(find.byType(Hero), findsNothing);
   });
+
+  for (final count in [1, 3]) {
+    testWidgets('$count image(s) are decoded to fill their tile', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(1170, 2532)
+        ..devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        wrapApp(
+          Center(
+            child: PostImageGrid(
+              images: [for (var i = 0; i < count; i++) 'https://e.com/$i.jpg'],
+              compact: true,
+            ),
+          ),
+        ),
+      );
+      final image =
+          tester.widget<Image>(find.byType(Image).first).image as CoverImage;
+      final height = (count == 1 ? 260 : 220) * 3;
+      // A photo is as tall as the tile, a long screenshot as wide as it.
+      expect(image.targetSize(4000, 3000).height, height);
+      final long = image.targetSize(1080, 8000);
+      expect(long.width, greaterThanOrEqualTo((height * 0.65).floor()));
+      expect(long.width, lessThan(height));
+    });
+  }
 
   testWidgets('renders single image aligned with content indent without list', (
     tester,

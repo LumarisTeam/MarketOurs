@@ -1,9 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
 import '../school/school_image.dart';
-import '../services/image_cache_manager.dart';
+import 'cover_image.dart';
 
 /// A drop-in replacement for `Image.network` that adds disk caching,
 /// configurable memory-cache dimensions, and consistent Cupertino-style
@@ -12,11 +11,10 @@ import '../services/image_cache_manager.dart';
 /// ### Automatic decode-size calculation
 ///
 /// When [width] (or [height]) is a finite number the widget computes a
-/// matching [memCacheWidth] (memCacheHeight) as
-/// `(displaySize × devicePixelRatio).round()`.  This guarantees the in-memory
-/// bitmap is never larger than what the screen can actually show — a
-/// 88×88 logical-pixel thumbnail on a 3× display is decoded at ≈264 px
-/// instead of the full uploaded resolution (often 1920 px).
+/// matching decode size as `(displaySize × devicePixelRatio).round()`.  With
+/// both given, the image keeps its proportions and covers that box — a
+/// 88×88 logical-pixel thumbnail on a 3× display is decoded with a short side
+/// of ≈264 px instead of the full uploaded resolution (often 1920 px).
 ///
 /// Pass explicit [cacheWidth]/[cacheHeight] to override, or leave both
 /// `null` to decode at full resolution (useful for full-screen viewers where
@@ -39,11 +37,11 @@ class AppNetworkImage extends StatelessWidget {
   /// Remote image URL.
   final String url;
 
-  /// Display width in logical pixels.  Used to compute [memCacheWidth] unless
+  /// Display width in logical pixels.  Used to compute the decode width unless
   /// overridden by [cacheWidth].
   final double? width;
 
-  /// Display height in logical pixels.  Used to compute [memCacheHeight]
+  /// Display height in logical pixels.  Used to compute the decode height
   /// unless overridden by [cacheHeight].
   final double? height;
 
@@ -54,7 +52,6 @@ class AppNetworkImage extends StatelessWidget {
   final double? borderRadius;
 
   /// Whether to show the previously-loaded image while the new one loads.
-  /// Maps to [CachedNetworkImage.useOldImageOnUrlChange].
   final bool gaplessPlayback;
 
   /// Placeholder shown while the image is loading.
@@ -69,11 +66,11 @@ class AppNetworkImage extends StatelessWidget {
   /// background.
   final Widget? errorPlaceholder;
 
-  /// Explicit memory-cache decode width (pixels).  Overrides the automatic
+  /// Explicit decode width (pixels).  Overrides the automatic
   /// calculation derived from [width].
   final int? cacheWidth;
 
-  /// Explicit memory-cache decode height (pixels).  Overrides the automatic
+  /// Explicit decode height (pixels).  Overrides the automatic
   /// calculation derived from [height].
   final int? cacheHeight;
 
@@ -94,14 +91,9 @@ class AppNetworkImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedMemCacheWidth = _resolveCacheDim(width, cacheWidth, context);
-    final resolvedMemCacheHeight = _resolveCacheDim(
-      height,
-      cacheHeight,
-      context,
-    );
+    final resolvedCacheWidth = _resolveCacheDim(width, cacheWidth, context);
+    final resolvedCacheHeight = _resolveCacheDim(height, cacheHeight, context);
 
-    final private = isPrivateSchoolImage(url);
     final provider = schoolImageProvider(url);
     final Widget image;
     if (provider == null) {
@@ -110,44 +102,43 @@ class AppNetworkImage extends StatelessWidget {
         height: height,
         child: errorPlaceholder ?? _defaultErrorPlaceholder(context),
       );
-    } else if (private) {
+    } else {
       image = Image(
-        image: ResizeImage.resizeIfNeeded(
-          resolvedMemCacheWidth,
-          resolvedMemCacheHeight,
-          provider,
-        ),
+        // With both sides given, ResizeImage would stretch the image to them.
+        image: resolvedCacheWidth != null && resolvedCacheHeight != null
+            ? CoverImage(
+                provider,
+                width: resolvedCacheWidth,
+                height: resolvedCacheHeight,
+              )
+            : ResizeImage.resizeIfNeeded(
+                resolvedCacheWidth,
+                resolvedCacheHeight,
+                provider,
+              ),
         width: width,
         height: height,
         fit: fit,
         gaplessPlayback: gaplessPlayback,
-        frameBuilder: (context, child, frame, synchronous) =>
-            frame != null || synchronous
+        frameBuilder: (context, child, frame, synchronous) => synchronous
             ? child
-            : SizedBox(
-                width: width,
-                height: height,
-                child: loadingPlaceholder ?? _defaultLoadingPlaceholder(context),
+            : AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                child: frame != null
+                    ? child
+                    : SizedBox(
+                        width: width,
+                        height: height,
+                        child:
+                            loadingPlaceholder ??
+                            _defaultLoadingPlaceholder(context),
+                      ),
               ),
-        errorBuilder: (context, _, _) =>
-            errorPlaceholder ?? _defaultErrorPlaceholder(context),
-      );
-    } else {
-      image = CachedNetworkImage(
-        imageUrl: (provider as CachedNetworkImageProvider).url,
-        width: width,
-        height: height,
-        fit: fit,
-        cacheManager: AppImageCacheManager(),
-        memCacheWidth: resolvedMemCacheWidth,
-        memCacheHeight: resolvedMemCacheHeight,
-        placeholder: (context, _) =>
-            loadingPlaceholder ?? _defaultLoadingPlaceholder(context),
-        errorWidget: (context, _, error) =>
-            errorPlaceholder ?? _defaultErrorPlaceholder(context),
-        fadeInDuration: const Duration(milliseconds: 300),
-        fadeOutDuration: const Duration(milliseconds: 300),
-        useOldImageOnUrlChange: gaplessPlayback,
+        errorBuilder: (context, _, _) => SizedBox(
+          width: width,
+          height: height,
+          child: errorPlaceholder ?? _defaultErrorPlaceholder(context),
+        ),
       );
     }
 

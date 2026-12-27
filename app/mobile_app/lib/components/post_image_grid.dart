@@ -1,13 +1,12 @@
 import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
 import '../pages/post/image_viewer_screen.dart';
 import '../school/school_image.dart';
-import '../services/image_cache_manager.dart';
+import 'cover_image.dart';
 
 /// Displays post images in a Threads-style horizontally scrollable media strip.
 ///
@@ -163,6 +162,8 @@ class _SingleThreadImage extends StatefulWidget {
 }
 
 class _SingleThreadImageState extends State<_SingleThreadImage> {
+  static const double _minAspectRatio = 0.68;
+
   double? _aspectRatio;
 
   @override
@@ -187,7 +188,7 @@ class _SingleThreadImageState extends State<_SingleThreadImage> {
 
   @override
   Widget build(BuildContext context) {
-    final clampedRatio = (_aspectRatio ?? (4 / 3)).clamp(0.68, 1.8);
+    final clampedRatio = (_aspectRatio ?? (4 / 3)).clamp(_minAspectRatio, 1.8);
     final cappedMaxWidth = math.min(
       widget.maxWidth,
       widget.compact ? 310.0 : 480.0,
@@ -216,6 +217,7 @@ class _SingleThreadImageState extends State<_SingleThreadImage> {
       height: height,
       child: _ThreadImageTile(
         url: widget.url,
+        decodeWidth: maxHeight * _minAspectRatio,
         decodeHeight: maxHeight,
         enableViewer: widget.enableViewer,
         heroTag: widget.heroTag,
@@ -292,6 +294,7 @@ class _CarouselThreadImageState extends State<_CarouselThreadImage> {
       height: widget.height,
       child: _ThreadImageTile(
         url: widget.url,
+        decodeWidth: widget.minWidth,
         decodeHeight: widget.height,
         enableViewer: widget.enableViewer,
         heroTag: widget.heroTag,
@@ -305,6 +308,7 @@ class _CarouselThreadImageState extends State<_CarouselThreadImage> {
 class _ThreadImageTile extends StatefulWidget {
   const _ThreadImageTile({
     required this.url,
+    required this.decodeWidth,
     required this.decodeHeight,
     required this.enableViewer,
     required this.heroTag,
@@ -313,6 +317,10 @@ class _ThreadImageTile extends StatefulWidget {
   });
 
   final String url;
+
+  /// The narrowest and tallest the tile gets. A slimmer image is cropped to
+  /// this box, a wider one is as tall as it.
+  final double decodeWidth;
   final double decodeHeight;
   final bool enableViewer;
   final Object heroTag;
@@ -422,41 +430,31 @@ class _ThreadImageTileState extends State<_ThreadImageTile> {
       width: double.infinity,
       height: double.infinity,
       gaplessPlayback: true,
-      frameBuilder: (context, child, frame, synchronous) =>
-          frame != null || synchronous ? child : _placeholder(context),
+      frameBuilder: (context, child, frame, synchronous) => synchronous
+          ? child
+          : AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: frame != null ? child : _placeholder(context),
+            ),
       errorBuilder: (context, _, _) => _failure(context),
     );
   }
 
-  Widget _buildImage(BuildContext context, int memCacheHeight) {
+  Widget _buildImage(BuildContext context) {
     final provider = schoolImageProvider(widget.url);
     if (provider == null) return _failure(context);
-    if (provider is! CachedNetworkImageProvider) {
-      return _picture(
-        ResizeImage.resizeIfNeeded(null, memCacheHeight, provider),
-      );
-    }
-    return CachedNetworkImage(
-      imageUrl: provider.url,
-      fit: BoxFit.cover,
-      width: double.infinity,
-      height: double.infinity,
-      cacheManager: AppImageCacheManager(),
-      memCacheHeight: memCacheHeight,
-      fadeInDuration: const Duration(milliseconds: 220),
-      fadeOutDuration: const Duration(milliseconds: 220),
-      useOldImageOnUrlChange: true,
-      imageBuilder: (context, imageProvider) => _picture(imageProvider),
-      placeholder: (context, _) => _placeholder(context),
-      errorWidget: (context, _, _) => _failure(context),
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return _picture(
+      CoverImage(
+        provider,
+        width: (widget.decodeWidth * dpr).ceil(),
+        height: (widget.decodeHeight * dpr).ceil(),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final memCacheHeight = (widget.decodeHeight * dpr).round();
-
     final tile = McSmoothCorners.clip(
       borderRadius: BorderRadius.circular(McRadii.md),
       side: BorderSide(
@@ -465,7 +463,7 @@ class _ThreadImageTileState extends State<_ThreadImageTile> {
       ),
       child: ColoredBox(
         color: context.mc.secondary,
-        child: _buildImage(context, memCacheHeight),
+        child: _buildImage(context),
       ),
     );
 

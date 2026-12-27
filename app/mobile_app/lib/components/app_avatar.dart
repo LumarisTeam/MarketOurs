@@ -70,7 +70,7 @@ class AppAvatar extends StatelessWidget {
             color: resolvedBg,
             child: const Center(child: CupertinoActivityIndicator(radius: 8)),
           ),
-          errorPlaceholder: _buildFallback(context),
+          errorPlaceholder: Center(child: _buildFallback(context)),
         );
       }
     }

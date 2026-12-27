@@ -1,4 +1,5 @@
 import 'package:json_annotation/json_annotation.dart';
+
 import 'user.dart';
 
 part 'comment.g.dart';
@@ -49,6 +50,38 @@ class CommentDto {
     this.reviewedOn,
     this.reviewedBy,
   });
+
+  CommentDto copyWith({
+    String? content,
+    List<String>? images,
+    int? likes,
+    int? dislikes,
+    bool? isLiked,
+    bool? isDisliked,
+    UserSimpleDto? author,
+    List<CommentDto>? repliedComments,
+  }) => CommentDto(
+    id: id,
+    content: content ?? this.content,
+    images: images ?? this.images,
+    likes: likes ?? this.likes,
+    dislikes: dislikes ?? this.dislikes,
+    isLiked: isLiked ?? this.isLiked,
+    isDisliked: isDisliked ?? this.isDisliked,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    userId: userId,
+    author: author ?? this.author,
+    postId: postId,
+    parentCommentId: parentCommentId,
+    repliedComments: repliedComments ?? this.repliedComments,
+    ipLocation: ipLocation,
+    isReview: isReview,
+    aiReason: aiReason,
+    aiReviewedOn: aiReviewedOn,
+    reviewedOn: reviewedOn,
+    reviewedBy: reviewedBy,
+  );
 
   factory CommentDto.fromJson(Map<String, dynamic> json) =>
       _$CommentDtoFromJson(json);

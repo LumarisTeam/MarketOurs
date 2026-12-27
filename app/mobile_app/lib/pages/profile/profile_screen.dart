@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart' show IconButton;
 
 import '../../components/app_avatar.dart';
 import '../../components/app_update_dialog.dart';
+import '../../components/cover_image.dart';
 import '../../models/user.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/glass_style_provider.dart';
@@ -1055,7 +1056,14 @@ class _AvatarPreview extends StatelessWidget {
         borderRadius: BorderRadius.circular(44),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Image.file(File(localFile.path), fit: BoxFit.cover),
+      child: Image(
+        image: CoverImage.square(
+          FileImage(File(localFile.path)),
+          88,
+          MediaQuery.devicePixelRatioOf(context),
+        ),
+        fit: BoxFit.cover,
+      ),
     );
   }
 }

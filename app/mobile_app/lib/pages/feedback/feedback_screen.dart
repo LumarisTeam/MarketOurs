@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 import 'package:mobile_app/l10n/app_localizations.dart';
 
+import '../../components/cover_image.dart';
 import '../../school/school_strings.dart';
 
 /// 匿名反馈表单页：描述 + 联系方式 + 图片（≤6）+ 字数统计 + 提交。
@@ -297,8 +298,12 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(McRadii.lg),
-          child: Image.file(
-            File(_images[index].path),
+          child: Image(
+            image: CoverImage.square(
+              FileImage(File(_images[index].path)),
+              88,
+              MediaQuery.devicePixelRatioOf(context),
+            ),
             width: 88,
             height: 88,
             fit: BoxFit.cover,

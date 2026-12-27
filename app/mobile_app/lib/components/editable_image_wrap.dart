@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' show Colors, Material;
 import 'package:image_picker/image_picker.dart';
 
 import 'app_network_image.dart';
+import 'cover_image.dart';
 
 /// Represents a single image in the editable list, which may be either
 /// an already-uploaded remote URL or a locally picked file.
@@ -82,10 +83,10 @@ class EditableImageWrap extends StatelessWidget {
     if (reorderable) {
       return _buildReorderable(context);
     }
-    return _buildWrap();
+    return _buildWrap(context);
   }
 
-  Widget _buildWrap() {
+  Widget _buildWrap(BuildContext context) {
     if (existingImages.isEmpty && localImages.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -110,7 +111,14 @@ class EditableImageWrap extends StatelessWidget {
         for (var i = 0; i < localImages.length; i++)
           _EditableImageTile(
             size: tileSize,
-            image: Image.file(File(localImages[i].path), fit: BoxFit.cover),
+            image: Image(
+              image: CoverImage.square(
+                FileImage(File(localImages[i].path)),
+                tileSize,
+                MediaQuery.devicePixelRatioOf(context),
+              ),
+              fit: BoxFit.cover,
+            ),
             onRemove: onRemoveLocal == null ? null : () => onRemoveLocal!(i),
           ),
       ],
@@ -187,7 +195,14 @@ class _ReorderableImageGridState extends State<_ReorderableImageGrid> {
       );
     }
 
-    return Image.file(File(localFile.path), fit: BoxFit.cover);
+    return Image(
+      image: CoverImage.square(
+        FileImage(File(localFile.path)),
+        widget.tileSize,
+        MediaQuery.devicePixelRatioOf(context),
+      ),
+      fit: BoxFit.cover,
+    );
   }
 
   @override

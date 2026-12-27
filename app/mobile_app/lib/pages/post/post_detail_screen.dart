@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,7 +15,9 @@ import '../../components/report_sheet.dart';
 import '../../models/report.dart';
 import '../../components/post_editor_form.dart';
 import '../../components/post_tag_selector.dart';
+import '../../models/api_response.dart';
 import '../../models/comment.dart';
+import '../../models/like_toggle_result.dart';
 import '../../models/post.dart';
 import '../../models/user.dart';
 import '../../providers/auth_provider.dart';
@@ -518,16 +522,14 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     CommentDto reply,
   ) {
     if (comment.id == parentId) {
-      return _copyComment(
-        comment,
+      return comment.copyWith(
         repliedComments: [...(comment.repliedComments ?? const []), reply],
       );
     }
     if (comment.repliedComments == null || comment.repliedComments!.isEmpty) {
       return comment;
     }
-    return _copyComment(
-      comment,
+    return comment.copyWith(
       repliedComments: comment.repliedComments!
           .map((r) => _insertReplyInTree(r, parentId, reply))
           .toList(),
@@ -553,13 +555,12 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     List<String> images,
   ) {
     if (comment.id == commentId) {
-      return _copyComment(comment, content: newContent, images: images);
+      return comment.copyWith(content: newContent, images: images);
     }
     if (comment.repliedComments == null || comment.repliedComments!.isEmpty) {
       return comment;
     }
-    return _copyComment(
-      comment,
+    return comment.copyWith(
       repliedComments: comment.repliedComments!
           .map((r) => _updateCommentInTree(r, commentId, newContent, images))
           .toList(),
@@ -581,37 +582,11 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     if (comment.repliedComments == null || comment.repliedComments!.isEmpty) {
       return comment;
     }
-    return _copyComment(
-      comment,
+    return comment.copyWith(
       repliedComments: comment.repliedComments!
           .where((r) => r.id != commentId)
           .map((r) => _removeCommentInTree(r, commentId))
           .toList(),
-    );
-  }
-
-  CommentDto _copyComment(
-    CommentDto c, {
-    String? content,
-    List<String>? images,
-    List<CommentDto>? repliedComments,
-  }) {
-    return CommentDto(
-      id: c.id,
-      content: content ?? c.content,
-      images: images ?? c.images,
-      likes: c.likes,
-      dislikes: c.dislikes,
-      isLiked: c.isLiked,
-      isDisliked: c.isDisliked,
-      createdAt: c.createdAt,
-      updatedAt: c.updatedAt,
-      userId: c.userId,
-      author: c.author,
-      postId: c.postId,
-      parentCommentId: c.parentCommentId,
-      repliedComments: repliedComments ?? c.repliedComments,
-      isReview: c.isReview,
     );
   }
 
@@ -626,26 +601,12 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       return comment;
     }
 
-    return CommentDto(
-      id: comment.id,
-      content: comment.content,
-      images: comment.images,
-      likes: comment.likes,
-      dislikes: comment.dislikes,
-      isLiked: comment.isLiked,
-      isDisliked: comment.isDisliked,
-      createdAt: comment.createdAt,
-      updatedAt: comment.updatedAt,
-      userId: comment.userId,
+    return comment.copyWith(
       author: UserSimpleDto(
         id: currentUser.id,
         name: currentUser.name,
         avatar: currentUser.avatar,
       ),
-      postId: comment.postId,
-      parentCommentId: comment.parentCommentId,
-      repliedComments: comment.repliedComments,
-      isReview: comment.isReview,
     );
   }
 
@@ -1071,22 +1032,11 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   void _replacePostCounts(int likes, int dislikes) {
     final current = _post;
     if (current == null) return;
-    _post = PostDto(
-      id: current.id,
-      title: current.title,
-      content: current.content,
-      images: current.images,
-      createdAt: current.createdAt,
-      updatedAt: current.updatedAt,
-      userId: current.userId,
-      author: current.author,
+    _post = current.copyWith(
       likes: likes,
       dislikes: dislikes,
       isLiked: _postLiked,
       isDisliked: _postDisliked,
-      watch: current.watch,
-      commentsCount: current.commentsCount,
-      isReview: current.isReview,
     );
   }
 
@@ -1154,6 +1104,29 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         .toList();
   }
 
+  void _reactToComment(
+    CommentDto comment,
+    Future<ApiResponse<LikeToggleResult>> Function(String id) send,
+  ) {
+    if (ref.read(authControllerProvider).asData?.value.user == null) {
+      context.go(AppRoutePaths.login);
+      return;
+    }
+    _runAction(() async {
+      final data = (await send(comment.id)).data;
+      if (data == null || !mounted) return;
+      setState(() {
+        _applyCommentReaction(
+          comment.id,
+          isLiked: data.isLiked,
+          isDisliked: data.isDisliked,
+          likeCount: data.likeCount,
+          dislikeCount: data.dislikeCount,
+        );
+      });
+    }, reloadAll: false);
+  }
+
   CommentDto _replaceCommentCounts(
     CommentDto comment,
     String commentId,
@@ -1167,26 +1140,15 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         )
         .toList();
 
-    return CommentDto(
-      id: comment.id,
-      content: comment.content,
-      images: comment.images,
-      likes: comment.id == commentId ? likeCount : comment.likes,
-      dislikes: comment.id == commentId ? dislikeCount : comment.dislikes,
-      isLiked: comment.id == commentId
-          ? _likedComments.contains(commentId)
-          : comment.isLiked,
-      isDisliked: comment.id == commentId
-          ? _dislikedComments.contains(commentId)
-          : comment.isDisliked,
-      createdAt: comment.createdAt,
-      updatedAt: comment.updatedAt,
-      userId: comment.userId,
-      author: comment.author,
-      postId: comment.postId,
-      parentCommentId: comment.parentCommentId,
+    if (comment.id != commentId) {
+      return comment.copyWith(repliedComments: replies);
+    }
+    return comment.copyWith(
+      likes: likeCount,
+      dislikes: dislikeCount,
+      isLiked: _likedComments.contains(commentId),
+      isDisliked: _dislikedComments.contains(commentId),
       repliedComments: replies,
-      isReview: comment.isReview,
     );
   }
 
@@ -1298,6 +1260,133 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       color: context.mc.border.withValues(alpha: 0.45),
     );
 
+    final isWide = AppResponsive.isWideTwoPane(context);
+    final actionBar = _buildActionBar(context, post, user != null);
+    Widget unfocusOnTap(Widget child) => GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      onTap: () => FocusScope.of(context).unfocus(),
+      child: child,
+    );
+
+    final content = SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: unfocusOnTap(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PostDetailHero(
+                  post: post,
+                  isFollowingAuthor: _isFollowingAuthor,
+                  isMe: isOwner,
+                  onFollowToggle: _toggleFollowAuthor,
+                  onAuthorTap: post.userId == null
+                      ? null
+                      : () => context.push(
+                          buildPublicProfileLocation(post.userId!),
+                        ),
+                ),
+                if (!isWide) actionBar,
+                const SizedBox(height: McSpacing.xs),
+                hairline,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                AppLocalizations.of(context).postCommentCount(
+                                  _isCommentsLoading && _comments.isEmpty
+                                      ? (post.commentsCount ?? 0)
+                                      : _countAllComments(_comments),
+                                ),
+                                style: McTextStyles.navTitle(context),
+                              ),
+                            ),
+                            if (_isCommentsLoading && _comments.isNotEmpty) ...[
+                              const SizedBox(width: McSpacing.xs),
+                              const CupertinoActivityIndicator(radius: 8),
+                            ],
+                          ],
+                        ),
+                      ),
+                      McSegmentedControl<String>(
+                        groupValue: _commentSort,
+                        children: {
+                          'recent': Text(
+                            AppLocalizations.of(context).postCommentSortNewest,
+                          ),
+                          'hot': Text(
+                            AppLocalizations.of(context).postCommentSortHot,
+                          ),
+                        },
+                        onValueChanged: (v) {
+                          if (v != null && v != _commentSort) {
+                            setState(() => _commentSort = v);
+                            _loadComments();
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                hairline,
+              ],
+            ),
+          ),
+        ),
+        if (_comments.isEmpty)
+          SliverToBoxAdapter(
+            child: _isCommentsLoading
+                ? const Padding(
+                    padding: EdgeInsets.all(McSpacing.xl),
+                    child: Center(
+                      child: CupertinoActivityIndicator(radius: 10),
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.all(McSpacing.md),
+                    child: McEmpty.placeholder(
+                      icon: CupertinoIcons.chat_bubble,
+                      title: AppLocalizations.of(context).postNoComments,
+                      description: AppLocalizations.of(context)
+                          .postEmptyCommentCTA,
+                    ),
+                  ),
+          )
+        else
+          SliverList.separated(
+            itemCount: _comments.length,
+            separatorBuilder: (_, _) => hairline,
+            itemBuilder: (context, index) =>
+                unfocusOnTap(_buildCommentThread(_comments[index], user)),
+          ),
+      ],
+    );
+
+    final gap = AppResponsive.twoPaneGap(context);
+    final body = !isWide
+        ? content
+        : AppSliverCrossAxisGroup(
+            key: const ValueKey('post-detail-responsive-two-pane'),
+            slivers: [
+              content,
+              SliverConstrainedCrossAxis(
+                maxExtent: gap + AppResponsive.sidePaneWidth(context),
+                sliver: SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(start: gap),
+                    child: unfocusOnTap(actionBar),
+                  ),
+                ),
+              ),
+            ],
+          );
+
     return wrapWhiteScaffold(
       McPageScaffold(
         backgroundColor: context.mc.background,
@@ -1307,251 +1396,52 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         onRefresh: _loadData,
         bottomBar: _buildCommentComposer(context),
         slivers: [
-          SliverToBoxAdapter(
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => FocusScope.of(context).unfocus(),
-              child: AppResponsiveCenter(
-                maxWidth: 720,
-                padding: EdgeInsets.zero,
-                child: Builder(
-                  builder: (context) {
-                    final isWide = AppResponsive.isWideTwoPane(context);
-                    final actionBar = _buildActionBar(
-                      context,
-                      post,
-                      user != null,
-                    );
-                    final content = Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        PostDetailHero(
-                          post: post,
-                          isFollowingAuthor: _isFollowingAuthor,
-                          isMe: isOwner,
-                          onFollowToggle: _toggleFollowAuthor,
-                          onAuthorTap: post.userId == null
-                              ? null
-                              : () => context.push(
-                                  buildPublicProfileLocation(post.userId!),
-                                ),
-                        ),
-                        if (!isWide) actionBar,
-                        const SizedBox(height: McSpacing.xs),
-                        hairline,
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        AppLocalizations.of(
-                                          context,
-                                        ).postCommentCount(
-                                          _isCommentsLoading &&
-                                                  _comments.isEmpty
-                                              ? (post.commentsCount ?? 0)
-                                              : _countAllComments(_comments),
-                                        ),
-                                        style: McTextStyles.navTitle(context),
-                                      ),
-                                    ),
-                                    if (_isCommentsLoading &&
-                                        _comments.isNotEmpty) ...[
-                                      const SizedBox(width: McSpacing.xs),
-                                      const CupertinoActivityIndicator(
-                                        radius: 8,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              McSegmentedControl<String>(
-                                groupValue: _commentSort,
-                                children: {
-                                  'recent': Text(
-                                    AppLocalizations.of(
-                                      context,
-                                    ).postCommentSortNewest,
-                                  ),
-                                  'hot': Text(
-                                    AppLocalizations.of(
-                                      context,
-                                    ).postCommentSortHot,
-                                  ),
-                                },
-                                onValueChanged: (v) {
-                                  if (v != null && v != _commentSort) {
-                                    setState(() => _commentSort = v);
-                                    _loadComments();
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                        hairline,
-                        if (_comments.isEmpty && _isCommentsLoading)
-                          const Padding(
-                            padding: EdgeInsets.all(McSpacing.xl),
-                            child: Center(
-                              child: CupertinoActivityIndicator(radius: 10),
-                            ),
-                          )
-                        else if (_comments.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.all(McSpacing.md),
-                            child: McEmpty.placeholder(
-                              icon: CupertinoIcons.chat_bubble,
-                              title: AppLocalizations.of(context).postNoComments,
-                              description: AppLocalizations.of(
-                                context,
-                              ).postEmptyCommentCTA,
-                            ),
-                          )
-                        else
-                          for (var i = 0; i < _comments.length; i++) ...[
-                            if (i > 0) hairline,
-                            PostDetailCommentThread(
-                              comment: _comments[i],
-                              currentUserId: user?.id,
-                              onAuthorTapForUser: (id) =>
-                                  context.push(buildPublicProfileLocation(id)),
-                              onReply: () => _startReply(_comments[i]),
-                              onEdit: user?.id == _comments[i].userId
-                                  ? () => _editComment(_comments[i])
-                                  : null,
-                              onDelete: user?.id == _comments[i].userId
-                                  ? () => _deleteComment(_comments[i])
-                                  : null,
-                              onReport: user != null
-                                  ? (comment) => showReportSheet(
-                                      context,
-                                      targetType: ReportTargetType.comment,
-                                      targetId: comment.id,
-                                    )
-                                  : null,
-                              likedComments: _likedComments,
-                              dislikedComments: _dislikedComments,
-                              onLike: () {
-                                if (user == null) {
-                                  context.go(AppRoutePaths.login);
-                                  return;
-                                }
-                                final c = _comments[i];
-                                _runAction(() async {
-                                  final res = await _commentService.likeComment(
-                                    c.id,
-                                  );
-                                  final data = res.data;
-                                  if (data != null) {
-                                    setState(() {
-                                      _applyCommentReaction(
-                                        c.id,
-                                        isLiked: data.isLiked,
-                                        isDisliked: data.isDisliked,
-                                        likeCount: data.likeCount,
-                                        dislikeCount: data.dislikeCount,
-                                      );
-                                    });
-                                  }
-                                }, reloadAll: false);
-                              },
-                              onDislike: () {
-                                if (user == null) {
-                                  context.go(AppRoutePaths.login);
-                                  return;
-                                }
-                                final c = _comments[i];
-                                _runAction(() async {
-                                  final res = await _commentService
-                                      .dislikeComment(c.id);
-                                  final data = res.data;
-                                  if (data != null) {
-                                    setState(() {
-                                      _applyCommentReaction(
-                                        c.id,
-                                        isLiked: data.isLiked,
-                                        isDisliked: data.isDisliked,
-                                        likeCount: data.likeCount,
-                                        dislikeCount: data.dislikeCount,
-                                      );
-                                    });
-                                  }
-                                }, reloadAll: false);
-                              },
-                              onReplyChild: _startReply,
-                              onEditChild: _editComment,
-                              onDeleteChild: _deleteComment,
-                              onLikeChild: (child) {
-                                if (user == null) {
-                                  context.go(AppRoutePaths.login);
-                                  return;
-                                }
-                                _runAction(() async {
-                                  final res = await _commentService.likeComment(
-                                    child.id,
-                                  );
-                                  final data = res.data;
-                                  if (data != null) {
-                                    setState(() {
-                                      _applyCommentReaction(
-                                        child.id,
-                                        isLiked: data.isLiked,
-                                        isDisliked: data.isDisliked,
-                                        likeCount: data.likeCount,
-                                        dislikeCount: data.dislikeCount,
-                                      );
-                                    });
-                                  }
-                                }, reloadAll: false);
-                              },
-                              onDislikeChild: (child) {
-                                if (user == null) {
-                                  context.go(AppRoutePaths.login);
-                                  return;
-                                }
-                                _runAction(() async {
-                                  final res = await _commentService
-                                      .dislikeComment(child.id);
-                                  final data = res.data;
-                                  if (data != null) {
-                                    setState(() {
-                                      _applyCommentReaction(
-                                        child.id,
-                                        isLiked: data.isLiked,
-                                        isDisliked: data.isDisliked,
-                                        likeCount: data.likeCount,
-                                        dislikeCount: data.dislikeCount,
-                                      );
-                                    });
-                                  }
-                                }, reloadAll: false);
-                              },
-                            ),
-                          ],
-                      ],
-                    );
-
-                    if (!isWide) {
-                      return content;
-                    }
-
-                    return AppTwoPane(
-                      key: const ValueKey('post-detail-responsive-two-pane'),
-                      primary: content,
-                      secondary: actionBar,
-                    );
-                  },
+          SliverLayoutBuilder(
+            builder: (context, constraints) => SliverPadding(
+              padding: EdgeInsets.symmetric(
+                horizontal: math.max(
+                  0,
+                  (constraints.crossAxisExtent - 720) / 2,
                 ),
               ),
+              // Built outside, so that scrolling does not rebuild it.
+              sliver: body,
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildCommentThread(CommentDto comment, UserDto? user) {
+    final isMine = user != null && user.id == comment.userId;
+    void like(CommentDto c) => _reactToComment(c, _commentService.likeComment);
+    void dislike(CommentDto c) =>
+        _reactToComment(c, _commentService.dislikeComment);
+
+    return PostDetailCommentThread(
+      comment: comment,
+      currentUserId: user?.id,
+      onAuthorTapForUser: (id) => context.push(buildPublicProfileLocation(id)),
+      onReply: () => _startReply(comment),
+      onEdit: isMine ? () => _editComment(comment) : null,
+      onDelete: isMine ? () => _deleteComment(comment) : null,
+      onReport: user != null
+          ? (comment) => showReportSheet(
+              context,
+              targetType: ReportTargetType.comment,
+              targetId: comment.id,
+            )
+          : null,
+      likedComments: _likedComments,
+      dislikedComments: _dislikedComments,
+      onLike: () => like(comment),
+      onDislike: () => dislike(comment),
+      onReplyChild: _startReply,
+      onEditChild: _editComment,
+      onDeleteChild: _deleteComment,
+      onLikeChild: like,
+      onDislikeChild: dislike,
     );
   }
 

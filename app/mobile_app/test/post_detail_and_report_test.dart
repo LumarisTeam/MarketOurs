@@ -10,10 +10,12 @@ import 'package:mobile_app/l10n/app_localizations.dart';
 import 'package:mobile_app/models/api_response.dart';
 import 'package:mobile_app/models/auth_session.dart';
 import 'package:mobile_app/models/comment.dart';
+import 'package:mobile_app/models/like_toggle_result.dart';
 import 'package:mobile_app/models/post.dart';
 import 'package:mobile_app/models/report.dart';
 import 'package:mobile_app/models/user.dart';
 import 'package:mobile_app/pages/post/post_detail_screen.dart';
+import 'package:mobile_app/pages/post/widgets/post_detail_comment_widgets.dart';
 import 'package:mobile_app/providers/auth_provider.dart';
 import 'package:mobile_app/providers/post_feed_provider.dart';
 import 'package:mobile_app/services/post_service.dart';
@@ -34,6 +36,33 @@ class _FakePostService extends PostService {
 
   final PostDto post;
   final List<CommentDto> comments;
+  PostUpdateDto? update;
+
+  @override
+  Future<ApiResponse<LikeToggleResult>> likePost(String id) async =>
+      ApiResponse(
+        code: 200,
+        message: 'ok',
+        data: LikeToggleResult(
+          isLiked: true,
+          isDisliked: false,
+          likeCount: 2,
+          dislikeCount: 0,
+        ),
+      );
+
+  @override
+  Future<ApiResponse<List<PostTagDto>>> getPostTags() async =>
+      ApiResponse(code: 200, message: 'ok', data: [post.tag!]);
+
+  @override
+  Future<ApiResponse<PostDto>> updatePost(
+    String id,
+    PostUpdateDto request,
+  ) async {
+    update = request;
+    return ApiResponse(code: 200, message: 'ok', data: post);
+  }
 
   @override
   Future<ApiResponse<PostDto>> getPost(String id) async {
@@ -279,4 +308,94 @@ void main() {
     expect(find.text('评论 3'), findsOneWidget);
     expect(find.text('评论 1'), findsNothing);
   });
+
+  Future<void> pumpDetail(WidgetTester tester, _FakePostService service) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(
+            () => _StaticAuthController(
+              UserDto(id: 'author-1', name: '作者', role: 'User'),
+            ),
+          ),
+          postServiceProvider.overrideWithValue(service),
+        ],
+        child: _wrapApp(const PostDetailScreen(postId: 'p1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('liking a post keeps its tag and IP location', (tester) async {
+    final service = _FakePostService(
+      PostDto(
+        id: 'p1',
+        title: '测试帖子',
+        content: '正文内容',
+        userId: 'author-1',
+        author: UserSimpleDto(id: 'author-1', name: '作者'),
+        tagId: 't1',
+        tag: PostTagDto(id: 't1', name: '二手'),
+        ipLocation: '上海',
+        likes: 1,
+      ),
+    );
+    await pumpDetail(tester, service);
+    expect(find.textContaining('上海'), findsOneWidget);
+
+    await tester.tap(find.byIcon(CupertinoIcons.heart).first);
+    await tester.pumpAndSettle();
+    expect(find.text('2'), findsOneWidget);
+    expect(find.textContaining('上海'), findsOneWidget);
+
+    await tester.tap(find.byIcon(CupertinoIcons.ellipsis));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑帖子'));
+    await tester.pumpAndSettle();
+    final save = find.byWidgetPredicate((it) => it is McButton).last;
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(service.update?.tagId, 't1');
+  });
+
+  for (final width in [390.0, 1200.0]) {
+    testWidgets('long comment lists build lazily at $width', (tester) async {
+      tester.view
+        ..physicalSize = Size(width, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpDetail(
+        tester,
+        _FakePostService(
+          samplePost,
+          comments: [
+            for (var i = 0; i < 100; i++)
+              CommentDto(id: 'c$i', content: '第$i条', userId: 'u', postId: 'p1'),
+          ],
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      final threads = find.byType(PostDetailCommentThread, skipOffstage: false);
+      expect(threads, findsWidgets);
+      expect(threads.evaluate().length, lessThan(30));
+      expect(
+        tester.getSize(threads.first).width,
+        width < 720 ? width : lessThan(720),
+      );
+
+      await tester.scrollUntilVisible(
+        find.text('第99条'),
+        2000,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(find.text('第99条'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

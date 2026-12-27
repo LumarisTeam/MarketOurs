@@ -1,4 +1,5 @@
 import 'package:json_annotation/json_annotation.dart';
+
 import 'user.dart';
 
 part 'post.g.dart';
@@ -76,6 +77,37 @@ class PostDto {
     this.reviewedOn,
     this.reviewedBy,
   });
+
+  PostDto copyWith({
+    int? likes,
+    int? dislikes,
+    bool? isLiked,
+    bool? isDisliked,
+  }) => PostDto(
+    id: id,
+    title: title,
+    content: content,
+    images: images,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    userId: userId,
+    author: author,
+    tagId: tagId,
+    tag: tag,
+    likes: likes ?? this.likes,
+    dislikes: dislikes ?? this.dislikes,
+    isLiked: isLiked ?? this.isLiked,
+    isDisliked: isDisliked ?? this.isDisliked,
+    watch: watch,
+    heat: heat,
+    commentsCount: commentsCount,
+    ipLocation: ipLocation,
+    isReview: isReview,
+    aiReason: aiReason,
+    aiReviewedOn: aiReviewedOn,
+    reviewedOn: reviewedOn,
+    reviewedBy: reviewedBy,
+  );
 
   factory PostDto.fromJson(Map<String, dynamic> json) =>
       _$PostDtoFromJson(json);

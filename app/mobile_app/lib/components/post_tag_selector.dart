@@ -5,6 +5,8 @@ import 'package:mobile_app/l10n/app_localizations.dart';
 import '../models/post.dart';
 import 'post_tag_pill.dart';
 
+/// Returns the chosen tag, null for "no tag", or [selectedTag] when the sheet
+/// is dismissed without a choice.
 Future<PostTagDto?> showPostTagPicker(
   BuildContext context, {
   required List<PostTagDto> tags,
@@ -12,28 +14,22 @@ Future<PostTagDto?> showPostTagPicker(
 }) async {
   if (tags.isEmpty) return selectedTag;
 
-  return showCupertinoModalPopup<PostTagDto?>(
+  const noTag = '';
+  final l10n = AppLocalizations.of(context);
+  final id = await showMcActionSheet<String>(
     context: context,
-    builder: (ctx) => McActionSheet(
-      title: Text(AppLocalizations.of(context).postSelectTag),
-      message: Text(AppLocalizations.of(context).postTagAdminPreset),
-      actions: [
-        McActionSheetAction(
-          onPressed: () => Navigator.of(ctx).pop(null),
-          child: Text(AppLocalizations.of(context).postCreateNoTag),
-        ),
-        for (final tag in tags)
-          McActionSheetAction(
-            onPressed: () => Navigator.of(ctx).pop(tag),
-            child: Text(tag.name ?? AppLocalizations.of(context).unnamedTag),
-          ),
-      ],
-      cancelButton: McActionSheetAction(
-        onPressed: () => Navigator.of(ctx).pop(selectedTag),
-        child: Text(AppLocalizations.of(context).cancel),
-      ),
-    ),
+    title: l10n.postSelectTag,
+    message: l10n.postTagAdminPreset,
+    options: [
+      McActionSheetOption(value: noTag, label: l10n.postCreateNoTag),
+      for (final tag in tags)
+        McActionSheetOption(value: tag.id, label: tag.name ?? l10n.unnamedTag),
+    ],
+    selectedValue: selectedTag?.id ?? noTag,
+    cancelText: l10n.cancel,
   );
+  if (id == null) return selectedTag;
+  return tags.where((tag) => tag.id == id).firstOrNull;
 }
 
 /// Section with a single row that shows the tag of a post and opens the picker.

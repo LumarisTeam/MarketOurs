@@ -6,12 +6,11 @@ import 'package:flutter/scheduler.dart';
 
 /// PageView that sizes itself to the natural height of its pages.
 ///
-/// PageView forces every laid-out page to match the viewport size, and it lays
-/// out neighbouring pages while swiping. This widget therefore lays out an
-/// offstage copy of every page (at the same width but with unbounded height)
-/// and constrains the PageView to the tallest of them — otherwise switching
-/// back from a short tab to a tall one would overflow it. This lets the
-/// widget live inside a page-level scroll view.
+/// Pages lay out at their natural height, however tall the PageView is, and the
+/// PageView takes the height of the tallest one measured — otherwise switching
+/// back from a short tab to a tall one would overflow it. The neighbours of the
+/// current page are kept laid out, so with two pages the height never jumps.
+/// This lets the widget live inside a page-level scroll view.
 ///
 /// The PageView is [_bleed] wider than this widget on each side, and pages keep
 /// that distance from its edges, so that it does not cut off card shadows.
@@ -61,59 +60,37 @@ class _AutoSizedPageViewState extends State<AutoSizedPageView> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Offstage(
-              offstage: true,
-              child: SizedBox(
-                width: constraints.maxWidth,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < widget.children.length; i++)
-                      _MeasureSize(
-                        onChange: (size) => _setPageHeight(i, size.height),
-                        child: widget.children[i],
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            SizedBox(
-              height: _height,
-              child: OverflowBox(
-                minWidth: constraints.maxWidth + 2 * _bleed,
-                maxWidth: constraints.maxWidth + 2 * _bleed,
-                child: ClipRect(
-                  clipper: const _ShadowClipper(),
-                  child: PageView(
-                    controller: widget.controller,
-                    clipBehavior: Clip.none,
-                    onPageChanged: _handlePageChanged,
-                    children: [
-                      for (final child in widget.children)
-                        // Pages lay out at their natural height even while the
-                        // measured height is still catching up, so a page that
-                        // just grew cannot overflow the viewport for a frame.
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: _bleed,
-                          ),
-                          child: OverflowBox(
-                            alignment: Alignment.topCenter,
-                            minHeight: 0,
-                            maxHeight: double.infinity,
-                            child: child,
-                          ),
+        return SizedBox(
+          height: _height,
+          child: OverflowBox(
+            minWidth: constraints.maxWidth + 2 * _bleed,
+            maxWidth: constraints.maxWidth + 2 * _bleed,
+            child: ClipRect(
+              clipper: const _ShadowClipper(),
+              child: PageView(
+                controller: widget.controller,
+                clipBehavior: Clip.none,
+                // Lays out the neighbouring pages before they are swiped to.
+                allowImplicitScrolling: true,
+                onPageChanged: _handlePageChanged,
+                children: [
+                  for (var i = 0; i < widget.children.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: _bleed),
+                      child: OverflowBox(
+                        alignment: Alignment.topCenter,
+                        minHeight: 0,
+                        maxHeight: double.infinity,
+                        child: _MeasureSize(
+                          onChange: (size) => _setPageHeight(i, size.height),
+                          child: widget.children[i],
                         ),
-                    ],
-                  ),
-                ),
+                      ),
+                    ),
+                ],
               ),
             ),
-          ],
+          ),
         );
       },
     );

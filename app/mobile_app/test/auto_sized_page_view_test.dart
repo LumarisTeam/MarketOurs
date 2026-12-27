@@ -69,6 +69,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('builds every page only once', (tester) async {
+    final controller = PageController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: SingleChildScrollView(
+          child: AutoSizedPageView(
+            controller: controller,
+            children: const [Text('one'), Text('two')],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('one', skipOffstage: false), findsOneWidget);
+    expect(find.text('two', skipOffstage: false), findsOneWidget);
+  });
+
   testWidgets('re-measures when page content grows', (tester) async {
     final controller = PageController();
     addTearDown(controller.dispose);
