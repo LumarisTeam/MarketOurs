@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk, type PayloadAction } from "@reduxjs/toolkit";
 import { notificationService } from "../services/notificationService";
+import { extractUserMessage } from "../services/errorCodes";
 import type { NotificationDto } from "../types";
 
 interface NotificationState {
@@ -24,8 +25,8 @@ export const fetchUnreadCount = createAsyncThunk(
     try {
       const response = await notificationService.getUnreadCount();
       return response.data;
-    } catch (err: any) {
-      return rejectWithValue(err.message || "Failed to fetch unread count");
+    } catch (err) {
+      return rejectWithValue(extractUserMessage(err));
     }
   }
 );
@@ -36,8 +37,8 @@ export const fetchNotifications = createAsyncThunk(
     try {
       const response = await notificationService.getNotifications(pageIndex, pageSize);
       return response.data;
-    } catch (err: any) {
-      return rejectWithValue(err.message || "Failed to fetch notifications");
+    } catch (err) {
+      return rejectWithValue(extractUserMessage(err));
     }
   }
 );
@@ -68,6 +69,7 @@ const notificationSlice = createSlice({
       })
       .addCase(fetchNotifications.pending, (state) => {
         state.loading = true;
+        state.error = null;
       })
       .addCase(fetchNotifications.fulfilled, (state, action) => {
         state.loading = false;

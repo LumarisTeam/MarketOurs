@@ -52,6 +52,7 @@ const errorCodeMessages: Record<number, string> = {
   2010: '第三方账号未绑定本地账户',
   2011: '该第三方账号已被其他账户绑定',
   2012: '未找到关联账户，请先登录并绑定',
+  2013: '该邮箱或手机号属于尚未验证的原有账号。请用原密码登录，或通过“忘记密码”认领；仍无法处理时请联系平台',
 
   // 权限错误 (2100-2199)
   2100: '权限不足',
@@ -92,12 +93,29 @@ const errorCodeMessages: Record<number, string> = {
   4201: '你已举报过该内容，请勿重复提交',
   4202: '该内容不支持举报',
 
+  // 通知错误 (4300-4399)
+  4300: '通知不存在',
+
   // 关注/屏蔽错误 (5000-5099)
   5000: '不能关注自己',
   5001: '不能屏蔽自己',
   5002: '无法关注已屏蔽或屏蔽您的用户',
   5003: '关注操作过于频繁，请稍后重试',
   5004: '屏蔽操作过于频繁，请稍后重试',
+
+  // 学校与成员错误 (5100-5199)
+  5100: '学校不存在或尚未开放',
+  5101: '学校已暂停服务',
+  5102: '需要本校成员身份',
+  5103: '你的成员身份已被冻结',
+  5104: '该账号已加入其他学校',
+  5105: '不满足该校的加入条件',
+  5106: '邀请无效、已过期或已用完',
+  5107: '数据已被他人更新或请求重复，请刷新后重试',
+  5108: '当前状态不允许执行此操作',
+  5109: '不能移除最后一位管理员，请先移交管理权',
+  5110: '前提条件尚未满足',
+  5111: '该学校未开启此功能',
 
   // 文件错误 (6000-6099)
   6000: '文件未找到',
@@ -189,6 +207,12 @@ export function extractUserMessage(err: unknown, fallback?: string): string {
     return (err as { userMessage: string }).userMessage || fallback || DEFAULT_ERROR_MESSAGE;
   }
   return fallback || DEFAULT_ERROR_MESSAGE;
+}
+
+/** 取出业务错误码；无法识别时返回 0。 */
+export function errorCodeOf(err: unknown): number {
+  const code = err && typeof err === 'object' && 'errorCode' in err ? (err as { errorCode?: unknown }).errorCode : 0;
+  return typeof code === 'number' ? code : 0;
 }
 
 export { errorCodeMessages, DEFAULT_ERROR_MESSAGE };

@@ -1,6 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:gal/gal.dart';
@@ -12,6 +12,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../components/app_network_image.dart';
 import '../../l10n/app_localizations.dart';
+import '../../school/school_image.dart';
+import '../../services/api_service.dart';
 
 class ImageViewerScreen extends StatefulWidget {
   const ImageViewerScreen({
@@ -90,8 +92,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     }
 
     _resolvingImages.add(imageUrl);
-    final stream = CachedNetworkImageProvider(imageUrl)
-        .resolve(createLocalImageConfiguration(context));
+    final provider = schoolImageProvider(imageUrl);
+    if (provider == null) return;
+    final stream = provider.resolve(createLocalImageConfiguration(context));
 
     late final ImageStreamListener listener;
     listener = ImageStreamListener(
@@ -278,29 +281,46 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     }
   }
 
+  /// 无权显示的图片以空白代替。
+  ImageProvider _providerFor(String url) =>
+      schoolImageProvider(url) ?? MemoryImage(_transparentPixel);
+
+  static final _transparentPixel = base64Decode(
+    'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+  );
+
   Future<_DownloadedImageFile> _downloadImageFile(String imageUrl) async {
-    final response = await _dio.get<List<int>>(
-      imageUrl,
-      options: Options(responseType: ResponseType.bytes),
-    );
-    final bytes = response.data;
+    final List<int>? bytes;
+    final String? contentType;
+    if (isPrivateSchoolImage(imageUrl)) {
+      // 附件由服务端统一转为 WebP，只有凭授权才能读取。
+      if (schoolImageProvider(imageUrl) == null) {
+        throw Exception('Image belongs to another school');
+      }
+      final base = ApiService.baseUrl;
+      bytes = await ApiService().fetchPrivateBytes(
+        imageUrl.startsWith(base) ? imageUrl.substring(base.length) : imageUrl,
+      );
+      contentType = _sniffContentType(bytes);
+    } else {
+      final response = await _dio.get<List<int>>(
+        imageUrl.startsWith('/') ? '${ApiService.baseUrl}$imageUrl' : imageUrl,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      bytes = response.data;
+      contentType = response.headers.value(Headers.contentTypeHeader);
+    }
     if (bytes == null || bytes.isEmpty) {
       throw Exception('Image download failed');
     }
 
-    final fileName = _buildFileName(
-      imageUrl,
-      response.headers.value(Headers.contentTypeHeader),
-    );
+    final fileName = _buildFileName(imageUrl, contentType);
     final file = File('${Directory.systemTemp.path}/$fileName');
     await file.writeAsBytes(bytes, flush: true);
 
     return _DownloadedImageFile(
       file: file,
-      mimeType: _resolveMimeType(
-        fileName,
-        response.headers.value(Headers.contentTypeHeader),
-      ),
+      mimeType: _resolveMimeType(fileName, contentType),
     );
   }
 
@@ -311,6 +331,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     }
     return box.localToGlobal(Offset.zero) & box.size;
   }
+
+  static String _sniffContentType(List<int> bytes) => switch (bytes) {
+    [0x89, 0x50, ...] => 'image/png',
+    [0xFF, 0xD8, ...] => 'image/jpeg',
+    [0x47, 0x49, 0x46, ...] => 'image/gif',
+    _ => 'image/webp',
+  };
 
   String _buildFileName(String imageUrl, String? contentType) {
     final uri = Uri.tryParse(imageUrl);
@@ -417,7 +444,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
               }
               return PhotoViewGalleryPageOptions(
                 controller: _photoControllers[index],
-                imageProvider: CachedNetworkImageProvider(url),
+                imageProvider: _providerFor(url),
                 minScale: PhotoViewComputedScale.contained,
                 maxScale: PhotoViewComputedScale.covered * 3,
                 heroAttributes: PhotoViewHeroAttributes(

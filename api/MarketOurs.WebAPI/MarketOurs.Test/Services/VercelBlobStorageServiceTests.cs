@@ -13,34 +13,6 @@ namespace MarketOurs.Test.Services;
 [NonParallelizable]
 public class VercelBlobStorageServiceTests
 {
-    private string? _originalToken;
-    private string? _originalStoreId;
-    private string? _originalAccess;
-    private string? _originalBasePath;
-
-    [SetUp]
-    public void SetUp()
-    {
-        _originalToken = Environment.GetEnvironmentVariable("BLOB_READ_WRITE_TOKEN");
-        _originalStoreId = Environment.GetEnvironmentVariable("BLOB_STORE_ID");
-        _originalAccess = Environment.GetEnvironmentVariable("BLOB_ACCESS");
-        _originalBasePath = Environment.GetEnvironmentVariable("BLOB_BASE_PATH");
-
-        Environment.SetEnvironmentVariable("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_teststore_secret");
-        Environment.SetEnvironmentVariable("BLOB_STORE_ID", "store_teststore");
-        Environment.SetEnvironmentVariable("BLOB_ACCESS", "public");
-        Environment.SetEnvironmentVariable("BLOB_BASE_PATH", "uploads");
-    }
-
-    [TearDown]
-    public void TearDown()
-    {
-        Environment.SetEnvironmentVariable("BLOB_READ_WRITE_TOKEN", _originalToken);
-        Environment.SetEnvironmentVariable("BLOB_STORE_ID", _originalStoreId);
-        Environment.SetEnvironmentVariable("BLOB_ACCESS", _originalAccess);
-        Environment.SetEnvironmentVariable("BLOB_BASE_PATH", _originalBasePath);
-    }
-
     [Test]
     public async Task SaveFileAsync_UsesCurrentVercelBlobUploadApi()
     {
@@ -87,7 +59,13 @@ public class VercelBlobStorageServiceTests
         var environment = new Mock<IWebHostEnvironment>();
         environment.SetupGet(item => item.WebRootPath).Returns(Path.GetTempPath());
         var localStorage = new LocalStorageService(environment.Object, NullLogger<LocalStorageService>.Instance);
-        var vercelBlog = new VercelBlobConfig();
+        var vercelBlog = new VercelBlobConfig
+        {
+            Token = "vercel_blob_rw_teststore_secret",
+            StoreId = "teststore",
+            Access = "public",
+            BaseUrl = "uploads"
+        };
 
         return new VercelBlobStorageService(
             httpClient,

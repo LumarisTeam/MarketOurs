@@ -2,9 +2,11 @@ using MarketOurs.DataAPI.Configs;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using MarketOurs.Data.DataModels;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Repos;
+using MarketOurs.DataAPI.Services.Accounts;
 using MarketOurs.DataAPI.Services.Background;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Distributed;
@@ -146,11 +148,16 @@ public class PostService(
     IIpLocationService ipLocationService,
     IHttpContextAccessor httpContextAccessor,
     IPostTagService? postTagService = null,
-    ReviewMessageQueue? reviewQueue = null) : IPostService
+    ReviewMessageQueue? reviewQueue = null,
+    ISchoolContextAccessor? school = null,
+    ISchoolFeatureReader? features = null) : IPostService
 {
+    // 供异步消息标记归属；没有学校上下文时为空，消费者会隔离该消息。
+    private string SchoolId => school?.Current?.SchoolId ?? "";
     private readonly IConnectionMultiplexer? _redis = redisEnumerable.FirstOrDefault();
     private readonly TimeSpan hotListMaxPostAge = hotListConfig.MaxPostAge;
-    private static readonly SemaphoreSlim CacheLock = new(1, 1);
+    // 每校一把锁：一校重建热榜变慢时不阻塞其他学校。
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> CacheLocks = new();
 
     // 缓存过期时间配置
     private static readonly TimeSpan LocalHotCacheTtl = TimeSpan.FromSeconds(30);
@@ -158,6 +165,7 @@ public class PostService(
     private static readonly TimeSpan DistHotCacheTtl = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan DistPostCacheTtl = TimeSpan.FromMinutes(10);
     private const int WatchSyncThreshold = 10;
+    private SchoolKeys Keys => SchoolKeys.For(school);
 
     /// <inheritdoc/>
     public async Task<PagedResultDto<PostDto>> GetAllAsync(PaginationParams @params)
@@ -191,27 +199,53 @@ public class PostService(
     /// <inheritdoc/>
     public async Task<List<PostDto>> GetHotAsync(int count = 10)
     {
-        var memCacheKey = CacheKeys.HotPostsMem(count);
-        if (memoryCache.TryGetValue<List<PostDto>>(memCacheKey, out var memCachedList) && memCachedList != null)
+        if (school == null) return await FillHotListAsync(await LoadHotAsync(count, reload: false));
+
+        // 有学校上下文时按档位缓存，并在返回前向数据库复核：撤审、删除或改动过的帖子不会从任何实例的旧缓存读出。
+        count = Math.Clamp(count, 1, SchoolKeys.HotSizes[^1]);
+        var size = SchoolKeys.HotSizes.First(s => s >= count);
+        var posts = await LoadHotAsync(size, reload: false);
+        if (!await IsCurrentAsync(posts))
         {
-            return await FillHotListAsync(memCachedList);
+            posts = await LoadHotAsync(size, reload: true);
+            var approved = await postRepo.GetReviewedRevisionsAsync(posts.Select(p => p.Id).ToArray());
+            posts = posts.Where(p => approved.ContainsKey(p.Id)).ToList();
         }
 
-        await CacheLock.WaitAsync();
+        return (await FillHotListAsync(posts)).Take(count).ToList();
+    }
+
+    private async Task<bool> IsCurrentAsync(IReadOnlyCollection<PostDto> posts)
+    {
+        if (posts.Count == 0) return true;
+        var revisions = await postRepo.GetReviewedRevisionsAsync(posts.Select(p => p.Id).ToArray());
+        return posts.All(p => revisions.TryGetValue(p.Id, out var updated) && updated == p.UpdatedAt);
+    }
+
+    private async Task<List<PostDto>> LoadHotAsync(int count, bool reload)
+    {
+        var memCacheKey = Keys.HotPostsMem(count);
+        if (!reload && memoryCache.TryGetValue<List<PostDto>>(memCacheKey, out var memCachedList) && memCachedList != null)
+        {
+            return memCachedList;
+        }
+
+        var cacheLock = CacheLocks.GetOrAdd(memCacheKey, _ => new SemaphoreSlim(1, 1));
+        await cacheLock.WaitAsync();
         try
         {
-            if (memoryCache.TryGetValue<List<PostDto>>(memCacheKey, out var retryMemCachedList) &&
+            if (!reload && memoryCache.TryGetValue<List<PostDto>>(memCacheKey, out var retryMemCachedList) &&
                 retryMemCachedList != null)
             {
-                return await FillHotListAsync(retryMemCachedList);
+                return retryMemCachedList;
             }
 
-            var distCacheKey = CacheKeys.HotPostsDist(count);
+            var distCacheKey = Keys.HotPostsDist(count);
             List<PostDto>? dtos = null;
 
             try
             {
-                var cachedData = await distributedCache.GetStringAsync(distCacheKey);
+                var cachedData = reload ? null : await distributedCache.GetStringAsync(distCacheKey);
                 if (!string.IsNullOrEmpty(cachedData))
                 {
                     dtos = JsonSerializer.Deserialize<List<PostDto>>(cachedData);
@@ -245,11 +279,11 @@ public class PostService(
                 Size = 1
             });
 
-            return await FillHotListAsync(dtos);
+            return dtos;
         }
         finally
         {
-            CacheLock.Release();
+            cacheLock.Release();
         }
     }
 
@@ -331,8 +365,22 @@ public class PostService(
     /// <inheritdoc/>
     public async Task<PostDto?> GetByIdAsync(string id, string? requesterUserId = null)
     {
-        var memCacheKey = CacheKeys.PostMem(id);
-        if (memoryCache.TryGetValue<PostDto>(memCacheKey, out var memCachedDto) && memCachedDto != null)
+        var memCacheKey = Keys.PostMem(id);
+        if (school != null)
+        {
+            // 先复核再使用缓存；已撤审或删除的帖子不返回，改动过的重新加载。
+            var revisions = await postRepo.GetReviewedRevisionsAsync([id]);
+            if (!revisions.TryGetValue(id, out var updated)) return null;
+            if (memoryCache.TryGetValue<PostDto>(memCacheKey, out var local) && local != null && local.UpdatedAt == updated)
+                return await FillDynamicData(ClonePostDto(local), requesterUserId);
+            var shared = await ReadSharedPostAsync(id);
+            if (shared == null || shared.UpdatedAt != updated)
+            {
+                memoryCache.Remove(memCacheKey);
+                await RemoveSharedPostAsync(id);
+            }
+        }
+        else if (memoryCache.TryGetValue<PostDto>(memCacheKey, out var memCachedDto) && memCachedDto != null)
         {
             return await FillDynamicData(ClonePostDto(memCachedDto), requesterUserId);
         }
@@ -342,7 +390,7 @@ public class PostService(
         {
             try
             {
-                var distCacheKey = CacheKeys.PostDist(id);
+                var distCacheKey = Keys.PostDist(id);
                 PostDto? dto = null;
 
                 try
@@ -400,6 +448,32 @@ public class PostService(
         return await FillDynamicData(ClonePostDto(resultDto), requesterUserId);
     }
 
+    private async Task<PostDto?> ReadSharedPostAsync(string id)
+    {
+        try
+        {
+            var cached = await distributedCache.GetStringAsync(Keys.PostDist(id));
+            return string.IsNullOrEmpty(cached) ? null : JsonSerializer.Deserialize<PostDto>(cached);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to read post cache from Redis");
+            return null;
+        }
+    }
+
+    private async Task RemoveSharedPostAsync(string id)
+    {
+        try
+        {
+            await distributedCache.RemoveAsync(Keys.PostDist(id));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to drop a stale post cache entry");
+        }
+    }
+
     public async Task<PostDto?> GetByIdIncludingPendingAsync(string id, string? requesterUserId = null)
     {
         var post = await postRepo.GetByIdAsync(id);
@@ -442,8 +516,8 @@ public class PostService(
         var dislikeFallbacks = dtos.ToDictionary(dto => dto.Id, dto => dto.Dislikes);
         var watchFallbacks = dtos.ToDictionary(dto => dto.Id, dto => dto.Watch);
 
-        var likeCountsTask = likeManager.GetPostCountsBatchAsync(postIds, CacheKeys.PostLikes, likeFallbacks);
-        var dislikeCountsTask = likeManager.GetPostCountsBatchAsync(postIds, CacheKeys.PostDislikes, dislikeFallbacks);
+        var likeCountsTask = likeManager.GetPostCountsBatchAsync(postIds, Keys.PostLikes, likeFallbacks);
+        var dislikeCountsTask = likeManager.GetPostCountsBatchAsync(postIds, Keys.PostDislikes, dislikeFallbacks);
         var watchCountsTask = GetPostWatchBatchAsync(postIds, watchFallbacks);
         Task<Dictionary<string, (bool IsLiked, bool IsDisliked)>>? reactionStatesTask = null;
 
@@ -519,7 +593,7 @@ public class PostService(
         try
         {
             var db = _redis.GetDatabase();
-            var watchKey = CacheKeys.PostWatch(id);
+            var watchKey = Keys.PostWatch(id);
             var currentWatch = await db.StringIncrementAsync(watchKey);
 
             if (currentWatch > 0 && currentWatch % WatchSyncThreshold == 0)
@@ -568,6 +642,7 @@ public class PostService(
             logger.LogWarning(ex, "Failed to get IP location for post creation");
         }
 
+        var reviewRequired = features == null || (await features.GetAsync()).PostReviewRequired;
         var post = new PostModel
         {
             Title = createDto.Title,
@@ -582,39 +657,28 @@ public class PostService(
             Dislikes = 0,
             Watch = 0,
             IpLocation = ipLocation,
-            IsReview = false
+            IsReview = !reviewRequired,
+            RequestReview = reviewRequired
         };
 
-        try
+        // 先认领再写库：清理任务与发布互斥。写库失败时不删除文件，用户可用同一密钥重试，
+        // 最终未发布的文件由清理任务在过期后处理。
+        var trackedImages = await ClaimImagesAsync(createDto.UploadKey, images);
+        await postRepo.CreateAsync(post);
+        InvalidateGlobalCaches();
+
+        if (MergeTrackedImages(post, trackedImages))
         {
-            await postRepo.CreateAsync(post);
-            InvalidateGlobalCaches();
-
-            // 确认上传密钥：移除 Redis 追踪，文件正式归属于帖子
-            if (!string.IsNullOrWhiteSpace(createDto.UploadKey))
-            {
-                var trackedImages = await uploadKeyService.GetAndRemoveFilesAsync(createDto.UploadKey);
-                if (MergeTrackedImages(post, trackedImages))
-                {
-                    await postRepo.UpdateAsync(post);
-                    InvalidateCache(post.Id);
-                }
-            }
-
-            if (reviewQueue != null)
-            {
-                await reviewQueue.EnqueueAsync(new ReviewMessage(post.Id, ReviewType.Post));
-            }
+            post.RequestReview = false; // 待审事件已随首次保存提交
+            await postRepo.UpdateAsync(post);
+            InvalidateCache(post.Id);
         }
-        catch
-        {
-            // 创建失败时清理上传密钥关联的文件
-            if (!string.IsNullOrWhiteSpace(createDto.UploadKey))
-            {
-                await uploadKeyService.DeleteFilesByKeyAsync(createDto.UploadKey, storageService);
-            }
 
-            throw;
+        await CompleteImagesAsync(createDto.UploadKey, post.Images);
+
+        if (reviewQueue != null && reviewRequired)
+        {
+            await reviewQueue.EnqueueAsync(new ReviewMessage(post.Id, ReviewType.Post, SchoolId));
         }
 
         return MapToDto(post);
@@ -627,6 +691,7 @@ public class PostService(
 
         post.Title = updateDto.Title;
         post.Content = updateDto.Content;
+        var previousImages = post.Images;
         post.Images = NormalizeImages(updateDto.Images);
         var tag = postTagService == null
             ? null
@@ -634,41 +699,48 @@ public class PostService(
         post.TagId = tag?.Id;
         post.Tag = tag;
         post.UpdatedAt = DateTime.UtcNow;
-        post.IsReview = isAdmin;
+        var reviewRequired = !isAdmin && (features == null || (await features.GetAsync()).PostReviewRequired);
+        post.IsReview = !reviewRequired;
+        post.RequestReview = reviewRequired;
 
-        try
+        // 已发布的旧图不需要再次认领。
+        var newImages = post.Images.Except(previousImages, StringComparer.Ordinal).ToList();
+        var trackedImages = await ClaimImagesAsync(updateDto.UploadKey, newImages);
+        await postRepo.UpdateAsync(post);
+        InvalidateCache(id);
+
+        if (MergeTrackedImages(post, trackedImages))
         {
+            post.RequestReview = false;
             await postRepo.UpdateAsync(post);
             InvalidateCache(id);
-
-            // 确认上传密钥
-            if (!string.IsNullOrWhiteSpace(updateDto.UploadKey))
-            {
-                var trackedImages = await uploadKeyService.GetAndRemoveFilesAsync(updateDto.UploadKey);
-                if (MergeTrackedImages(post, trackedImages))
-                {
-                    await postRepo.UpdateAsync(post);
-                    InvalidateCache(id);
-                }
-            }
-
-            if (reviewQueue != null && !isAdmin)
-            {
-                await reviewQueue.EnqueueAsync(new ReviewMessage(post.Id, ReviewType.Post));
-            }
         }
-        catch
-        {
-            // 更新失败时清理上传密钥关联的文件
-            if (!string.IsNullOrWhiteSpace(updateDto.UploadKey))
-            {
-                await uploadKeyService.DeleteFilesByKeyAsync(updateDto.UploadKey, storageService);
-            }
 
-            throw;
+        await CompleteImagesAsync(updateDto.UploadKey, newImages.Concat(trackedImages));
+
+        if (reviewQueue != null && reviewRequired)
+        {
+            await reviewQueue.EnqueueAsync(new ReviewMessage(post.Id, ReviewType.Post, SchoolId));
         }
 
         return MapToDto(post);
+    }
+
+    /// <summary>认领即将发布的图片，返回上传密钥关联的文件列表</summary>
+    private async Task<List<string>> ClaimImagesAsync(string? uploadKey, List<string> images)
+    {
+        if (string.IsNullOrWhiteSpace(uploadKey) && images.Count == 0) return [];
+
+        var trackedImages = await uploadKeyService.GetTrackedFilesAsync(uploadKey);
+        await uploadKeyService.ClaimAsync(images.Concat(trackedImages));
+        return trackedImages;
+    }
+
+    private async Task CompleteImagesAsync(string? uploadKey, IEnumerable<string> images)
+    {
+        var published = images.ToList();
+        if (string.IsNullOrWhiteSpace(uploadKey) && published.Count == 0) return;
+        await uploadKeyService.CompleteAsync(uploadKey, published);
     }
 
     private static List<string> NormalizeImages(IEnumerable<string>? images)
@@ -729,8 +801,8 @@ public class PostService(
         if (post == null) throw new ResourceAccessException(ErrorCode.PostNotFound, "帖子不存在");
 
         // 尝试从本地缓存读取评论列表
-        var cacheKey = CacheKeys.PostComments(id);
-        if (!isAdmin && string.IsNullOrWhiteSpace(requesterUserId)
+        var cacheKey = Keys.PostComments(id);
+        if (school == null && !isAdmin && string.IsNullOrWhiteSpace(requesterUserId)
             && memoryCache.TryGetValue<List<CommentDto>>(cacheKey, out var cachedComments) && cachedComments != null)
         {
             return cachedComments;
@@ -756,8 +828,8 @@ public class PostService(
         var commentIds = allDtos.Select(dto => dto.Id).ToArray();
         var likeFallbacks = allDtos.ToDictionary(dto => dto.Id, dto => dto.Likes);
         var dislikeFallbacks = allDtos.ToDictionary(dto => dto.Id, dto => dto.Dislikes);
-        var commentLikesTask = likeManager.GetCommentCountsBatchAsync(commentIds, CacheKeys.CommentLikes, likeFallbacks);
-        var commentDislikesTask = likeManager.GetCommentCountsBatchAsync(commentIds, CacheKeys.CommentDislikes, dislikeFallbacks);
+        var commentLikesTask = likeManager.GetCommentCountsBatchAsync(commentIds, Keys.CommentLikes, likeFallbacks);
+        var commentDislikesTask = likeManager.GetCommentCountsBatchAsync(commentIds, Keys.CommentDislikes, dislikeFallbacks);
         await Task.WhenAll(commentLikesTask, commentDislikesTask);
 
         var commentLikes = commentLikesTask.Result;
@@ -811,7 +883,7 @@ public class PostService(
 
         SortComments(rootComments);
 
-        if (!isAdmin && string.IsNullOrWhiteSpace(requesterUserId))
+        if (school == null && !isAdmin && string.IsNullOrWhiteSpace(requesterUserId))
         {
             memoryCache.Set(cacheKey, rootComments, new MemoryCacheEntryOptions
             {
@@ -871,6 +943,7 @@ public class PostService(
         var post = await postRepo.GetByIdAsync(id);
         if (post == null) throw new ResourceAccessException(ErrorCode.PostNotFound, "帖子不存在");
 
+        post.ManualReview = true;
         post.IsReview = isReview;
         post.UpdatedAt = DateTime.UtcNow;
         post.ReviewedOn = DateTime.UtcNow;
@@ -905,7 +978,7 @@ public class PostService(
         try
         {
             var db = _redis.GetDatabase();
-            var watchKey = CacheKeys.PostWatch(postId);
+            var watchKey = Keys.PostWatch(postId);
             var val = await db.StringGetAsync(watchKey);
             if (val.HasValue && int.TryParse(val.ToString(), out var count))
             {
@@ -938,7 +1011,7 @@ public class PostService(
         try
         {
             var db = _redis.GetDatabase();
-            var tasks = postIds.ToDictionary(id => id, id => db.StringGetAsync(CacheKeys.PostWatch(id)));
+            var tasks = postIds.ToDictionary(id => id, id => db.StringGetAsync(Keys.PostWatch(id)));
             await Task.WhenAll(tasks.Values);
 
             foreach (var (postId, task) in tasks)
@@ -964,19 +1037,18 @@ public class PostService(
 
     private void InvalidateCache(string postId)
     {
-        memoryCache.Remove(CacheKeys.PostMem(postId));
-        _ = distributedCache.RemoveAsync(CacheKeys.PostDist(postId));
+        memoryCache.Remove(Keys.PostMem(postId));
+        _ = distributedCache.RemoveAsync(Keys.PostDist(postId));
         InvalidateGlobalCaches();
     }
 
     private void InvalidateGlobalCaches()
     {
         // 清除所有热门列表缓存，因为贴子变更会影响排名
-        // 注意：实际生产中可以使用通配符或 CacheTag，这里简单起见清除常见 count 值的缓存
-        for (int i = 5; i <= 20; i += 5)
+        foreach (var i in SchoolKeys.HotSizes)
         {
-            memoryCache.Remove(CacheKeys.HotPostsMem(i));
-            _ = distributedCache.RemoveAsync(CacheKeys.HotPostsDist(i));
+            memoryCache.Remove(Keys.HotPostsMem(i));
+            _ = distributedCache.RemoveAsync(Keys.HotPostsDist(i));
         }
     }
 

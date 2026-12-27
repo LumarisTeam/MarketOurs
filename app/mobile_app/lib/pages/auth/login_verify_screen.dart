@@ -11,6 +11,7 @@ import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/auth_service.dart' show CaptchaScene;
 import '../../services/error_messages.dart';
+import '../school/join_school_screen.dart';
 import 'auth_scaffold.dart';
 
 class LoginVerifyScreen extends ConsumerStatefulWidget {
@@ -147,6 +148,12 @@ class _LoginVerifyScreenState extends ConsumerState<LoginVerifyScreen> {
       );
       if (!mounted) return;
       context.go(AppRoutePaths.home);
+      return;
+    }
+    if (openPendingEnrollment(
+      context,
+      ref.read(authControllerProvider.notifier),
+    )) {
       return;
     }
 

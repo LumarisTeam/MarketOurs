@@ -1,5 +1,6 @@
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.WebAPI.Services;
+using MarketOurs.WebAPI.Schools;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,7 +11,7 @@ namespace MarketOurs.WebAPI.Controllers;
 /// </summary>
 [ApiController]
 [Route("[controller]")]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = SchoolPolicies.PlatformAdmin)]
 public class IpBlacklistController(
     IIpBlacklistCacheService blacklistService,
     ILogger<IpBlacklistController> logger) : ControllerBase

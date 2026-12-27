@@ -64,12 +64,17 @@ class CommentCreateDto {
   final String postId;
   final String? parentCommentId;
 
+  /// Upload key of the attached images, same contract as posts.
+  @JsonKey(includeIfNull: false)
+  final String? uploadKey;
+
   CommentCreateDto({
     required this.content,
     this.images = const [],
     required this.userId,
     required this.postId,
     this.parentCommentId,
+    this.uploadKey,
   });
 
   factory CommentCreateDto.fromJson(Map<String, dynamic> json) =>
@@ -83,7 +88,15 @@ class CommentUpdateDto {
   @JsonKey(defaultValue: <String>[])
   final List<String> images;
 
-  CommentUpdateDto({required this.content, this.images = const []});
+  /// Upload key of the newly attached images, same contract as posts.
+  @JsonKey(includeIfNull: false)
+  final String? uploadKey;
+
+  CommentUpdateDto({
+    required this.content,
+    this.images = const [],
+    this.uploadKey,
+  });
 
   factory CommentUpdateDto.fromJson(Map<String, dynamic> json) =>
       _$CommentUpdateDtoFromJson(json);

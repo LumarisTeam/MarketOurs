@@ -1,6 +1,7 @@
 using MarketOurs.Data;
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
+using MarketOurs.Data.Schools;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Repos;
@@ -63,8 +64,10 @@ public class FollowService(
     IEnumerable<IConnectionMultiplexer> redisEnumerable,
     ILockService lockService,
     IMemoryCache memoryCache,
-    ILogger<FollowService> logger) : IFollowService
+    ILogger<FollowService> logger,
+    ISchoolContextAccessor? school = null) : IFollowService
 {
+    private SchoolKeys Keys => SchoolKeys.For(school);
     private readonly IConnectionMultiplexer? _redis = redisEnumerable.FirstOrDefault();
     private sealed record BaseFollowStats(int FollowerCount, int FollowingCount);
 
@@ -86,7 +89,7 @@ public class FollowService(
         }
 
         // 使用分布式锁防止并发
-        var lockKey = $"lock:follow:{followerId}:{followingId}";
+        var lockKey = Keys.FollowLock(followerId, followingId);
         var lockValue = Guid.NewGuid().ToString();
         var acquired = await lockService.AcquireAsync(lockKey, lockValue, TimeSpan.FromSeconds(5));
 
@@ -98,11 +101,11 @@ public class FollowService(
         try
         {
             await using var context = await factory.CreateDbContextAsync();
-            var follower = await context.Users
+            var follower = await context.SchoolMembers
                 .Include(u => u.Following)
                 .FirstOrDefaultAsync(u => u.Id == followerId);
 
-            var following = await context.Users
+            var following = await context.SchoolMembers
                 .Include(u => u.Followers)
                 .FirstOrDefaultAsync(u => u.Id == followingId);
 
@@ -130,16 +133,20 @@ public class FollowService(
             // 缓存失效（cache-aside）：删除受影响的关系集合，下次读取时从数据库全量重建。
             // 不在这里做增量 SetAdd/SetRemove —— 增量维护要求集合始终等于数据库全集，
             // 但冷启动 / TTL 过期 / 屏蔽路径都会打破该前提，导致集合残缺、计数错乱。
-            if (_redis != null)
+            if (_redis != null) try
             {
                 var db = _redis.GetDatabase();
-                await db.KeyDeleteAsync(CacheKeys.UserFollowing(followerId));
-                await db.KeyDeleteAsync(CacheKeys.UserFollowers(followingId));
+                await db.KeyDeleteAsync(Keys.UserFollowing(followerId));
+                await db.KeyDeleteAsync(Keys.UserFollowers(followingId));
+            }
+            catch (Exception ex) when (ex is RedisException or TimeoutException)
+            {
+                logger.LogWarning("Relation cache unavailable ({ErrorType}); the database remains authoritative", ex.GetType().Name);
             }
 
             // 清除统计缓存
-            memoryCache.Remove(CacheKeys.FollowStats(followerId));
-            memoryCache.Remove(CacheKeys.FollowStats(followingId));
+            memoryCache.Remove(Keys.FollowStats(followerId));
+            memoryCache.Remove(Keys.FollowStats(followingId));
 
             var followerCount = await GetFollowerCountAsync(followingId);
             var followingCount = await GetFollowingCountAsync(followerId);
@@ -175,7 +182,7 @@ public class FollowService(
     public async Task<FollowStatsDto> GetFollowStatsAsync(string userId, string? viewerUserId = null)
     {
         var baseStats = await memoryCache.GetOrCreateAsync(
-            CacheKeys.FollowStats(userId),
+            Keys.FollowStats(userId),
             async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = FollowStatsCacheTtl;
@@ -215,7 +222,7 @@ public class FollowService(
     public async Task<bool> BlockUserAsync(string blockerId, string blockedId)
     {
         // 使用分布式锁
-        var lockKey = $"lock:block:{blockerId}:{blockedId}";
+        var lockKey = Keys.BlockLock(blockerId, blockedId);
         var lockValue = Guid.NewGuid().ToString();
         var acquired = await lockService.AcquireAsync(lockKey, lockValue, TimeSpan.FromSeconds(5));
 
@@ -227,12 +234,12 @@ public class FollowService(
         try
         {
             await using var context = await factory.CreateDbContextAsync();
-            var blocker = await context.Users
+            var blocker = await context.SchoolMembers
                 .Include(u => u.BlockedUsers)
                 .Include(u => u.Following)
                 .FirstOrDefaultAsync(u => u.Id == blockerId);
 
-            var blocked = await context.Users
+            var blocked = await context.SchoolMembers
                 .Include(u => u.Following)
                 .FirstOrDefaultAsync(u => u.Id == blockedId);
 
@@ -260,7 +267,7 @@ public class FollowService(
             await context.SaveChangesAsync();
 
             // 更新 Redis 缓存
-            if (_redis != null)
+            if (_redis != null) try
             {
                 var db = _redis.GetDatabase();
 
@@ -268,16 +275,20 @@ public class FollowService(
                 // 屏蔽会在数据库层解除双向关注，因此必须失效双方的 following 和 followers 集合，
                 // 以及屏蔽者的 blocked 集合。旧实现对 followers 漏清、对 blocked 做增量 SetAdd，
                 // 都会留下与数据库不一致的残缺集合。
-                await db.KeyDeleteAsync(CacheKeys.UserBlocked(blockerId));
-                await db.KeyDeleteAsync(CacheKeys.UserFollowing(blockerId));
-                await db.KeyDeleteAsync(CacheKeys.UserFollowing(blockedId));
-                await db.KeyDeleteAsync(CacheKeys.UserFollowers(blockerId));
-                await db.KeyDeleteAsync(CacheKeys.UserFollowers(blockedId));
+                await db.KeyDeleteAsync(Keys.UserBlocked(blockerId));
+                await db.KeyDeleteAsync(Keys.UserFollowing(blockerId));
+                await db.KeyDeleteAsync(Keys.UserFollowing(blockedId));
+                await db.KeyDeleteAsync(Keys.UserFollowers(blockerId));
+                await db.KeyDeleteAsync(Keys.UserFollowers(blockedId));
+            }
+            catch (Exception ex) when (ex is RedisException or TimeoutException)
+            {
+                logger.LogWarning("Relation cache unavailable ({ErrorType}); the database remains authoritative", ex.GetType().Name);
             }
 
             // 清除统计缓存
-            memoryCache.Remove(CacheKeys.FollowStats(blockerId));
-            memoryCache.Remove(CacheKeys.FollowStats(blockedId));
+            memoryCache.Remove(Keys.FollowStats(blockerId));
+            memoryCache.Remove(Keys.FollowStats(blockedId));
 
             return true;
         }
@@ -290,11 +301,11 @@ public class FollowService(
     public async Task<bool> UnblockUserAsync(string blockerId, string blockedId)
     {
         await using var context = await factory.CreateDbContextAsync();
-        var blocker = await context.Users
+        var blocker = await context.SchoolMembers
             .Include(u => u.BlockedUsers)
             .FirstOrDefaultAsync(u => u.Id == blockerId);
 
-        var blocked = await context.Users.FirstOrDefaultAsync(u => u.Id == blockedId);
+        var blocked = await context.SchoolMembers.FirstOrDefaultAsync(u => u.Id == blockedId);
 
         if (blocker == null || blocked == null)
         {
@@ -308,10 +319,14 @@ public class FollowService(
         }
 
         // 缓存失效（cache-aside）：删除整个屏蔽集合，下次读取时从数据库全量重建。
-        if (_redis != null)
+        if (_redis != null) try
         {
             var db = _redis.GetDatabase();
-            await db.KeyDeleteAsync(CacheKeys.UserBlocked(blockerId));
+            await db.KeyDeleteAsync(Keys.UserBlocked(blockerId));
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            logger.LogWarning("Relation cache unavailable ({ErrorType}); the database remains authoritative", ex.GetType().Name);
         }
 
         return true;
@@ -338,16 +353,20 @@ public class FollowService(
     // 私有辅助方法
     private async Task<int> GetFollowerCountAsync(string userId)
     {
-        if (_redis != null)
+        if (_redis != null) try
         {
             var db = _redis.GetDatabase();
-            var key = CacheKeys.UserFollowers(userId);
+            var key = Keys.UserFollowers(userId);
             var count = await db.SetLengthAsync(key);
 
             if (count > 0 || await db.KeyExistsAsync(key))
             {
                 return (int)count;
             }
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            logger.LogWarning("Relation cache unavailable ({ErrorType}); the database remains authoritative", ex.GetType().Name);
         }
 
         return await userRepo.GetFollowerCountAsync(userId);
@@ -355,10 +374,10 @@ public class FollowService(
 
     private async Task<int> GetFollowingCountAsync(string userId)
     {
-        if (_redis != null)
+        if (_redis != null) try
         {
             var db = _redis.GetDatabase();
-            var key = CacheKeys.UserFollowing(userId);
+            var key = Keys.UserFollowing(userId);
             var count = await db.SetLengthAsync(key);
 
             if (count > 0 || await db.KeyExistsAsync(key))
@@ -366,16 +385,20 @@ public class FollowService(
                 return (int)count;
             }
         }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            logger.LogWarning("Relation cache unavailable ({ErrorType}); the database remains authoritative", ex.GetType().Name);
+        }
 
         return await userRepo.GetFollowingCountAsync(userId);
     }
 
     private async Task<bool> IsFollowingAsync(string followerId, string followingId)
     {
-        if (_redis != null)
+        if (_redis != null) try
         {
             var db = _redis.GetDatabase();
-            var key = CacheKeys.UserFollowing(followerId);
+            var key = Keys.UserFollowing(followerId);
 
             if (await db.SetContainsAsync(key, followingId))
             {
@@ -387,16 +410,20 @@ public class FollowService(
                 return false;
             }
         }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            logger.LogWarning("Relation cache unavailable ({ErrorType}); the database remains authoritative", ex.GetType().Name);
+        }
 
         return await userRepo.IsFollowingAsync(followerId, followingId);
     }
 
     private async Task<bool> IsBlockedAsync(string blockerId, string blockedId)
     {
-        if (_redis != null)
+        if (_redis != null) try
         {
             var db = _redis.GetDatabase();
-            var key = CacheKeys.UserBlocked(blockerId);
+            var key = Keys.UserBlocked(blockerId);
 
             if (await db.SetContainsAsync(key, blockedId))
             {
@@ -407,6 +434,10 @@ public class FollowService(
             {
                 return false;
             }
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            logger.LogWarning("Relation cache unavailable ({ErrorType}); the database remains authoritative", ex.GetType().Name);
         }
 
         return await userRepo.IsBlockedAsync(blockerId, blockedId);

@@ -1,53 +1,15 @@
 import { apiClient } from './apiClient';
-import type {
-  UserDto,
-  UserCreateDto,
-  UserUpdateDto,
-  ChangePasswordRequest,
-  PagedResult,
-} from '../types';
+import type { PublicUserProfileDto, UserDto } from '../types';
 
+/** 只涉及当前学校的成员资料；登录标识与密码属于平台账号，见 accountService。 */
 export const userService = {
-  getUsers: (pageIndex?: number, pageSize?: number, keyword?: string) => {
-    const params = new URLSearchParams();
-    if (pageIndex !== undefined) params.append('PageIndex', pageIndex.toString());
-    if (pageSize !== undefined) params.append('PageSize', pageSize.toString());
-    if (keyword) params.append('Keyword', keyword);
-    return apiClient.get<PagedResult<UserDto>>(`/User?${params.toString()}`);
-  },
-
-  createUser: (data: UserCreateDto) =>
-    apiClient.post<UserDto>('/User', data),
-
-  getUser: (id: string) =>
-    apiClient.get<UserDto>(`/User/${id}`),
-
   getPublicProfile: (id: string) =>
-    apiClient.get<import('../types').PublicUserProfileDto>(`/User/public/${id}`),
-
-  updateUser: (id: string, data: UserUpdateDto) =>
-    apiClient.put<UserDto>(`/User/${id}`, data),
-
-  deleteUser: (id: string) =>
-    apiClient.delete<void>(`/User/${id}`),
+    apiClient.get<PublicUserProfileDto>(`/User/public/${id}`),
 
   getProfile: () =>
     apiClient.get<UserDto>('/User/profile'),
 
-  updateProfile: (data: UserUpdateDto) =>
+  /** avatar：附件地址；空字符串移除；null 保留。 */
+  updateProfile: (data: { name: string; info: string; avatar: string | null }) =>
     apiClient.put<UserDto>('/User/profile', data),
-
-  changePassword: (data: ChangePasswordRequest) =>
-    apiClient.put<void>('/User/password', data),
-
-  updatePushToken: (token: string) =>
-    apiClient.post<void>('/User/push-token', token),
-
-  searchUsers: (pageIndex?: number, pageSize?: number, keyword?: string) => {
-    const params = new URLSearchParams();
-    if (pageIndex !== undefined) params.append('PageIndex', pageIndex.toString());
-    if (pageSize !== undefined) params.append('PageSize', pageSize.toString());
-    if (keyword) params.append('Keyword', keyword);
-    return apiClient.get<PagedResult<UserDto>>(`/User/search?${params.toString()}`);
-  },
 };

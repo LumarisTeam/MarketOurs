@@ -17,7 +17,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ### Backend (.NET)
 
 ```bash
-# Run with SQLite (default, no Redis required)
+# Run with SQLite (default; anonymous reads work without Redis, signing in requires it)
 dotnet run --project api/MarketOurs.WebAPI/MarketOurs.WebAPI/
 
 # Build (note: the solution is the new .slnx format — there is no .sln file)
@@ -84,15 +84,17 @@ Three-layer architecture under `api/MarketOurs.WebAPI/`:
 
 ### Key Design Points
 
-**Database**: Defaults to SQLite (`Data.db`) locally; switches to PostgreSQL when the `SQL` env var is set. EF Core migrations run automatically on startup. `IDbContextFactory<MarketContext>` is used (not scoped DbContext directly).
+**Database**: Defaults to SQLite (`Data.db`) locally; switches to PostgreSQL when the `SQL` env var is set. Startup installs the schema only into an empty database; an existing database with pending migrations makes startup fail and must be upgraded stepwise with the `school-migrate` command (see `docs/multi-school/m1-isolation.md`). `IDbContextFactory<MarketContext>` is a scoped, school-bound factory: it refuses to create a context until `ISchoolContextAccessor` is bound, and business code must not bypass it.
 
 **Caching**: Two-tier — Redis (`IDistributedCache`) as primary, `IMemoryCache` (1000-item LRU) as local layer. Redis connection via `IConnectionMultiplexer` is also injected directly for advanced operations.
 
-**Authentication**: RSA-2048 JWT (20-min access token, 72-hour refresh token via `X-Refresh-Token` response header). OAuth2 via GitHub, Google, WeChat. Keys stored at `./app/keys/` and auto-rotate every 90 days (`RsaKeyManager`).
+**Authentication**: RSA-2048 JWT (20-min access token, 72-hour refresh token via `X-Refresh-Token` response header). Sessions are per school/account/platform, stored in Redis and re-checked against the database on every request, so signing in requires Redis (see `docs/multi-school/m2-accounts.md`). OAuth2 via GitHub, Google, WeChat. Keys stored at `./app/keys/` and auto-rotate every 90 days (`RsaKeyManager`).
 
 **Rate limiting**: Custom `RateLimitMiddleware` + IP blacklist controller. Data masking via `DataMaskingMiddleware`.
 
-**Like system**: Uses `ILockService` (distributed Redis locks) to prevent duplicate likes. Background service syncs Redis like counts back to the database.
+**Like system**: Uses `ILockService` (distributed Redis locks) to prevent duplicate likes. Reactions are saved as durable `school_events` and applied to the database by `SchoolEventBackgroundService`.
+
+**Multi-school**: School APIs live under `/v2/s/{slug}/` (contract: `docs/multi-school/m3-api-contract.md`); routes without a school serve only xauat. Cache keys must come from `SchoolKeys`. Background work goes through `school_events`, saved in the same transaction as the business write. New uploads need `PRIVATE_STORAGE_PROVIDER` (see `docs/multi-school/m3-business.md`). Creating a school is locked unless the deployment sets `SCHOOL_CREATION_APPROVAL`; `school-rollout` provides read-only release checks and a synthetic rehearsal (see `docs/multi-school/m5-m6-rollout.md`).
 
 **Service registration**: Done via extension methods `RegisterRepositoriesAndServices()` and `RegisterSecurityServices()` in `MarketOurs.WebAPI/Extensions/`.
 

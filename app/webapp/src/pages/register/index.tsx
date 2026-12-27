@@ -1,414 +1,101 @@
-import { useState, useEffect, useRef } from "react";
-import { useNavigate, Link } from "react-router";
+import { useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
+import type { RootState } from "@/stores";
 import { authService } from "@/services/authService";
-import { fileService } from "@/services/fileService";
-import { compressImage } from "@/services/imageCompression";
-import { toast } from "@/lib/toast";
-import { User, Mail, Lock, Loader2, ArrowRight, RefreshCw, Image, Camera } from "lucide-react";
-import { PasswordField } from "@/components/auth/PasswordField";
+import { extractUserMessage } from "@/services/errorCodes";
+import { safeInternalPath } from "@/multischool/scope";
+import { completeAuth } from "@/lib/authOutcome";
+import { isAccount, isStrongPassword } from "@/lib/credentials";
+import { DTO_LIMITS } from "@/lib/dtoValidation";
+import { useCountdown } from "@/hooks/useCountdown";
+import { AgreeTerms } from "@/components/auth/AgreeTerms";
+import { AuthCard, SubmitForm } from "@/components/auth/AuthCard";
+import { PasswordInput } from "@/components/auth/PasswordInput";
 import { SliderCaptcha } from "@/components/auth/SliderCaptcha";
-import { DTO_LIMITS, passwordLength, requiredMax } from "@/lib/dtoValidation";
+import { ErrorNote, Field } from "@/components/school/kit";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export default function RegisterPage() {
   const { t } = useTranslation();
+  const [query] = useSearchParams();
+  const navigate = useNavigate();
+  const { info } = useSelector((state: RootState) => state.school);
+  const authenticated = useSelector((state: RootState) => state.auth.isAuthenticated);
   const [name, setName] = useState("");
   const [account, setAccount] = useState("");
   const [password, setPassword] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState("");
-  const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  const [avatarPreview, setAvatarPreview] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [showAvatarOptions, setShowAvatarOptions] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [captcha, setCaptcha] = useState(false);
+  const [flowId, setFlowId] = useState("");
+  const [code, setCode] = useState("");
+  const [countdown, setCountdown] = useCountdown();
   const [error, setError] = useState("");
+  const next = safeInternalPath(query.get("next"));
 
-  // Registration steps
-  const [step, setStep] = useState<1 | 2>(1);
-  const [regToken, setRegToken] = useState("");
-  const [verificationCode, setVerificationCode] = useState("");
-  const [countdown, setCountdown] = useState(0);
-  const [showCaptcha, setShowCaptcha] = useState(false);
-  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  if (authenticated) return <Navigate to={next} replace />;
 
-  const navigate = useNavigate();
-  const galleryInputRef = useRef<HTMLInputElement>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
-  const [accountType, setAccountType] = useState<'email' | 'phone' | 'invalid'>('invalid');
-  const [isAccountDirty, setIsAccountDirty] = useState(false);
-  const [isPasswordDirty, setIsPasswordDirty] = useState(false);
-  const [isPasswordValid, setIsPasswordValid] = useState(false);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setInterval>;
-    if (countdown > 0) {
-      timer = setInterval(() => setCountdown(c => c - 1), 1000);
-    }
-    return () => clearInterval(timer);
-  }, [countdown]);
-
-  const generateRandomAvatar = () => {
-    const randomSeed = Math.random().toString(36).substring(7);
-    setAvatarUrl(`https://api.dicebear.com/9.x/avataaars/svg?seed=${randomSeed}`);
-    setAvatarFile(null);
-    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
-    setAvatarPreview("");
-    setShowAvatarOptions(false);
-  };
-
-  useEffect(() => {
-    generateRandomAvatar();
-  }, []);
-
-  const handleAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setShowAvatarOptions(false);
+  const start = async (captchaToken: string) => {
+    setCaptcha(false);
     setError("");
-    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
-    const previewUrl = URL.createObjectURL(file);
-    setAvatarFile(file);
-    setAvatarPreview(previewUrl);
-    setAvatarUrl("");
-    e.target.value = '';
-  };
-
-  const validateAccount = (value: string) => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const phoneRegex = /^1[3-9]\d{9}$/;
-    if (value.length > DTO_LIMITS.userAccountMax) {
-      setAccountType('invalid');
-      return false;
-    }
-    if (emailRegex.test(value)) { setAccountType('email'); return true; }
-    else if (phoneRegex.test(value)) { setAccountType('phone'); return true; }
-    else { setAccountType('invalid'); return false; }
-  };
-
-  const validatePassword = (value: string) => {
-    const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}$/;
-    const isValid = value.length <= DTO_LIMITS.userPasswordMax && passwordRegex.test(value);
-    setIsPasswordValid(isValid);
-    return isValid;
-  };
-
-  const handleAccountChange = (value: string) => {
-    setAccount(value);
-    setIsAccountDirty(true);
-    validateAccount(value);
-  };
-
-  const handlePasswordChange = (value: string) => {
-    setPassword(value);
-    setIsPasswordDirty(true);
-    validatePassword(value);
-  };
-
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!agreedToTerms) {
-      toast.error(t("auth.must_agree_terms"));
-      setIsLoading(true);
-      setIsLoading(false);
-      return;
-    }
-    setIsLoading(true);
-    setError("");
-    const nameError = requiredMax(name, DTO_LIMITS.userNameMax, t("validation.user_name_required"), t("validation.user_name_too_long", { max: DTO_LIMITS.userNameMax }));
-    const accountError = requiredMax(account, DTO_LIMITS.userAccountMax, t("validation.account_required"), t("validation.account_too_long", { max: DTO_LIMITS.userAccountMax }));
-    const passwordError = passwordLength(password, t("validation.password_required"), t("validation.password_too_short", { min: DTO_LIMITS.userPasswordMin }), t("validation.password_too_long", { max: DTO_LIMITS.userPasswordMax }));
-    if (nameError || accountError || passwordError || accountType === 'invalid' || !isPasswordValid) {
-      setError(nameError || accountError || passwordError || t("auth.error_registration_failed"));
-      setIsLoading(false);
-      return;
-    }
     try {
-      let avatar = avatarUrl;
-      if (avatarFile) {
-        const compressed = await compressImage(avatarFile, { quality: 0.85, maxWidth: 512, maxHeight: 512 });
-        const uploadResponse = await fileService.uploadAvatar(compressed);
-        if (uploadResponse.data) avatar = uploadResponse.data;
-      }
-      const response = await authService.register({ name, account, password, avatar });
-      if (response.data) {
-        setRegToken(response.data);
-        setShowCaptcha(true);
-      }
-    } catch (err: any) {
-      setError(err.message || t("auth.error_registration_failed"));
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleResendCode = async () => {
-    if (countdown > 0 || !regToken) return;
-    setShowCaptcha(true);
-  };
-
-  const handleCaptchaVerified = async (captchaToken: string) => {
-    setShowCaptcha(false);
-    setIsLoading(true);
-    try {
-      await authService.sendRegistrationCode(regToken, captchaToken);
-      setStep(2);
+      setFlowId((await authService.register({ account: account.trim(), password, name: name.trim(), captchaToken })).data.flowId);
       setCountdown(60);
-    } catch (err: any) {
-      setError(err.message || t("auth.error_registration_failed"));
-    } finally {
-      setIsLoading(false);
+    } catch (failure) {
+      setError(extractUserMessage(failure, t("auth.error_registration_failed")));
     }
   };
 
-  const handleVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsLoading(true);
+  const verify = async () => {
     setError("");
     try {
-      await authService.verifyRegistration({ registrationToken: regToken, code: verificationCode });
-      toast.success(t("auth.register_success"));
-      navigate("/login");
-    } catch (err: any) {
-      setError(err.message || t("auth.error_registration_failed"));
-    } finally {
-      setIsLoading(false);
+      completeAuth((await authService.verifyRegistration({ flowId, account: account.trim(), code: code.trim() })).data, navigate, next);
+    } catch (failure) {
+      setError(extractUserMessage(failure, t("auth.error_registration_failed")));
     }
   };
 
   return (
-    <div className="mx-auto max-w-md py-8 sm:py-12 px-4">
-      <div className="glass-card rounded-3xl p-6 sm:p-8 space-y-7 animate-in fade-in zoom-in-95 duration-500">
-        {/* Header */}
-        <div className="text-center space-y-2">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary shadow-md shadow-primary/20">
-            <span className="text-xl font-bold text-primary-foreground">M</span>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            {step === 1 ? t("auth.create_account") : t("auth.verification")}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {step === 1 ? t("auth.join_community") : t("auth.verification_instruction")}
-          </p>
-        </div>
-
-        {error && (
-          <div className="rounded-2xl bg-destructive/10 p-4 text-sm font-medium text-destructive animate-in fade-in zoom-in-95 duration-300">
-            {error}
-          </div>
-        )}
-
-        {step === 1 ? (
-          <form onSubmit={handleRegister} className="space-y-5">
-            {/* Avatar */}
-            <div className="flex flex-col items-center space-y-3">
-              <Popover open={showAvatarOptions} onOpenChange={setShowAvatarOptions}>
-                <PopoverTrigger
-                  render={
-                    <button type="button" className="group relative cursor-pointer">
-                      <Avatar className="h-24 w-24 rounded-full ring-4 ring-primary/20 shadow-xl transition-transform group-hover:scale-105">
-                        <AvatarImage src={avatarPreview || avatarUrl} />
-                        <AvatarFallback className="text-2xl bg-primary/10 text-primary">
-                          {name ? name.slice(0, 2).toUpperCase() : "?"}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="absolute -right-1 -bottom-1 flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white shadow-lg transition-all">
-                        <RefreshCw size={14} />
-                      </span>
-                    </button>
-                  }
-                />
-                <PopoverContent className="w-48 rounded-2xl p-1.5" align="center">
-                  <button
-                    type="button"
-                    onClick={generateRandomAvatar}
-                    className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-muted transition-colors"
-                  >
-                    <RefreshCw size={16} className="text-primary" />
-                    {t("auth.random_avatar") || "随机生成"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => galleryInputRef.current?.click()}
-                    className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-muted transition-colors"
-                  >
-                    <Image size={16} className="text-primary" />
-                    {t("auth.pick_from_gallery") || "从相册选择"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => cameraInputRef.current?.click()}
-                    className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-muted transition-colors"
-                  >
-                    <Camera size={16} className="text-primary" />
-                    {t("auth.take_photo") || "拍照"}
-                  </button>
-                </PopoverContent>
-              </Popover>
-              <p className="text-xs text-muted-foreground font-medium">
-                {t("auth.click_to_change_avatar") || "点击头像更换"}
-              </p>
-              <input ref={galleryInputRef} type="file" accept="image/*" onChange={handleAvatarFile} className="hidden" />
-              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handleAvatarFile} className="hidden" />
-            </div>
-
-            <div className="space-y-4">
-              {/* Name */}
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium ml-1">{t("auth.display_name")}</label>
-                <div className="relative">
-                  <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" size={16} />
-                  <Input
-                    type="text"
-                    placeholder={t("auth.display_name_placeholder")}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    maxLength={DTO_LIMITS.userNameMax}
-                    className="h-11 rounded-2xl pl-10"
-                    required
-                  />
-                </div>
+    <AuthCard title={flowId ? t("auth.verification") : t("auth.create_account")} subtitle={flowId ? undefined : t("auth.join_community")}>
+      {info && !flowId && <p className="rounded-2xl bg-muted/50 px-4 py-3 text-sm">{t(`school.join_policy.${info.joinPolicy}`)}</p>}
+      <ErrorNote error={error} />
+      {flowId ? (
+        <SubmitForm onSubmit={verify}>
+          {(busy) => (
+            <>
+              <p className="text-center text-sm">{t("auth.verification_code_sent_to")} <span className="font-medium text-primary">{account}</span></p>
+              <Field label={t("auth.verification_code")} value={code} onChange={setCode} inputMode="numeric" maxLength={6} required />
+              <Button type="submit" size="lg" className="w-full rounded-2xl" disabled={busy || code.trim().length < 4}>{t("auth.verify_and_complete")}</Button>
+              <div className="flex justify-between">
+                <Button type="button" variant="ghost" onClick={() => setFlowId("")}>{t("auth.back_to_registration")}</Button>
+                <Button type="button" variant="ghost" disabled={countdown > 0} onClick={() => setCaptcha(true)}>
+                  {countdown > 0 ? t("auth.resend_code_in", { count: countdown }) : t("auth.resend_code_action")}
+                </Button>
               </div>
-
-              {/* Account */}
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium ml-1">{t("auth.account")}</label>
-                <div className="relative">
-                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" size={16} />
-                  <Input
-                    type="text"
-                    placeholder={t("auth.account_placeholder")}
-                    value={account}
-                    onChange={(e) => handleAccountChange(e.target.value)}
-                    maxLength={DTO_LIMITS.userAccountMax}
-                    className={`h-11 rounded-2xl pl-10 ${isAccountDirty && accountType === 'invalid' ? 'border-destructive focus-visible:ring-destructive/20' : ''}`}
-                    required
-                  />
-                </div>
-                {isAccountDirty && accountType === 'invalid' && (
-                  <p className="text-xs text-destructive ml-1">{t("auth.invalid_account")}</p>
-                )}
-              </div>
-
-              {/* Password */}
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium ml-1">{t("auth.password")}</label>
-                <PasswordField
-                  icon={<Lock size={16} />}
-                  placeholder={t("auth.password_placeholder")}
-                  value={password}
-                  onChange={(e) => handlePasswordChange(e.target.value)}
-                  maxLength={DTO_LIMITS.userPasswordMax}
-                  className={`h-11 rounded-2xl pl-10 ${isPasswordDirty && !isPasswordValid ? 'border-destructive focus-visible:ring-destructive/20' : ''}`}
-                  required
-                />
-                {isPasswordDirty && !isPasswordValid && (
-                  <p className="text-xs text-destructive ml-1">{t("auth.invalid_password")}</p>
-                )}
-                <p className="text-[10px] text-muted-foreground ml-1 leading-tight">
-                  {t("auth.password_requirement")}
-                </p>
-              </div>
-            </div>
-
-            {/* Agreement checkbox */}
-            <div className="flex items-start gap-2">
-              <Checkbox
-                id="terms-register"
-                checked={agreedToTerms}
-                onCheckedChange={setAgreedToTerms}
-                className="mt-0.5"
-              />
-              <label htmlFor="terms-register" className="text-xs text-muted-foreground leading-relaxed">
-                {t("auth.agree_to_terms_prefix")}{" "}
-                <Link to="/terms" target="_blank" className="font-medium text-primary hover:underline">
-                  {t("legal.terms")}
-                </Link>{" "}
-                {t("auth.and")}{" "}
-                <Link to="/privacy" target="_blank" className="font-medium text-primary hover:underline">
-                  {t("legal.privacy")}
-                </Link>
-              </label>
-            </div>
-
-            <Button
-              type="submit"
-              disabled={isLoading || accountType === 'invalid' || !isPasswordValid || !agreedToTerms}
-              size="lg"
-              className="w-full rounded-2xl font-semibold shadow-md shadow-primary/20 gap-2"
-            >
-              {isLoading ? <Loader2 className="animate-spin" size={18} /> : <>{t("auth.signup")} <ArrowRight size={18} /></>}
-            </Button>
-          </form>
-        ) : (
-          /* Verification step */
-          <form onSubmit={handleVerify} className="space-y-5">
-            <p className="text-sm text-center font-medium">
-              {t("auth.verification_code_sent_to")}{" "}
-              <span className="text-primary">{account}</span>
-            </p>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium ml-1">{t("auth.verification_code")}</label>
-              <Input
-                type="text"
-                placeholder="------"
-                value={verificationCode}
-                onChange={(e) => setVerificationCode(e.target.value)}
-                className="h-12 rounded-2xl text-center text-2xl tracking-[0.5em] font-bold"
-                maxLength={6}
-                required
-              />
-            </div>
-            <div className="text-center">
-              <Button
-                type="button"
-                variant="link"
-                onClick={handleResendCode}
-                disabled={isLoading || countdown > 0}
-              >
-                {countdown > 0
-                  ? t("auth.resend_code_in", { count: countdown })
-                  : t("auth.resend_code")}
-              </Button>
-            </div>
-            <Button
-              type="submit"
-              disabled={isLoading || verificationCode.length < 4}
-              size="lg"
-              className="w-full rounded-2xl font-semibold shadow-md shadow-primary/20 gap-2"
-            >
-              {isLoading ? <Loader2 className="animate-spin" size={18} /> : <>{t("auth.verify_and_complete")} <ArrowRight size={18} /></>}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setStep(1)}
-              className="w-full rounded-xl"
-            >
-              {t("auth.back_to_registration")}
-            </Button>
-          </form>
-        )}
-
-        <div className="text-center">
-          <p className="text-sm text-muted-foreground">
-            {t("auth.already_have_account")}{" "}
-            <Link to="/login" className="font-semibold text-primary hover:underline">{t("auth.signin")}</Link>
-          </p>
-        </div>
-      </div>
-
-      {showCaptcha && (
-        <SliderCaptcha
-          scene="register"
-          account={account}
-          onVerify={handleCaptchaVerified}
-          onCancel={() => setShowCaptcha(false)}
-        />
+            </>
+          )}
+        </SubmitForm>
+      ) : (
+        <SubmitForm onSubmit={async () => setCaptcha(true)}>
+          {(busy) => (
+            <>
+              <Field label={t("auth.display_name")} value={name} onChange={setName} maxLength={DTO_LIMITS.userNameMax} required />
+              <Field label={t("auth.account")} value={account} onChange={setAccount} maxLength={DTO_LIMITS.userAccountMax} autoComplete="username"
+                placeholder={t("auth.account_placeholder")} hint={account && !isAccount(account) ? t("auth.invalid_account") : undefined} required />
+              <PasswordInput label={t("auth.password")} value={password} onChange={setPassword} autoComplete="new-password" hint={t("auth.password_requirement")}
+                invalid={password && !isStrongPassword(password) ? t("auth.invalid_password") : undefined} />
+              <AgreeTerms checked={agreed} onChange={setAgreed} />
+              <Button type="submit" size="lg" className="w-full rounded-2xl" disabled={busy || !agreed || !name.trim() || !isAccount(account) || !isStrongPassword(password)}>{t("auth.signup")}</Button>
+            </>
+          )}
+        </SubmitForm>
       )}
-    </div>
+      <p className="text-center text-sm text-muted-foreground">
+        {t("auth.already_have_account")}{" "}
+        <Link to={`/login?${new URLSearchParams({ next })}`} className="font-semibold text-primary hover:underline">{t("auth.signin")}</Link>
+      </p>
+      {captcha && <SliderCaptcha scene="register" account={account} onVerify={(token) => void start(token)} onCancel={() => setCaptcha(false)} />}
+    </AuthCard>
   );
 }

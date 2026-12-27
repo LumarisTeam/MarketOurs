@@ -1,4 +1,5 @@
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Configs;
@@ -36,6 +37,7 @@ public class CacheResilienceIntegrationTests : IntegrationTestBase
             .Options;
         services.AddSingleton<IDbContextFactory<MarketContext>>(new TestDbContextFactory(options));
         services.AddScoped<IUserRepo, UserRepo>();
+        services.AddSingleton(new HotListConfig { MaxPostAge = TimeSpan.FromDays(30) });
         services.AddScoped<IPostRepo, PostRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
 
@@ -56,6 +58,7 @@ public class CacheResilienceIntegrationTests : IntegrationTestBase
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IPostService, PostService>();
 
+        services.AddOfflineLegacyTestDependencies();
         _serviceProvider = services.BuildServiceProvider();
         _postService = _serviceProvider.GetRequiredService<IPostService>();
         _postRepo = _serviceProvider.GetRequiredService<IPostRepo>();
@@ -71,15 +74,15 @@ public class CacheResilienceIntegrationTests : IntegrationTestBase
     [TearDown]
     public async Task TearDown()
     {
-        await _serviceProvider.DisposeAsync();
-        _redis.Dispose();
+        if (_serviceProvider != null) await _serviceProvider.DisposeAsync();
+        _redis?.Dispose();
     }
 
     private async Task<(UserModel user, PostModel post)> SeedAsync()
     {
         var user = new UserModel { Name = "CacheUser", Email = "cache@test.com", Password = "hash", IsActive = true };
         await _userRepo.CreateAsync(user);
-        var post = new PostModel { Title = "Cache Post", Content = "Original Content", UserId = user.Id };
+        var post = new PostModel { Title = "Cache Post", Content = "Original Content", UserId = user.Id, IsReview = true };
         await _postRepo.CreateAsync(post);
         return (user, post);
     }
@@ -90,15 +93,16 @@ public class CacheResilienceIntegrationTests : IntegrationTestBase
         var (_, post) = await SeedAsync();
         var cache = _serviceProvider.GetRequiredService<IDistributedCache>();
 
-        // Ensure both caches empty
-        await cache.RemoveAsync(CacheKeys.PostDist(post.Id));
+        // Ensure both caches empty.
+        _serviceProvider.GetRequiredService<IMemoryCache>().Remove(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostMem(post.Id));
+        await cache.RemoveAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostDist(post.Id));
 
         var result = await _postService.GetByIdAsync(post.Id);
         Assert.That(result, Is.Not.Null);
         Assert.That(result!.Title, Is.EqualTo("Cache Post"));
 
         // Distributed cache should now be populated
-        var distCached = await cache.GetStringAsync(CacheKeys.PostDist(post.Id));
+        var distCached = await cache.GetStringAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostDist(post.Id));
         Assert.That(distCached, Is.Not.Null, "Redis cache should be populated after DB fallback");
     }
 
@@ -107,12 +111,11 @@ public class CacheResilienceIntegrationTests : IntegrationTestBase
     {
         var (_, post) = await SeedAsync();
 
-        // Prime the cache
-        await _postService.GetByIdAsync(post.Id);
-
-        // Update
+        // Prime the reviewed public cache; use the existing admin update
+        // path so this test measures invalidation, not pending moderation.
+        Assert.That(await _postService.GetByIdAsync(post.Id), Is.Not.Null);
         await _postService.UpdateAsync(post.Id, new PostUpdateDto
-            { Title = "Updated Title", Content = "New Content" });
+            { Title = "Updated Title", Content = "New Content" }, isAdmin: true);
 
         // Next read should reflect update (cache was invalidated)
         var result = await _postService.GetByIdAsync(post.Id);
@@ -125,8 +128,8 @@ public class CacheResilienceIntegrationTests : IntegrationTestBase
     {
         var (_, post) = await SeedAsync();
 
-        // Prime the cache
-        await _postService.GetByIdAsync(post.Id);
+        // Prime the reviewed public cache before deletion.
+        Assert.That(await _postService.GetByIdAsync(post.Id), Is.Not.Null);
 
         // Delete
         await _postService.DeleteAsync(post.Id);
@@ -141,13 +144,13 @@ public class CacheResilienceIntegrationTests : IntegrationTestBase
     {
         var (_, post) = await SeedAsync();
 
-        // Prime distributed cache
-        await _postService.GetByIdAsync(post.Id);
-
-        // Manually expire the Redis key
+        Assert.That(await _postService.GetByIdAsync(post.Id), Is.Not.Null);
         var db = _redis.GetDatabase();
-        await db.KeyExpireAsync(CacheKeys.PostDist(post.Id), TimeSpan.FromMilliseconds(1));
-        await Task.Delay(10); // Let it expire
+        Assert.That(await db.KeyExistsAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostDist(post.Id)), Is.True);
+        _serviceProvider.GetRequiredService<IMemoryCache>().Remove(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostMem(post.Id));
+        Assert.That(await db.KeyExpireAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostDist(post.Id), TimeSpan.FromMilliseconds(1)), Is.True);
+        await Task.Delay(10);
+        Assert.That(await db.KeyExistsAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostDist(post.Id)), Is.False);
 
         // Should still return data (fallback to DB)
         var result = await _postService.GetByIdAsync(post.Id);
@@ -160,37 +163,12 @@ public class CacheResilienceIntegrationTests : IntegrationTestBase
     {
         var (_, post) = await SeedAsync();
 
-        // Flush all caches to force cache miss
-        _redis.GetDatabase().Execute("FLUSHDB");
-        var memCache = _serviceProvider.GetRequiredService<IMemoryCache>();
-        // Reset memory cache by getting a fresh service scope
-        await _serviceProvider.DisposeAsync();
+        // No provider rebuild or leaked second Redis connection is needed:
+        // clear the real L1 and the exact distributed key on this fixture.
+        _serviceProvider.GetRequiredService<IMemoryCache>().Remove(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostMem(post.Id));
+        await _serviceProvider.GetRequiredService<IDistributedCache>().RemoveAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostDist(post.Id));
 
-        // Rebuild service with fresh caches
-        var services = new ServiceCollection();
-        var options = new DbContextOptionsBuilder<MarketContext>()
-            .UseNpgsql(TestAssemblySetup.DbConnectionString).Options;
-        services.AddSingleton<IDbContextFactory<MarketContext>>(new TestDbContextFactory(options));
-        services.AddScoped<IUserRepo, UserRepo>();
-        services.AddScoped<IPostRepo, PostRepo>();
-        services.AddScoped<ICommentRepo, CommentRepo>();
-        _redis = CreateRedisConnection();
-        _redis.GetDatabase().Execute("FLUSHDB");
-        services.AddSingleton(_redis);
-        services.AddSingleton<IEnumerable<IConnectionMultiplexer>>([_redis]);
-        services.AddScoped<ILockService, RedisLockService>();
-        services.AddSingleton<LikeMessageQueue>();
-        services.AddScoped<ILikeManager, LikeManager>();
-        services.AddMemoryCache(o => o.SizeLimit = 1000);
-        services.AddStackExchangeRedisCache(o => o.Configuration = TestAssemblySetup.RedisConnectionString);
-        services.AddSingleton<ILoggerFactory, NullLoggerFactory>();
-        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
-        services.AddSingleton(new Mock<IEmailService>().Object);
-        services.AddScoped<IUserService, UserService>();
-        services.AddScoped<IPostService, PostService>();
-        _serviceProvider = services.BuildServiceProvider();
-        _postService = _serviceProvider.GetRequiredService<IPostService>();
-
+        // The existing provider, real cache and Redis remain in use.
         // Fire 30 concurrent requests for the same post ID
         var tasks = Enumerable.Range(0, 30).Select(_ => _postService.GetByIdAsync(post.Id));
         var results = await Task.WhenAll(tasks);
@@ -207,15 +185,15 @@ public class CacheResilienceIntegrationTests : IntegrationTestBase
         var user = new UserModel { Name = "U", Email = "hot@test.com", Password = "h", IsActive = true };
         await _userRepo.CreateAsync(user);
         await _postRepo.CreateAsync(new PostModel
-            { Title = "Hot Post", Content = "c", UserId = user.Id, Watch = 999 });
+            { Title = "Hot Post", Content = "c", UserId = user.Id, Watch = 999, IsReview = true });
 
-        // Prime cache
-        await _postService.GetHotAsync();
-
-        // Expire distributed cache key
+        Assert.That(await _postService.GetHotAsync(), Is.Not.Empty);
         var db = _redis.GetDatabase();
-        await db.KeyExpireAsync(CacheKeys.HotPostsDist(10), TimeSpan.FromMilliseconds(1));
+        Assert.That(await db.KeyExistsAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).HotPostsDist(10)), Is.True);
+        _serviceProvider.GetRequiredService<IMemoryCache>().Remove(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).HotPostsMem(10));
+        Assert.That(await db.KeyExpireAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).HotPostsDist(10), TimeSpan.FromMilliseconds(1)), Is.True);
         await Task.Delay(10);
+        Assert.That(await db.KeyExistsAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).HotPostsDist(10)), Is.False);
 
         // Should rebuild from DB without error
         var result = await _postService.GetHotAsync();
@@ -224,6 +202,6 @@ public class CacheResilienceIntegrationTests : IntegrationTestBase
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

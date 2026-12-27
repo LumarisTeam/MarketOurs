@@ -30,13 +30,13 @@ public class AdminRepo(
     public async Task<int> GetTotalUsersAsync()
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();
-        return await context.Users.CountAsync();
+        return await CurrentMember.Accounts(context).CountAsync();
     }
 
     public async Task<int> GetActiveUsersAsync()
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();
-        return await context.Users.CountAsync(user => user.IsActive);
+        return await CurrentMember.Accounts(context).CountAsync(user => user.IsActive);
     }
 
     public async Task<int> GetTotalPostsAsync()
@@ -54,12 +54,13 @@ public class AdminRepo(
     public async Task<UserModel?> GetUserByIdAsync(string id)
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();
-        return await context.Users.FirstOrDefaultAsync(item => item.Id == id);
+        return await CurrentMember.Accounts(context, id).FirstOrDefaultAsync();
     }
 
     public async Task UpdateUserAsync(UserModel user)
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();
+        await CurrentMember.RequireAccountAsync(context, user.Id);
         context.Users.Update(user);
         await context.SaveChangesAsync();
     }
@@ -81,7 +82,7 @@ public class AdminRepo(
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();
 
-        var counts = await context.Users
+        var counts = await CurrentMember.Accounts(context)
             .Where(user => user.CreatedAt >= startDate && user.CreatedAt < endDate.AddDays(1))
             .GroupBy(user => user.CreatedAt.Date)
             .Select(group => new { group.Key, Count = group.Count() })
@@ -94,7 +95,7 @@ public class AdminRepo(
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();
 
-        var recentUsers = await context.Users
+        var recentUsers = await CurrentMember.Accounts(context)
             .OrderByDescending(user => user.CreatedAt)
             .Take(3)
             .Select(user => new
@@ -108,7 +109,6 @@ public class AdminRepo(
             .ToListAsync();
 
         var recentPosts = await context.Posts
-            .Include(post => post.User)
             .OrderByDescending(post => post.CreatedAt)
             .Take(3)
             .Select(post => new
@@ -116,7 +116,7 @@ public class AdminRepo(
                 Id = $"post-{post.Id}",
                 Type = "post",
                 Title = "新帖子发布",
-                Description = $"{post.User.Name} 发布了《{post.Title}》",
+                Description = $"{post.Member.Name} 发布了《{post.Title}》",
                 Timestamp = post.CreatedAt
             })
             .ToListAsync();

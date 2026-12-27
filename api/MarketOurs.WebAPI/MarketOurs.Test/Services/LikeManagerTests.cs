@@ -34,6 +34,11 @@ public class LikeManagerTests
         _mockLogger = new Mock<ILogger<LikeManager>>();
 
         _mockRedis.Setup(r => r.GetDatabase(It.IsAny<int>(), It.IsAny<object>())).Returns(_mockDatabase.Object);
+        _mockDatabase.Setup(db => db.ScriptEvaluateAsync(
+                It.Is<string>(script => script.Contains("-- like-touch")), It.IsAny<RedisKey[]>(),
+                It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync(RedisResult.Create((RedisValue)1));
+
         var redisList = new List<IConnectionMultiplexer> { _mockRedis.Object };
 
         // Default lock success
@@ -66,8 +71,10 @@ public class LikeManagerTests
         // Arrange
         var postId = "post1";
         var key = CacheKeys.PostLikes(postId);
-        _mockDatabase.Setup(db => db.KeyExistsAsync(key, It.IsAny<CommandFlags>())).ReturnsAsync(true);
-        _mockDatabase.Setup(db => db.SetLengthAsync(key, It.IsAny<CommandFlags>())).ReturnsAsync(42);
+        _mockDatabase.Setup(db => db.ScriptEvaluateAsync(
+                It.Is<string>(script => script.Contains("-- like-count")),
+                It.Is<RedisKey[]>(keys => keys[0] == key), It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync(RedisResult.Create((RedisValue)42));
 
         // Act
         var result = await _likeManager.GetPostLikesAsync(postId, 10);
@@ -82,7 +89,10 @@ public class LikeManagerTests
         // Arrange
         var postId = "post1";
         var key = CacheKeys.PostLikes(postId);
-        _mockDatabase.Setup(db => db.KeyExistsAsync(key, It.IsAny<CommandFlags>())).ReturnsAsync(false);
+        _mockDatabase.Setup(db => db.ScriptEvaluateAsync(
+                It.Is<string>(script => script.Contains("-- like-count")),
+                It.Is<RedisKey[]>(keys => keys[0] == key), It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync(RedisResult.Create((RedisValue)(-1)));
 
         // Act
         var result = await _likeManager.GetPostLikesAsync(postId, 10);
@@ -103,7 +113,7 @@ public class LikeManagerTests
         _mockDatabase.Setup(db => db.KeyExistsAsync(It.IsAny<RedisKey>(), It.IsAny<CommandFlags>())).ReturnsAsync(true);
         // Lua 脚本返回: isMember=1 (已添加), likeCount=5, dislikeCount=2, oppositeRemoved=0
         _mockDatabase.Setup(db => db.ScriptEvaluateAsync(
-                It.IsAny<string>(), It.IsAny<RedisKey[]>(), It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+                It.Is<string>(script => script.Contains("-- like-toggle")), It.IsAny<RedisKey[]>(), It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
             .ReturnsAsync(CreateToggleResult(1, 5, 2, 0));
 
         // Act
@@ -129,7 +139,7 @@ public class LikeManagerTests
         _mockDatabase.Setup(db => db.KeyExistsAsync(It.IsAny<RedisKey>(), It.IsAny<CommandFlags>())).ReturnsAsync(true);
         // Lua 脚本返回: isMember=0 (已移除), likeCount=4, dislikeCount=2, oppositeRemoved=0
         _mockDatabase.Setup(db => db.ScriptEvaluateAsync(
-                It.IsAny<string>(), It.IsAny<RedisKey[]>(), It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+                It.Is<string>(script => script.Contains("-- like-toggle")), It.IsAny<RedisKey[]>(), It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
             .ReturnsAsync(CreateToggleResult(0, 4, 2, 0));
 
         // Act
@@ -158,7 +168,7 @@ public class LikeManagerTests
         _mockDatabase.Setup(db => db.KeyExistsAsync(It.IsAny<RedisKey>(), It.IsAny<CommandFlags>())).ReturnsAsync(true);
         // Lua 脚本返回: isMember=1 (已添加), likeCount=5, dislikeCount=1, oppositeRemoved=1 (从点踩中移除)
         _mockDatabase.Setup(db => db.ScriptEvaluateAsync(
-                It.IsAny<string>(), It.IsAny<RedisKey[]>(), It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+                It.Is<string>(script => script.Contains("-- like-toggle")), It.IsAny<RedisKey[]>(), It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
             .ReturnsAsync(CreateToggleResult(1, 5, 1, 1));
 
         // Act
@@ -184,6 +194,8 @@ public class LikeManagerTests
         // Act & Assert
         var ex = Assert.ThrowsAsync<ResourceAccessException>(() => _likeManager.SetPostLikeAsync("post1", "user1"));
         Assert.That(ex.Message, Does.Contain("操作过于频繁"));
+        Assert.That(ex.ErrorCode, Is.EqualTo(ErrorCode.LikeTooFrequent));
+        Assert.That(ex.HttpStatusCode, Is.EqualTo(429));
         _mockQueue.Verify(q => q.EnqueueAsync(It.IsAny<LikeMessage>()), Times.Never);
     }
 
@@ -195,11 +207,17 @@ public class LikeManagerTests
         var userId = "user1";
         var likeKey = CacheKeys.PostLikes(postId);
 
-        _mockDatabase.Setup(db => db.KeyExistsAsync(likeKey, It.IsAny<CommandFlags>())).ReturnsAsync(false);
-        _mockDatabase.Setup(db => db.KeyExistsAsync(CacheKeys.PostDislikes(postId), It.IsAny<CommandFlags>())).ReturnsAsync(true);
+        _mockDatabase.Setup(db => db.ScriptEvaluateAsync(
+                It.Is<string>(script => script.Contains("-- like-touch")),
+                It.Is<RedisKey[]>(keys => keys[0] == likeKey), It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync(RedisResult.Create((RedisValue)0));
+        _mockDatabase.Setup(db => db.ScriptEvaluateAsync(
+                It.Is<string>(script => script.Contains("-- like-initialize")), It.IsAny<RedisKey[]>(),
+                It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync(RedisResult.Create((RedisValue)1));
         // Lua 脚本返回
         _mockDatabase.Setup(db => db.ScriptEvaluateAsync(
-                It.IsAny<string>(), It.IsAny<RedisKey[]>(), It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+                It.Is<string>(script => script.Contains("-- like-toggle")), It.IsAny<RedisKey[]>(), It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
             .ReturnsAsync(CreateToggleResult(1, 5, 2, 0));
 
         var dbUsers = new List<UserModel> { new() { Id = "user2" } };
@@ -212,17 +230,27 @@ public class LikeManagerTests
         Assert.That(result.IsLiked, Is.True);
         Assert.That(result.LikeCount, Is.EqualTo(5));
         _mockPostRepo.Verify(r => r.GetLikeUsersAsync(postId), Times.Once);
-        _mockDatabase.Verify(db => db.SetAddAsync(likeKey, It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()), Times.Once);
+        _mockDatabase.Verify(db => db.ScriptEvaluateAsync(
+            It.Is<string>(script => script.Contains("-- like-initialize")),
+            It.Is<RedisKey[]>(keys => keys[0] == likeKey && keys[1] == likeKey + ":known-empty"),
+            It.Is<RedisValue[]>(args => args.Length == 2 && args[1] == "user2"),
+            It.IsAny<CommandFlags>()), Times.Once);
     }
 
     [Test]
     public async Task GetPostCountsBatchAsync_ShouldReturnRedisCountsOrFallback()
     {
         var postIds = new[] { "post1", "post2" };
-        _mockDatabase.Setup(db => db.SetLengthAsync(CacheKeys.PostLikes("post1"), It.IsAny<CommandFlags>()))
-            .ReturnsAsync(8);
-        _mockDatabase.Setup(db => db.SetLengthAsync(CacheKeys.PostLikes("post2"), It.IsAny<CommandFlags>()))
-            .ReturnsAsync(0);
+        _mockDatabase.Setup(db => db.ScriptEvaluateAsync(
+                It.Is<string>(script => script.Contains("-- like-count")),
+                It.Is<RedisKey[]>(keys => keys[0] == CacheKeys.PostLikes("post1")),
+                It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync(RedisResult.Create((RedisValue)8));
+        _mockDatabase.Setup(db => db.ScriptEvaluateAsync(
+                It.Is<string>(script => script.Contains("-- like-count")),
+                It.Is<RedisKey[]>(keys => keys[0] == CacheKeys.PostLikes("post2")),
+                It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync(RedisResult.Create((RedisValue)(-1)));
 
         var result = await _likeManager.GetPostCountsBatchAsync(
             postIds,

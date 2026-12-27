@@ -8,6 +8,8 @@ using Polly.Retry;
 
 namespace MarketOurs.DataAPI.Services;
 
+public enum EmailOutcome { Accepted, Rejected, Unknown }
+
 public interface IEmailService
 {
     /// <summary>
@@ -19,6 +21,21 @@ public interface IEmailService
     /// <param name="isHtml">是否为HTML格式</param>
     /// <returns>发送结果</returns>
     Task<bool> SendEmailAsync(string to, string subject, string body, bool isHtml = false);
+
+    /// <summary>
+    /// 单次交付并区分结果：明确接收、明确拒绝（可重试）或结果不明（不得自动重发）。
+    /// </summary>
+    async Task<EmailOutcome> DeliverAsync(string to, string subject, string body)
+    {
+        try
+        {
+            return await SendEmailAsync(to, subject, body) ? EmailOutcome.Accepted : EmailOutcome.Rejected;
+        }
+        catch (Exception)
+        {
+            return EmailOutcome.Unknown;
+        }
+    }
 
     /// <summary>
     /// 使用模板发送邮件
@@ -59,6 +76,35 @@ public class EmailService(
             logger.LogError(ex, "邮件模板渲染失败，收件人: {To}, 主题: {Subject}", to, subject);
             return false;
         }
+    }
+
+    /// <inheritdoc/>
+    public async Task<EmailOutcome> DeliverAsync(string to, string subject, string body)
+    {
+        if (string.IsNullOrEmpty(emailConfig.Host) || string.IsNullOrEmpty(emailConfig.Password) || string.IsNullOrEmpty(emailConfig.Email)) return EmailOutcome.Rejected;
+        var message = new MimeMessage { Subject = subject, Body = new BodyBuilder { TextBody = body }.ToMessageBody() };
+        var submitted = false;
+        using var client = new SmtpClient();
+        try
+        {
+            message.From.Add(new MailboxAddress("", emailConfig.Email));
+            message.To.Add(new MailboxAddress("", to));
+            await client.ConnectAsync(emailConfig.Host, emailConfig.Port,
+                emailConfig.Port switch { 587 => SecureSocketOptions.StartTls, 465 => SecureSocketOptions.SslOnConnect, _ => SecureSocketOptions.Auto });
+            await client.AuthenticateAsync(emailConfig.Email, emailConfig.Password);
+            submitted = true;
+            await client.SendAsync(message);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("Mail delivery failed. ErrorType: {ErrorType}, Submitted: {Submitted}", ex.GetType().Name, submitted);
+            // 提交前失败或服务器明确答复拒绝时确定没有送达；提交后超时、断连则无法确定。
+            return !submitted || ex is SmtpCommandException ? EmailOutcome.Rejected : EmailOutcome.Unknown;
+        }
+
+        try { await client.DisconnectAsync(true); }
+        catch (Exception ex) { logger.LogDebug("SMTP disconnect failed: {ErrorType}", ex.GetType().Name); }
+        return EmailOutcome.Accepted;
     }
 
     /// <inheritdoc/>

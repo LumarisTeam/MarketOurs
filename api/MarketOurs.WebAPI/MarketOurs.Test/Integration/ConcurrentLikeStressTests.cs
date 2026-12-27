@@ -1,5 +1,7 @@
+using MarketOurs.DataAPI.Exceptions;
 using System.Diagnostics;
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Repos;
@@ -38,6 +40,7 @@ public class ConcurrentLikeStressTests : MarketOurs.Test.Integration.Integration
             .Options;
         services.AddSingleton<IDbContextFactory<MarketContext>>(new TestDbContextFactory(options));
         services.AddScoped<IUserRepo, UserRepo>();
+        services.AddSingleton(new HotListConfig { MaxPostAge = TimeSpan.FromDays(30) });
         services.AddScoped<IPostRepo, PostRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
 
@@ -48,6 +51,7 @@ public class ConcurrentLikeStressTests : MarketOurs.Test.Integration.Integration
         services.AddScoped<ILockService, RedisLockService>();
         services.AddSingleton<LikeMessageQueue>();
         services.AddScoped<ILikeManager, LikeManager>();
+        services.AddLegacyXauatScope();
         services.AddSingleton<LikeSyncBackgroundService>();
         services.AddSingleton<ILoggerFactory, NullLoggerFactory>();
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
@@ -70,10 +74,13 @@ public class ConcurrentLikeStressTests : MarketOurs.Test.Integration.Integration
     [TearDown]
     public async Task TearDown()
     {
-        await _backgroundService.StopAsync(CancellationToken.None);
-        _backgroundService.Dispose();
-        await _serviceProvider.DisposeAsync();
-        _redis.Dispose();
+        if (_backgroundService != null)
+        {
+            await _backgroundService.StopAsync(CancellationToken.None);
+            _backgroundService.Dispose();
+        }
+        if (_serviceProvider != null) await _serviceProvider.DisposeAsync();
+        _redis?.Dispose();
     }
 
     [Test]
@@ -99,7 +106,7 @@ public class ConcurrentLikeStressTests : MarketOurs.Test.Integration.Integration
         sw.Stop();
 
         var db = _redis.GetDatabase();
-        var likeCount = await db.SetLengthAsync(CacheKeys.PostLikes(post.Id));
+        var likeCount = await db.SetLengthAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostLikes(post.Id));
 
         await TestContext.Out.WriteLineAsync(
             $"100 concurrent likes in {sw.ElapsedMilliseconds}ms. Redis set size: {likeCount}");
@@ -117,12 +124,24 @@ public class ConcurrentLikeStressTests : MarketOurs.Test.Integration.Integration
         await _postRepo.CreateAsync(post);
 
         // 10 concurrent like requests from the same user
-        await Parallel.ForEachAsync(Enumerable.Range(0, 10),
-            new ParallelOptions { MaxDegreeOfParallelism = 10 },
-            async (_, _) => await _likeManager.SetPostLikeAsync(post.Id, user.Id));
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 10).Select(async _ =>
+        {
+            try { return await _likeManager.SetPostLikeAsync(post.Id, user.Id); }
+            catch (ResourceAccessException ex) when (ex.ErrorCode == ErrorCode.LikeTooFrequent)
+            {
+                Assert.That(ex.HttpStatusCode, Is.EqualTo(429));
+                return null;
+            }
+        }));
+        var succeeded = outcomes.OfType<LikeToggleResult>().ToArray();
+        Assert.That(outcomes.Length, Is.EqualTo(10));
+        Assert.That(succeeded.Length, Is.GreaterThan(0));
+        Assert.That(succeeded.All(r => !(r.IsLiked && r.IsDisliked)), Is.True);
+        Assert.That(succeeded.Length + outcomes.Count(r => r is null), Is.EqualTo(10));
+        await TestContext.Out.WriteLineAsync($"successful={succeeded.Length}, rejected={outcomes.Count(r => r is null)}");
 
         var db = _redis.GetDatabase();
-        var likeCount = await db.SetLengthAsync(CacheKeys.PostLikes(post.Id));
+        var likeCount = await db.SetLengthAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostLikes(post.Id));
 
         // Because of toggle semantics, result should be 0 or 1 (not 10)
         Assert.That(likeCount, Is.LessThanOrEqualTo(1),
@@ -156,8 +175,8 @@ public class ConcurrentLikeStressTests : MarketOurs.Test.Integration.Integration
         var db = _redis.GetDatabase();
         foreach (var post in posts)
         {
-            var inLikes = await db.SetContainsAsync(CacheKeys.PostLikes(post.Id), user.Id);
-            var inDislikes = await db.SetContainsAsync(CacheKeys.PostDislikes(post.Id), user.Id);
+            var inLikes = await db.SetContainsAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostLikes(post.Id), user.Id);
+            var inDislikes = await db.SetContainsAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostDislikes(post.Id), user.Id);
 
             Assert.That(inLikes && inDislikes, Is.False,
                 $"User {user.Id} should not be in both likes and dislikes for post {post.Id}");
@@ -177,8 +196,8 @@ public class ConcurrentLikeStressTests : MarketOurs.Test.Integration.Integration
             await _likeManager.SetPostLikeAsync(post.Id, user.Id);
 
         var db = _redis.GetDatabase();
-        var inLikes = await db.SetContainsAsync(CacheKeys.PostLikes(post.Id), user.Id);
-        var likeCount = await db.SetLengthAsync(CacheKeys.PostLikes(post.Id));
+        var inLikes = await db.SetContainsAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostLikes(post.Id), user.Id);
+        var likeCount = await db.SetLengthAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostLikes(post.Id));
 
         // After 1000 toggles (even number), user should NOT be in likes (toggled back to 0)
         Assert.That(likeCount, Is.EqualTo(0),
@@ -224,6 +243,6 @@ public class ConcurrentLikeStressTests : MarketOurs.Test.Integration.Integration
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

@@ -9,7 +9,12 @@ namespace MarketOurs.DataAPI.Services.Background;
 public class NotificationMessage
 {
     /// <summary>
-    /// 接收通知的用户 ID
+    /// 所属学校；缺失的消息会被消费者隔离，不会归入默认学校
+    /// </summary>
+    public string SchoolId { get; set; } = "";
+
+    /// <summary>
+    /// 接收通知的用户 ID（校内成员 ID）
     /// </summary>
     public string UserId { get; set; } = "";
 

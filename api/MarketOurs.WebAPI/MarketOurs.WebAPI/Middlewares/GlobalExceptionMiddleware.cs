@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using MarketOurs.Data.Schools;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.WebAPI.Controllers;
 using Microsoft.IdentityModel.Tokens;
@@ -30,13 +31,16 @@ public class GlobalExceptionMiddleware
             context.Response.Headers.Append("X-Request-ID", requestId);
             await _next(context);
         }
-        catch (Exception ex)
+        catch (Exception raised)
         {
+            // 受控流程的失败在此统一换成业务码，内部异常不直接外露。
+            var ex = raised is SchoolOperationException operation ? SchoolFailureMapper.ToException(operation) : raised;
             var requestInfo = new
             {
                 context.Request.Method,
                 context.Request.Path,
-                QueryString = context.Request.QueryString.ToString(),
+                // 只记录参数名：参数值可能是验证码、令牌或 OAuth code/state
+                QueryKeys = string.Join(",", context.Request.Query.Keys),
                 UserAgent = context.Request.Headers.UserAgent.ToString(),
                 RemoteIp = context.Connection.RemoteIpAddress?.ToString(),
                 RequestId = requestId,

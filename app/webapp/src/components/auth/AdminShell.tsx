@@ -15,3 +15,7 @@ export function AdminShell() {
     </AdminGuard>
   )
 }
+
+export function AdminOnly() {
+  return <AdminGuard adminOnly><Outlet /></AdminGuard>
+}

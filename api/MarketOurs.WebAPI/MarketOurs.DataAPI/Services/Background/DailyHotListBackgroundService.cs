@@ -1,5 +1,6 @@
 using System.Text;
 using MarketOurs.Data.DataModels;
+using MarketOurs.Data.Schools;
 using MarketOurs.DataAPI.Repos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -53,11 +54,16 @@ public class DailyHotListBackgroundService(
     {
         try
         {
-            using var scope = scopeFactory.CreateScope();
+            using var scope = scopeFactory.CreateSchoolScope(XauatSchool.Id);
+            // 停校或关闭热榜时不生成投递。
+            var directory = scope.ServiceProvider.GetRequiredService<ISchoolDirectory>();
+            if (await directory.FindByIdAsync(XauatSchool.Id) is not
+                { Status: SchoolStatus.Active or SchoolStatus.Pilot, Features.HotList: true }) return;
             var postRepo = scope.ServiceProvider.GetRequiredService<IPostRepo>();
             var userRepo = scope.ServiceProvider.GetRequiredService<IUserRepo>();
             var notificationQueue = scope.ServiceProvider.GetRequiredService<NotificationMessageQueue>();
 
+            // 目前只为 xauat 推送；逐校、逐页推送在每校订阅模型就绪后接入。
             // 1. 获取热榜（前5名）
             var hotPosts = await postRepo.GetHotAsync(5);
             if (hotPosts.Count == 0) return;
@@ -81,6 +87,7 @@ public class DailyHotListBackgroundService(
                 // 这里可以进一步检查用户的推送设置，但为了简化，直接入队，由 NotificationSyncService 统一处理
                 notificationQueue.Enqueue(new NotificationMessage
                 {
+                    SchoolId = XauatSchool.Id,
                     UserId = user.Id,
                     Title = title,
                     Content = content,

@@ -3,15 +3,15 @@ import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-provider"
 import {
   MessageSquare, User, Menu, LogIn, LogOut,
-  PlusSquare, Languages, Flame, ChevronDown, GraduationCap
+  PlusSquare, Languages, Flame, ChevronDown, GraduationCap, KeyRound, Shield
 } from "lucide-react"
 import { Sun, Moon } from "lucide"
 import { MorphIcon } from "morphicons/react"
 import { useState } from "react"
-import { useSelector, useDispatch } from "react-redux"
+import { useSelector } from "react-redux"
 import { useTranslation } from "react-i18next"
 import type { RootState } from "@/stores"
-import { logout } from "@/stores/authSlice"
+import { endSession } from "@/services/authSession"
 import { NotificationBell } from "./NotificationBell"
 import { useScrollPosition } from "@/hooks/useScrollPosition"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -37,18 +37,14 @@ export function Navbar() {
   const location = useLocation()
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const { isAuthenticated, user } = useSelector((state: RootState) => state.auth)
-  const dispatch = useDispatch()
+  const school = useSelector((state: RootState) => state.school.info)
   const { isScrolled } = useScrollPosition()
 
   const navItems = [
     { name: t("nav.home"), href: "/", icon: MessageSquare },
-    { name: t("nav.hot"), href: "/hot", icon: Flame },
-    { name: t("nav.teacher_comments"), href: "/teacher-comments", icon: GraduationCap },
+    ...(school?.features.hotList ? [{ name: t("nav.hot"), href: "/hot", icon: Flame }] : []),
+    ...(school?.features.teacherReviews ? [{ name: t("nav.teacher_comments"), href: "/teacher-comments", icon: GraduationCap }] : []),
   ]
-
-  const handleLogout = () => {
-    dispatch(logout())
-  }
 
   const toggleLanguage = () => {
     const newLang = i18n.language === 'en' ? 'zh' : 'en'
@@ -86,6 +82,10 @@ export function Navbar() {
                 {t("common.site_name")}
               </span>
             </Link>
+            <a href="/schools" title={t("school.switch")} className="inline-flex max-w-36 items-center gap-1 rounded-xl px-2 py-1 text-sm font-medium text-muted-foreground hover:bg-muted/80 hover:text-foreground">
+              <span className="truncate" data-testid="school-name">{school?.name}</span>
+              <ChevronDown size={14} className="shrink-0" />
+            </a>
 
             <nav className="hidden md:flex items-center gap-0.5">
               {navItems.map((item) => (
@@ -169,7 +169,7 @@ export function Navbar() {
                   <div className="px-2 py-2">
                     <div className="flex flex-col gap-0.5">
                       <p className="text-sm font-medium">{user?.name}</p>
-                      <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+                      <p className="text-xs text-muted-foreground truncate">{school?.name}</p>
                     </div>
                   </div>
                   <DropdownMenuSeparator />
@@ -181,7 +181,23 @@ export function Navbar() {
                     </Link>}
                   />
                   <DropdownMenuItem
-                    onClick={handleLogout}
+                    className="rounded-xl"
+                    render={<Link to="/account" className="cursor-pointer inline-flex items-center w-full">
+                      <KeyRound size={14} className="mr-2" />
+                      {t("school.account_area")}
+                    </Link>}
+                  />
+                  {(user?.role === "Admin" || user?.role === "Moderator") && (
+                    <DropdownMenuItem
+                      className="rounded-xl"
+                      render={<Link to={user.role === "Admin" ? "/admin" : "/admin/posts"} className="cursor-pointer inline-flex items-center w-full">
+                        <Shield size={14} className="mr-2" />
+                        {t("nav.admin")}
+                      </Link>}
+                    />
+                  )}
+                  <DropdownMenuItem
+                    onClick={endSession}
                     className="text-destructive focus:text-destructive rounded-xl"
                   >
                     <LogOut size={14} className="mr-2" />

@@ -10,6 +10,8 @@ import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/error_messages.dart';
 import '../../utils/oauth_providers.dart';
+import '../school/join_school_screen.dart';
+import '../school/school_switch_tile.dart';
 import 'auth_agreement.dart';
 import 'auth_scaffold.dart';
 import 'password_form_field.dart';
@@ -154,6 +156,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       context.go(AppRoutePaths.home);
       return;
     }
+    if (openPendingEnrollment(context, notifier)) return;
 
     await McFeedback.showError(
       context,
@@ -188,6 +191,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const SchoolSwitchTile(),
+            const SizedBox(height: McSpacing.md),
             McSegmentedControl<_LoginMode>(
               padding: const EdgeInsets.all(4),
               groupValue: _loginMode,

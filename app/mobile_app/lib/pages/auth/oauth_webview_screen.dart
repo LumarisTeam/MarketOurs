@@ -12,11 +12,14 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../providers/auth_provider.dart';
+import '../../school/school_scope.dart';
+import '../../school/school_service.dart';
 import '../../router/app_router.dart';
 import '../../services/auth_service.dart';
 import '../../services/error_messages.dart';
 import '../../ui/app_responsive.dart';
 import '../../utils/oauth_providers.dart';
+import '../school/join_school_screen.dart';
 
 class OAuthWebViewScreen extends ConsumerStatefulWidget {
   const OAuthWebViewScreen({
@@ -117,17 +120,25 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
     }
   }
 
+  /// 本次发起的校验值；从其他途径得到的回跳没有它，不能兑换。
+  String? _codeVerifier;
+
   Future<String> _buildLoginUrl() async {
-    String? accessToken;
+    final verifier = _codeVerifier = AuthService.createOAuthVerifier();
     if (widget.purpose == 'bind') {
-      accessToken = await ref.read(authStorageProvider).readAccessToken();
+      return ref
+          .read(schoolServiceProvider)
+          .bindIdentity(
+            widget.provider,
+            AuthService.mobileOAuthCallbackUrl,
+            codeVerifier: verifier,
+          );
     }
 
     return AuthService().buildExternalLoginUrl(
       provider: widget.provider,
       returnUrl: AuthService.mobileOAuthCallbackUrl,
-      purpose: widget.purpose,
-      accessToken: accessToken,
+      codeVerifier: verifier,
     );
   }
 
@@ -172,28 +183,40 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
       return;
     }
 
-    final message = uri.queryParameters['message'];
-    final isBindSuccess =
-        message != null &&
-        (message.contains('绑定成功') ||
-            message.contains(
-              AppLocalizations.of(context).commentBindingSuccess,
-            ) ||
-            message.contains('Binding successful'));
-    if (isBindSuccess) {
-      _handleBindSuccess();
+    final verifier = _codeVerifier;
+    _codeVerifier = null;
+    if (widget.purpose == 'bind') {
+      // 授权可能由别的浏览器完成；只有本页持有校验值，确认后才会写入。
+      final code = uri.queryParameters['bindCode'];
+      if (code == null || verifier == null) {
+        _fail(AppLocalizations.of(context).oauthWebViewLoginFailed);
+      } else {
+        _confirmBinding(code, verifier);
+      }
       return;
     }
 
-    final accessToken = uri.queryParameters['accessToken'];
-    final refreshToken = uri.queryParameters['refreshToken'];
-
-    if (accessToken == null || refreshToken == null) {
+    // 只接受本校的一次性兑换码；令牌从不来自地址。
+    final code = uri.queryParameters['authCode'];
+    if (code == null ||
+        verifier == null ||
+        uri.queryParameters['school'] != SchoolScope.instance.slug) {
       _fail(AppLocalizations.of(context).oauthWebViewLoginFailed);
       return;
     }
+    _exchangeCode(code, verifier);
+  }
 
-    _processTokens(accessToken, refreshToken);
+  Future<void> _confirmBinding(String code, String verifier) async {
+    try {
+      await ref
+          .read(schoolServiceProvider)
+          .confirmBinding(code, codeVerifier: verifier);
+    } catch (error) {
+      if (mounted) _fail(extractErrorFromException(error));
+      return;
+    }
+    if (mounted) await _handleBindSuccess();
   }
 
   Future<void> _handleBindSuccess() async {
@@ -212,14 +235,13 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
     }
   }
 
-  Future<void> _processTokens(String accessToken, String refreshToken) async {
+  Future<void> _exchangeCode(String code, String verifier) async {
     try {
-      final success = await ref
-          .read(authControllerProvider.notifier)
-          .handleOAuthTokens(
-            accessToken: accessToken,
-            refreshToken: refreshToken,
-          );
+      final notifier = ref.read(authControllerProvider.notifier);
+      final success = await notifier.handleOAuthCode(
+        code,
+        codeVerifier: verifier,
+      );
 
       if (!mounted) return;
 
@@ -230,7 +252,7 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
         );
         if (!mounted) return;
         context.go(AppRoutePaths.home);
-      } else {
+      } else if (!openPendingEnrollment(context, notifier)) {
         final authState = ref.read(authControllerProvider).asData?.value;
         final errorMessage = authState?.errorMessage;
         _fail(errorMessage ?? AppLocalizations.of(context).authLoginFailed);

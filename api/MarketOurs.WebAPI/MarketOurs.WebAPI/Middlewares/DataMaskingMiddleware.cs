@@ -1,114 +1,160 @@
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using MarketOurs.DataAPI.Attributes;
+using MarketOurs.DataAPI.Exceptions;
+using MarketOurs.WebAPI.Controllers;
 using MarketOurs.WebAPI.Filters;
 using MarketOurs.WebAPI.Services;
+using Microsoft.Net.Http.Headers;
 
 namespace MarketOurs.WebAPI.Middlewares;
 
-/// <summary>
-/// 数据脱敏中间件
-/// </summary>
+/// <summary>对显式标记的 JSON 响应进行脱敏，失败时不发送未脱敏内容。</summary>
 public class DataMaskingMiddleware(
     RequestDelegate next,
     ILogger<DataMaskingMiddleware> logger,
     DataMaskingService maskingService)
 {
-    /// <summary>
-    /// 中间件执行方法
-    /// </summary>
-    /// <param name="context">HTTP上下文</param>
+    // Fixed response: do not interpolate potentially sensitive exception text or response data.
+    private static readonly byte[] FailureBody = Encoding.UTF8.GetBytes(
+        "{\"code\":500,\"message\":\"Response masking failed\",\"error\":\"Response masking failed\"}");
+
+    // Same wire format as GlobalExceptionMiddleware.
+    private static readonly JsonSerializerOptions BusinessErrorJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    /// <summary>中间件执行方法。</summary>
     public async Task InvokeAsync(HttpContext context)
     {
-        // 检查端点是否标记了脱敏特性
         var endpoint = context.GetEndpoint();
         var dataMaskingAttr = endpoint?.Metadata.GetMetadata<DataMaskingAttribute>();
         var ignoreMaskingAttr = endpoint?.Metadata.GetMetadata<IgnoreDataMaskingAttribute>();
 
-        // 如果显式标记了忽略脱敏，或者没有标记启用脱敏，则跳过
-        if (ignoreMaskingAttr != null || dataMaskingAttr == null)
+        if (ignoreMaskingAttr != null || dataMaskingAttr == null || IsExcludedPath(context))
         {
             await next(context);
             return;
         }
 
-        if (IsExcludedPath(context))
-        {
-            await next(context);
-            return;
-        }
-
-        // 保存原始响应流
-        var originalResponseStream = context.Response.Body;
-
+        var response = context.Response;
+        var originalResponseStream = response.Body;
+        using var memoryStream = new MemoryStream();
+        byte[]? output = null;
+        var endpointCompleted = false;
         try
         {
-            // 使用内存流替换原始响应流
-            using var memoryStream = new MemoryStream();
-            context.Response.Body = memoryStream;
-
-            // 执行后续中间件
+            response.Body = memoryStream;
             await next(context);
+            endpointCompleted = true;
 
-            // Next执行后才能拿到ContentType，非JSON直接透传
-            var contentType = context.Response.ContentType ?? "";
-            if (!contentType.Contains("application/json"))
+            // The opted-in endpoint is JSON-only; an empty response is safe to preserve.
+            if (memoryStream.Length == 0)
             {
-                memoryStream.Seek(0, SeekOrigin.Begin);
-                await memoryStream.CopyToAsync(originalResponseStream);
+                if (!HttpMethods.IsHead(context.Request.Method) &&
+                    response.StatusCode is not (StatusCodes.Status204NoContent or StatusCodes.Status304NotModified))
+                    response.ContentLength = 0;
                 return;
             }
 
-            // 重置内存流位置
-            memoryStream.Seek(0, SeekOrigin.Begin);
+            if (HttpMethods.IsHead(context.Request.Method) ||
+                response.StatusCode is StatusCodes.Status204NoContent or StatusCodes.Status304NotModified)
+            {
+                response.ContentLength = null;
+                return;
+            }
 
-            // 读取响应内容
-            var responseBody = await new StreamReader(memoryStream).ReadToEndAsync();
+            if (!MediaTypeHeaderValue.TryParse(response.ContentType, out var contentType) ||
+                !IsJson(contentType.MediaType.Value) ||
+                response.Headers.ContainsKey(HeaderNames.ContentEncoding))
+                throw new InvalidOperationException("Unsupported response representation");
 
-            // 对响应内容进行脱敏处理
-            var maskedResponseBody = await MaskResponseBody(responseBody);
-
-            // 写入脱敏后的内容并复制到原始响应流
-            var maskedBytes = Encoding.UTF8.GetBytes(maskedResponseBody);
-            await originalResponseStream.WriteAsync(maskedBytes);
+            memoryStream.Position = 0;
+            // Throw for malformed UTF-8 rather than silently replacing bytes.
+            using var reader = new StreamReader(memoryStream, new UTF8Encoding(false, true), false, leaveOpen: true);
+            var responseBody = await reader.ReadToEndAsync(context.RequestAborted);
+            output = Encoding.UTF8.GetBytes(maskingService.MaskJson(responseBody));
+            // Old validators/length describe the unmasked entity. Compression may clear the new length.
+            ClearEntityHeaders(response);
+            response.ContentLength = output.Length;
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            context.Abort();
+            return;
+        }
+        catch (CustomException ex) when (!endpointCompleted && !response.HasStarted &&
+                                         ex.HttpStatusCode is >= 400 and <= 599)
+        {
+            // Keep the endpoint's business status and code, but discard the buffer and the exception's
+            // own message and detail: either may carry PII. The code's default message is fixed text.
+            logger.LogWarning("Masked endpoint business error ({ExceptionType}, {StatusCode}, {ErrorCode})",
+                ex.GetType().Name, ex.HttpStatusCode, ex.ErrorCode);
+            output = JsonSerializer.SerializeToUtf8Bytes(ApiResponse<object>.Fail(
+                ex.HttpStatusCode, ex.ErrorCode, requestId: context.TraceIdentifier), BusinessErrorJson);
+            ClearEntityHeaders(response);
+            response.Headers.Remove(HeaderNames.ContentEncoding);
+            response.StatusCode = ex.HttpStatusCode;
+            response.ContentType = "application/json; charset=utf-8";
+            response.ContentLength = output.Length;
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "数据脱敏处理失败");
-            context.Response.Body = originalResponseStream;
+            // Exception messages and JSON can contain PII; deliberately never attach ex or raw body.
+            logger.LogError("Response masking failed ({ExceptionType})", ex.GetType().Name);
+            if (response.HasStarted)
+            {
+                context.Abort();
+                return;
+            }
+
+            ClearEntityHeaders(response);
+            response.Headers.Remove(HeaderNames.ContentEncoding);
+            response.StatusCode = StatusCodes.Status500InternalServerError;
+            response.ContentType = "application/json; charset=utf-8";
+            response.ContentLength = FailureBody.Length;
+            output = FailureBody;
         }
         finally
         {
-            // 确保恢复原始响应流
-            context.Response.Body = originalResponseStream;
+            response.Body = originalResponseStream;
+        }
+
+        // Only safe, fully transformed bytes (or a fixed error) reach the actual response stream.
+        if (output != null)
+        {
+            try
+            {
+                await originalResponseStream.WriteAsync(output, context.RequestAborted);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError("Masked response delivery failed ({ExceptionType})", ex.GetType().Name);
+                context.Abort();
+            }
         }
     }
 
-    private bool IsExcludedPath(HttpContext context)
+    private static bool IsJson(string? mediaType) =>
+        string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase) ||
+        (mediaType?.StartsWith("application/", StringComparison.OrdinalIgnoreCase) == true &&
+         mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase));
+
+    private static void ClearEntityHeaders(HttpResponse response)
+    {
+        response.ContentLength = null;
+        response.Headers.Remove(HeaderNames.ETag);
+        response.Headers.Remove(HeaderNames.ContentMD5);
+        response.Headers.Remove(HeaderNames.ContentRange);
+        response.Headers.Remove(HeaderNames.LastModified);
+    }
+
+    private static bool IsExcludedPath(HttpContext context)
     {
         var excludedPaths = new[] { "/api/health", "/api/metrics" };
         return excludedPaths.Any(path => context.Request.Path.StartsWithSegments(path));
-    }
-
-    /// <summary>
-    /// 对响应体进行脱敏处理
-    /// </summary>
-    /// <param name="responseBody">响应体内容</param>
-    /// <returns>脱敏后的响应体</returns>
-    private Task<string> MaskResponseBody(string responseBody)
-    {
-        if (string.IsNullOrEmpty(responseBody))
-            return Task.FromResult(responseBody);
-
-        try
-        {
-            // 使用数据脱敏服务对JSON响应进行脱敏处理
-            return Task.FromResult(maskingService.MaskJson(responseBody));
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "响应体脱敏处理失败，响应内容: {ResponseBody}",
-                responseBody.Substring(0, Math.Min(500, responseBody.Length)));
-            return Task.FromResult(responseBody);
-        }
     }
 }

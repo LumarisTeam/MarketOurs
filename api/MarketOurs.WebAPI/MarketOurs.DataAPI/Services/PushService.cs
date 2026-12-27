@@ -40,6 +40,9 @@ public sealed class PushSendException(
     Exception? innerException = null) : Exception(message, innerException)
 {
     public bool IsTokenInvalid { get; } = isTokenInvalid;
+
+    /// <summary>无法确定服务方是否已接收（超时、断连、服务端错误）。此类结果不得自动重发。</summary>
+    public bool OutcomeUnknown { get; init; }
 }
 
 /// <summary>
@@ -138,7 +141,9 @@ public sealed class FirebasePushProvider : IPushProvider
         catch (FirebaseMessagingException ex)
         {
             _logger.LogError(ex, "Firebase push send failed");
-            throw new PushSendException("Push send failed", false, ex);
+            // 只有服务方明确拒绝（限流、参数或凭据错误）才可重试；超时、断连与 5xx 都可能已经接收。
+            var status = ex.HttpResponse?.StatusCode;
+            throw new PushSendException("Push send failed", false, ex) { OutcomeUnknown = status is null || (int)status >= 500 };
         }
     }
 
@@ -248,7 +253,7 @@ public sealed class JPushProvider : IPushProvider
 
         _logger.LogError("JPush push send failed. StatusCode: {StatusCode}, Response: {Response}",
             (int)response.StatusCode, body);
-        throw new PushSendException("Push send failed", false);
+        throw new PushSendException("Push send failed", false) { OutcomeUnknown = (int)response.StatusCode >= 500 };
     }
 
     private static bool IsInvalidTokenResponse(int statusCode, string body)
@@ -272,16 +277,8 @@ public sealed class MockPushProvider(ILogger<MockPushProvider> logger) : IPushPr
 
     public Task SendAsync(PushSendRequest request, CancellationToken cancellationToken = default)
     {
-        logger.LogInformation("[PUSH MOCK] Provider={Provider} Token={Token}: {Title} - {Body}",
-            request.Provider, request.PushToken, request.Title, request.Body);
-
-        if (request.Data != null)
-        {
-            foreach (var kv in request.Data)
-            {
-                logger.LogInformation("[PUSH MOCK] Data: {Key}={Value}", kv.Key, kv.Value);
-            }
-        }
+        logger.LogInformation("[PUSH MOCK] Provider={Provider}, data keys: {Keys}",
+            request.Provider, string.Join(',', request.Data?.Keys ?? []));
 
         return Task.CompletedTask;
     }

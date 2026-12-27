@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Services;
+using MarketOurs.WebAPI.Schools;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,6 +11,8 @@ namespace MarketOurs.WebAPI.Controllers;
 /// 教师评价接口 —— 校园集市
 /// </summary>
 [ApiController, Route("[controller]")]
+[RequireSchoolFeature(SchoolFeature.TeacherReviews)]
+[LegacyPublicFields]
 public class TeacherCommentController(ITeacherCommentService commentService) : ControllerBase
 {
     /// <summary>

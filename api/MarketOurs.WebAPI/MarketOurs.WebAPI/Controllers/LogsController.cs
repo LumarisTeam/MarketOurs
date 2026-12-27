@@ -1,6 +1,7 @@
 using System.Data.SQLite;
 using System.Text.Json;
 using MarketOurs.DataAPI.Exceptions;
+using MarketOurs.WebAPI.Schools;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
@@ -12,7 +13,7 @@ namespace MarketOurs.WebAPI.Controllers;
 /// 可以获取最近的日志条目或按级别过滤日志
 /// </summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = SchoolPolicies.PlatformAdmin)]
 [Route("[controller]")]
 public class LogsController(ILogger<LogsController> logger, IHostEnvironment env)
     : ControllerBase

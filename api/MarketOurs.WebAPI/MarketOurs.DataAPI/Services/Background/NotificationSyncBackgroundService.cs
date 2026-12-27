@@ -26,7 +26,7 @@ public class NotificationSyncBackgroundService(
             {
                 try
                 {
-                    using var scope = scopeFactory.CreateScope();
+                    using var scope = scopeFactory.CreateSchoolScope(message.SchoolId);
                     var notificationService = scope.ServiceProvider.GetRequiredService<INotificationService>();
                     var userRepo = scope.ServiceProvider.GetRequiredService<IUserRepo>();
                     var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();

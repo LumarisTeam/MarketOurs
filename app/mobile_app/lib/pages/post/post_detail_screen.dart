@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -18,6 +19,7 @@ import '../../models/user.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/post_feed_provider.dart';
 import '../../router/app_router.dart';
+import '../../school/school_drafts.dart';
 import '../../services/comment_service.dart';
 import '../../services/file_service.dart';
 import '../../services/follow_service.dart';
@@ -76,6 +78,14 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   void initState() {
     super.initState();
     _loadData();
+    final user = ref.read(authControllerProvider).asData?.value.user;
+    if (user != null) {
+      unawaited(
+        SchoolDrafts(
+          user.id,
+        ).attach('comment.${widget.postId}', _commentController),
+      );
+    }
   }
 
   @override
@@ -239,7 +249,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     setState(() => _isWorking = true);
     try {
       final replyTarget = _replyTarget;
-      final uploadedImages = await _uploadCommentImages(
+      final upload = await _uploadImages(
         _commentImageEntries.map((e) => e.localFile!).toList(),
         onProgress: (fraction) {
           if (mounted) setState(() => _commentUploadProgress = fraction);
@@ -249,18 +259,20 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
           ? await _commentService.createComment(
               CommentCreateDto(
                 content: content,
-                images: uploadedImages,
+                images: upload.images,
                 userId: user.id,
                 postId: widget.postId,
+                uploadKey: upload.uploadKey,
               ),
             )
           : await _commentService.replyToComment(
               replyTarget.id,
               CommentCreateDto(
                 content: content,
-                images: uploadedImages,
+                images: upload.images,
                 userId: user.id,
                 postId: widget.postId,
+                uploadKey: upload.uploadKey,
                 parentCommentId: replyTarget.id,
               ),
             );
@@ -357,11 +369,15 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
     setState(() => _isWorking = true);
     try {
-      final uploadedImages = await _uploadCommentImages(draft.newImages);
-      final nextImages = [...draft.existingImages, ...uploadedImages];
+      final upload = await _uploadImages(draft.newImages);
+      final nextImages = [...draft.existingImages, ...upload.images];
       await _commentService.updateComment(
         comment.id,
-        CommentUpdateDto(content: draft.content.trim(), images: nextImages),
+        CommentUpdateDto(
+          content: draft.content.trim(),
+          images: nextImages,
+          uploadKey: upload.uploadKey,
+        ),
       );
       _updateCommentLocally(comment.id, draft.content.trim(), nextImages);
       if (mounted) {
@@ -416,42 +432,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     });
   }
 
-  Future<List<String>> _uploadCommentImages(
-    List<XFile> images, {
-    void Function(double fraction)? onProgress,
-  }) async {
-    if (images.isEmpty) return <String>[];
-
-    final compressed = <CompressedImage>[];
-    try {
-      final results = await Future.wait([
-        _fileService.getUploadKey().then(
-          (r) => (r.data?['key'] as String?) ?? '',
-        ),
-        ImageCompressionService.compressAll(
-          images,
-          quality: ImageCompressionService.postImageQuality,
-          maxWidth: ImageCompressionService.postMaxWidth,
-          maxHeight: ImageCompressionService.postMaxHeight,
-        ),
-      ]);
-
-      var uploadKey = results[0] as String?;
-      if (uploadKey?.isEmpty == true) uploadKey = null;
-      compressed.addAll(results[1] as List<CompressedImage>);
-
-      return (await _fileService.uploadStream(
-            compressed.map(ImageCompressionService.toXFile).toList(),
-            key: uploadKey,
-            onProgress: onProgress,
-          )).data ??
-          <String>[];
-    } finally {
-      ImageCompressionService.cleanup(compressed);
-    }
-  }
-
-  Future<({List<String> images, String? uploadKey})> _uploadPostImages(
+  Future<({List<String> images, String? uploadKey})> _uploadImages(
     List<XFile> images, {
     void Function(double fraction)? onProgress,
   }) async {
@@ -710,7 +691,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
           .where((e) => e.isExisting)
           .map((e) => e.remoteUrl!)
           .toList();
-      final uploadResult = await _uploadPostImages(newFiles);
+      final uploadResult = await _uploadImages(newFiles);
       final nextImages = [...existingUrls, ...uploadResult.images];
       final result = await ref
           .read(postServiceProvider)

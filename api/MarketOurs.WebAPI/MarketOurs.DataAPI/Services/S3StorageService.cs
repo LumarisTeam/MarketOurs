@@ -225,27 +225,22 @@ public class S3StorageService(
         return $"https://{config.BucketName}.s3.{config.Region}.amazonaws.com/{key}";
     }
 
+    /// <summary>
+    /// 只识别本服务签发的 URL（当前 CDN / Endpoint / 桶域名 + 业务前缀），其他 URL 一律返回 null。
+    /// 不得按主机名模糊匹配：任意含 "s3" 的外部地址都会被映射成本桶对象。
+    /// </summary>
     private string? ExtractKeyFromUrl(string fileUrl)
     {
-        if (!Uri.TryCreate(fileUrl, UriKind.Absolute, out var uri))
-            return null;
+        string[] bases =
+        [
+            BuildAccessUrl(string.Empty),
+            $"https://{config.BucketName}.s3.{config.Region}.amazonaws.com/"
+        ];
+        var baseUrl = bases.FirstOrDefault(b => fileUrl.StartsWith(b, StringComparison.OrdinalIgnoreCase));
+        if (baseUrl == null) return null;
 
-        if (!string.IsNullOrWhiteSpace(config.CdnBaseUrl) &&
-            fileUrl.StartsWith(config.CdnBaseUrl, StringComparison.OrdinalIgnoreCase))
-        {
-            return fileUrl[config.CdnBaseUrl.TrimEnd('/').Length..].TrimStart('/');
-        }
-
-        if (uri.Host.Contains("s3") || uri.Host.Contains("amazonaws.com") ||
-            (!string.IsNullOrWhiteSpace(config.Endpoint) &&
-             fileUrl.StartsWith(config.Endpoint, StringComparison.OrdinalIgnoreCase)))
-        {
-            var path = uri.AbsolutePath.TrimStart('/');
-            if (config.ForcePathStyle && path.StartsWith(config.BucketName + "/"))
-                return path[(config.BucketName.Length + 1)..];
-            return path;
-        }
-
-        return null;
+        var key = fileUrl[baseUrl.Length..].Split('?', '#')[0];
+        var prefix = string.IsNullOrWhiteSpace(config.BasePrefix) ? "" : config.BasePrefix.Trim('/') + "/";
+        return key.Length > prefix.Length && key.StartsWith(prefix, StringComparison.Ordinal) ? key : null;
     }
 }

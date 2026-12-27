@@ -73,6 +73,9 @@ public static class ErrorCode
     /// <summary>未找到关联账户</summary>
     public const int LinkedAccountNotFound = 2012;
 
+    /// <summary>联系方式属于尚未验证的历史账号</summary>
+    public const int ContactUnclaimed = 2013;
+
     #endregion
 
     #region 权限错误 (2100-2199)
@@ -153,6 +156,11 @@ public static class ErrorCode
     public const int ReportTargetNotAllowed = 4202;
     #endregion
 
+    #region 通知错误 (4300-4399)
+    /// <summary>通知不存在（或不属于当前用户）</summary>
+    public const int NotificationNotFound = 4300;
+    #endregion
+
     #region 关注/屏蔽错误 (5000-5099)
 
     /// <summary>不能关注自己</summary>
@@ -165,6 +173,35 @@ public static class ErrorCode
     public const int FollowTooFrequent = 5003;
     /// <summary>屏蔽操作过于频繁</summary>
     public const int BlockTooFrequent = 5004;
+
+    #endregion
+
+    #region 学校错误 (5100-5199)
+
+    /// <summary>学校不存在或未开放</summary>
+    public const int SchoolNotFound = 5100;
+    /// <summary>学校已暂停业务</summary>
+    public const int SchoolSuspended = 5101;
+    /// <summary>需要本校有效成员身份</summary>
+    public const int SchoolMembershipRequired = 5102;
+    /// <summary>成员身份被本校冻结</summary>
+    public const int MemberSuspended = 5103;
+    /// <summary>账号当前绑定其他学校</summary>
+    public const int BoundToOtherSchool = 5104;
+    /// <summary>未满足入校条件</summary>
+    public const int SchoolEligibilityRequired = 5105;
+    /// <summary>邀请无效</summary>
+    public const int InvitationInvalid = 5106;
+    /// <summary>版本或幂等冲突</summary>
+    public const int VersionConflict = 5107;
+    /// <summary>当前状态不允许该操作</summary>
+    public const int InvalidStateTransition = 5108;
+    /// <summary>最后一位有效校管理员须先移交</summary>
+    public const int LastSchoolAdmin = 5109;
+    /// <summary>上线或操作前提未满足</summary>
+    public const int PreconditionNotMet = 5110;
+    /// <summary>该功能在本校未启用</summary>
+    public const int SchoolFeatureDisabled = 5111;
 
     #endregion
 
@@ -309,6 +346,7 @@ public static class ErrorCode
             CommentCreateFailed or
             CommentUpdateFailed => (int)HttpStatusCode.BadRequest,
 
+            NotificationNotFound => (int)HttpStatusCode.NotFound,
             ReportNotFound => (int)HttpStatusCode.NotFound,
             ReportAlreadySubmitted => (int)HttpStatusCode.Conflict,
             ReportTargetNotAllowed => (int)HttpStatusCode.BadRequest,
@@ -321,6 +359,16 @@ public static class ErrorCode
             BlockTooFrequent => (int)HttpStatusCode.TooManyRequests,
 
             // 600x 文件错误
+            SchoolNotFound => (int)HttpStatusCode.NotFound,
+            SchoolSuspended => (int)HttpStatusCode.Forbidden,
+            SchoolMembershipRequired => (int)HttpStatusCode.Forbidden,
+            MemberSuspended => (int)HttpStatusCode.Forbidden,
+            SchoolEligibilityRequired => (int)HttpStatusCode.Forbidden,
+            InvitationInvalid => (int)HttpStatusCode.Forbidden,
+            SchoolFeatureDisabled => (int)HttpStatusCode.NotFound,
+            BoundToOtherSchool or VersionConflict or InvalidStateTransition or LastSchoolAdmin or PreconditionNotMet =>
+                (int)HttpStatusCode.Conflict,
+
             FileNotFound => (int)HttpStatusCode.NotFound,
             UnsupportedFileType or
             FileSizeExceeded => (int)HttpStatusCode.BadRequest,
@@ -423,6 +471,7 @@ public static class ErrorCode
             CommentCreateFailed => nameof(CommentCreateFailed),
             CommentUpdateFailed => nameof(CommentUpdateFailed),
 
+            NotificationNotFound => nameof(NotificationNotFound),
             ReportNotFound => nameof(ReportNotFound),
             ReportAlreadySubmitted => nameof(ReportAlreadySubmitted),
             ReportTargetNotAllowed => nameof(ReportTargetNotAllowed),
@@ -433,6 +482,18 @@ public static class ErrorCode
             FollowTooFrequent => nameof(FollowTooFrequent),
             BlockTooFrequent => nameof(BlockTooFrequent),
 
+            SchoolNotFound => nameof(SchoolNotFound),
+            SchoolSuspended => nameof(SchoolSuspended),
+            SchoolMembershipRequired => nameof(SchoolMembershipRequired),
+            MemberSuspended => nameof(MemberSuspended),
+            BoundToOtherSchool => nameof(BoundToOtherSchool),
+            SchoolEligibilityRequired => nameof(SchoolEligibilityRequired),
+            InvitationInvalid => nameof(InvitationInvalid),
+            VersionConflict => nameof(VersionConflict),
+            InvalidStateTransition => nameof(InvalidStateTransition),
+            LastSchoolAdmin => nameof(LastSchoolAdmin),
+            PreconditionNotMet => nameof(PreconditionNotMet),
+            SchoolFeatureDisabled => nameof(SchoolFeatureDisabled),
             FileNotFound => nameof(FileNotFound),
             UnsupportedFileType => nameof(UnsupportedFileType),
             FileUploadFailed => nameof(FileUploadFailed),

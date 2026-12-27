@@ -1,11 +1,8 @@
 import { apiClient } from './apiClient';
 import type {
   AddIpRequest,
-  AdminOverviewDto,
-  AdminResetPasswordRequest,
   BlacklistStats,
   CommentDto,
-  CommentUpdateDto,
   IpCheckResult,
   LogDistribution,
   LogEntry,
@@ -16,16 +13,8 @@ import type {
   PostTagCreateDto,
   PostTagDto,
   PostTagUpdateDto,
-  PostUpdateDto,
   RemoveIpRequest,
-  ReviewTeacherCommentRequest,
   TeacherCommentItem,
-  TeacherCommentQueryRequest,
-  UpdateTeacherCommentRequest,
-  UpdateUserStatusRequest,
-  UserCreateDto,
-  UserDto,
-  UserUpdateDto,
   ReportDto,
 } from '../types';
 
@@ -81,29 +70,25 @@ export const adminService = {
   cleanCache: () =>
     apiClient.get<string>('/clean'),
 
-  getOverview: () =>
-    apiClient.get<AdminOverviewDto>('/Admin/overview'),
+  /** 待审队列；合同不提供已通过评论与评价的全量管理列表。 */
+  getPosts: (page: number, pageSize: number, pending: boolean, keyword = '') => {
+    const params = new URLSearchParams({ PageIndex: String(page), PageSize: String(pageSize) });
+    if (pending) params.set('Pending', 'true');
+    else if (keyword) params.set('Keyword', keyword);
+    return apiClient.get<PagedResult<PostDto>>(`/Post?${params}`);
+  },
 
-  updateUserStatus: (id: string, data: UpdateUserStatusRequest) =>
-    apiClient.put<UserDto>(`/Admin/users/${id}/status`, data),
+  getPendingComments: (page: number, pageSize: number) =>
+    apiClient.get<PagedResult<CommentDto>>(`/Comment?${new URLSearchParams({ PageIndex: String(page), PageSize: String(pageSize) })}`),
 
-  createUser: (data: UserCreateDto) =>
-    apiClient.post<UserDto>(`/User`, data),
+  getPendingTeacherComments: (page: number, pageSize: number) =>
+    apiClient.get<PagedResult<TeacherCommentItem>>(`/TeacherComment/admin/list?${new URLSearchParams({ Page: String(page), PageSize: String(pageSize) })}`),
 
-  updateUser: (id: string, data: UserUpdateDto) =>
-    apiClient.put<UserDto>(`/User/${id}`, data),
+  review: (kind: 'Post' | 'Comment' | 'TeacherComment', id: string, isReview: boolean, reviewNote?: string) =>
+    apiClient.put<unknown>(kind === 'TeacherComment' ? `/TeacherComment/admin/review/${id}` : `/${kind}/${id}/review`, { isReview, reviewNote }),
 
-  resetUserPassword: (id: string, data: AdminResetPasswordRequest) =>
-    apiClient.put<void>(`/User/${id}/password`, data),
-
-  getUserById: (id: string) =>
-    apiClient.get<UserDto>(`/User/${id}`),
-
-  updatePost: (id: string, data: PostUpdateDto) =>
-    apiClient.put<PostDto>(`/Post/${id}`, data),
-
-  updatePostReview: (id: string, data: { isReview: boolean }) =>
-    apiClient.put<PostDto>(`/Post/${id}/review`, data),
+  deleteTeacherComment: (id: string) =>
+    apiClient.delete<void>(`/TeacherComment/${id}`),
 
   updatePostTag: (id: string, data: { tagId: string | null }) =>
     apiClient.post<PostDto>(`/Post/${id}/tag`, data),
@@ -117,105 +102,8 @@ export const adminService = {
   updatePostTagDefinition: (id: string, data: PostTagUpdateDto) =>
     apiClient.put<PostTagDto>(`/PostTag/${id}`, data),
 
-  deactivatePostTag: (id: string) =>
-    apiClient.delete<PostTagDto>(`/PostTag/${id}`),
-
-  updateCommentReview: (id: string, data: { isReview: boolean }) =>
-    apiClient.put<CommentDto>(`/Comment/${id}/review`, data),
-
-  updateComment: (id: string, data: CommentUpdateDto) =>
-    apiClient.put<CommentDto>(`/Comment/${id}`, data),
-
-  getTeacherComments: (query: TeacherCommentQueryRequest = {}) => {
-    const params = new URLSearchParams({
-      Page: String(query.page ?? 1),
-      PageSize: String(query.pageSize ?? 10),
-    });
-    if (query.teacherName?.trim()) params.append('TeacherName', query.teacherName.trim());
-    if (query.courseName?.trim()) params.append('CourseName', query.courseName.trim());
-    if (query.isReview !== undefined) params.append('IsReview', String(query.isReview));
-    if (query.minStar !== undefined) params.append('MinStar', String(query.minStar));
-
-    return apiClient.get<PagedResult<TeacherCommentItem>>(`/TeacherComment/admin/list?${params.toString()}`);
-  },
-
-  getPendingTeacherComments: () =>
-    apiClient.get<TeacherCommentItem[]>('/TeacherComment/admin/pending'),
-
-  updateTeacherCommentReview: (key: string, data: ReviewTeacherCommentRequest) =>
-    apiClient.put<TeacherCommentItem>(`/TeacherComment/admin/review/${key}`, data),
-
-  updateTeacherComment: (key: string, data: UpdateTeacherCommentRequest) =>
-    apiClient.put<TeacherCommentItem>(`/TeacherComment/${key}`, data),
-
-  getUsers: (pageIndex: number = 1, pageSize: number = 10, keyword?: string) => {
-    const params = new URLSearchParams({
-      PageIndex: pageIndex.toString(),
-      PageSize: pageSize.toString(),
-    });
-    if (keyword) {
-      params.append('Keyword', keyword);
-    }
-
-    return apiClient.get<PagedResult<UserDto>>(`/User?${params.toString()}`);
-  },
-
-  searchUsers: (pageIndex: number = 1, pageSize: number = 10, keyword: string) => {
-    const params = new URLSearchParams({
-      PageIndex: pageIndex.toString(),
-      PageSize: pageSize.toString(),
-      Keyword: keyword,
-    });
-    return apiClient.get<PagedResult<UserDto>>(`/User/search?${params.toString()}`);
-  },
-
-  deleteUser: (id: string) =>
-    apiClient.delete<void>(`/User/${id}`),
-
-  getPosts: (pageIndex: number = 1, pageSize: number = 10, keyword?: string) => {
-    const params = new URLSearchParams({
-      PageIndex: pageIndex.toString(),
-      PageSize: pageSize.toString(),
-    });
-    if (keyword) {
-      params.append('Keyword', keyword);
-    }
-
-    return apiClient.get<PagedResult<PostDto>>(`/Post?${params.toString()}`);
-  },
-
-  searchPosts: (pageIndex: number = 1, pageSize: number = 10, keyword: string) => {
-    const params = new URLSearchParams({
-      PageIndex: pageIndex.toString(),
-      PageSize: pageSize.toString(),
-      Keyword: keyword,
-    });
-    return apiClient.get<PagedResult<PostDto>>(`/Post/search?${params.toString()}`);
-  },
-
   deletePost: (id: string) =>
     apiClient.delete<void>(`/Post/${id}`),
-
-  getComments: (pageIndex: number = 1, pageSize: number = 10, keyword?: string) => {
-    const params = new URLSearchParams({
-      PageIndex: pageIndex.toString(),
-      PageSize: pageSize.toString(),
-    });
-    if (keyword) {
-      params.append('Keyword', keyword);
-    }
-
-    return apiClient.get<PagedResult<CommentDto>>(`/Comment?${params.toString()}`);
-  },
-
-  searchComments: (pageIndex: number = 1, pageSize: number = 10, keyword: string) => {
-    const params = new URLSearchParams({
-      PageIndex: pageIndex.toString(),
-      PageSize: pageSize.toString(),
-      Keyword: keyword,
-    });
-    return apiClient.get<PagedResult<CommentDto>>(`/Comment/search?${params.toString()}`);
-  },
 
   deleteComment: (id: string) =>
     apiClient.delete<void>(`/Comment/${id}`),

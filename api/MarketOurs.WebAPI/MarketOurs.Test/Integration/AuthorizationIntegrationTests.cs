@@ -1,4 +1,5 @@
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Configs;
@@ -42,6 +43,7 @@ public class AuthorizationIntegrationTests : IntegrationTestBase
             .Options;
         services.AddSingleton<IDbContextFactory<MarketContext>>(new TestDbContextFactory(options));
         services.AddScoped<IUserRepo, UserRepo>();
+        services.AddSingleton(new HotListConfig { MaxPostAge = TimeSpan.FromDays(30) });
         services.AddScoped<IPostRepo, PostRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
 
@@ -72,6 +74,7 @@ public class AuthorizationIntegrationTests : IntegrationTestBase
         services.AddScoped<ICommentService, CommentService>();
         services.AddScoped<ILoginService, LoginService>();
 
+        services.AddOfflineLegacyTestDependencies();
         _serviceProvider = services.BuildServiceProvider();
         _postService = _serviceProvider.GetRequiredService<IPostService>();
         _commentService = _serviceProvider.GetRequiredService<ICommentService>();
@@ -92,8 +95,8 @@ public class AuthorizationIntegrationTests : IntegrationTestBase
     [TearDown]
     public async Task TearDown()
     {
-        await _serviceProvider.DisposeAsync();
-        _redis.Dispose();
+        if (_serviceProvider != null) await _serviceProvider.DisposeAsync();
+        _redis?.Dispose();
     }
 
     // ── Helper ──────────────────────────────────────────────────────────────────
@@ -107,7 +110,7 @@ public class AuthorizationIntegrationTests : IntegrationTestBase
 
     private async Task<PostModel> SeedPostAsync(string userId)
     {
-        var post = new PostModel { Title = "Test Post", Content = "Content", UserId = userId };
+        var post = new PostModel { Title = "Test Post", Content = "Content", UserId = userId, IsReview = true };
         await _postRepo.CreateAsync(post);
         return post;
     }
@@ -128,19 +131,19 @@ public class AuthorizationIntegrationTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task UpdatePost_ByNonExistentId_ReturnsNull()
+    public void UpdatePost_ByNonExistentId_ThrowsPostNotFound()
     {
-        // Service returns null for non-existent post — callers (controllers) enforce 403
-        var result = await _postService.UpdateAsync("non-existent-post-id", new PostUpdateDto
-            { Title = "Hack", Content = "Hack" });
-        Assert.That(result, Is.Null);
+        var error = Assert.ThrowsAsync<MarketOurs.DataAPI.Exceptions.ResourceAccessException>(() =>
+            _postService.UpdateAsync("non-existent-post-id", new PostUpdateDto { Title = "Hack", Content = "Hack" }));
+        Assert.That(error!.ErrorCode, Is.EqualTo(MarketOurs.DataAPI.Exceptions.ErrorCode.PostNotFound));
     }
 
     [Test]
-    public async Task DeletePost_ByNonExistentId_DoesNotThrow()
+    public void DeletePost_ByNonExistentId_ThrowsPostNotFound()
     {
-        // Service should not throw when deleting a post that doesn't exist
-        Assert.DoesNotThrowAsync(() => _postService.DeleteAsync("non-existent-id"));
+        var error = Assert.ThrowsAsync<MarketOurs.DataAPI.Exceptions.ResourceAccessException>(() =>
+            _postService.DeleteAsync("non-existent-id"));
+        Assert.That(error!.ErrorCode, Is.EqualTo(MarketOurs.DataAPI.Exceptions.ErrorCode.PostNotFound));
     }
 
     // ── Comment Ownership ────────────────────────────────────────────────────
@@ -162,19 +165,19 @@ public class AuthorizationIntegrationTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task CreateComment_WithNonExistentUser_ReturnsNull()
+    public async Task CreateComment_WithNonExistentUser_ThrowsUserNotFound()
     {
         var user = await SeedUserAsync(email: "postowner@test.com");
         var post = await SeedPostAsync(user.Id);
 
-        var result = await _commentService.CreateAsync(new CommentCreateDto
-        {
-            Content = "Injected comment",
-            UserId = "non-existent-user-id",
-            PostId = post.Id
-        });
-
-        Assert.That(result, Is.Null, "Comment creation should fail for non-existent user");
+        var error = Assert.ThrowsAsync<MarketOurs.DataAPI.Exceptions.ResourceAccessException>(() =>
+            _commentService.CreateAsync(new CommentCreateDto
+            {
+                Content = "Injected comment",
+                UserId = "non-existent-user-id",
+                PostId = post.Id
+            }));
+        Assert.That(error!.ErrorCode, Is.EqualTo(MarketOurs.DataAPI.Exceptions.ErrorCode.UserNotFound));
     }
 
     // ── Locked Account ────────────────────────────────────────────────────────
@@ -242,6 +245,6 @@ public class AuthorizationIntegrationTests : IntegrationTestBase
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

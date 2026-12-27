@@ -12,6 +12,9 @@ public interface IPostTagRepo
     Task<PostTagModel?> GetByNameAsync(string name);
     Task CreateAsync(PostTagModel tag);
     Task UpdateAsync(PostTagModel tag);
+
+    /// <summary>在同一事务内先解除本校帖子的标签，再删除标签；帖子保留原学校归属</summary>
+    Task<bool> DeleteAsync(string id);
 }
 
 public class PostTagRepo(IDbContextFactory<MarketContext> factory) : IPostTagRepo
@@ -46,10 +49,11 @@ public class PostTagRepo(IDbContextFactory<MarketContext> factory) : IPostTagRep
 
     public async Task<PostTagModel?> GetByNameAsync(string name)
     {
+        var normalized = PostTagModel.Normalize(name);
         await using var context = await factory.CreateDbContextAsync();
         return await context.PostTags
             .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Name == name);
+            .FirstOrDefaultAsync(x => x.NormalizedName == normalized);
     }
 
     public async Task CreateAsync(PostTagModel tag)
@@ -63,7 +67,23 @@ public class PostTagRepo(IDbContextFactory<MarketContext> factory) : IPostTagRep
     public async Task UpdateAsync(PostTagModel tag)
     {
         await using var context = await factory.CreateDbContextAsync();
-        context.PostTags.Update(tag);
+        var entity = await context.PostTags.FirstOrDefaultAsync(x => x.Id == tag.Id);
+        if (entity == null) return;
+
+        entity.Name = tag.Name;
+        entity.IsActive = tag.IsActive;
+        entity.UpdatedAt = tag.UpdatedAt;
         await context.SaveChangesAsync();
+    }
+
+    public async Task<bool> DeleteAsync(string id)
+    {
+        await using var context = await factory.CreateDbContextAsync();
+        await using var transaction = await context.BeginGuardedWriteAsync();
+        await context.Posts.Where(x => x.TagId == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.TagId, (string?)null));
+        var deleted = await context.PostTags.Where(x => x.Id == id).ExecuteDeleteAsync();
+        await transaction!.CommitAsync();
+        return deleted > 0;
     }
 }

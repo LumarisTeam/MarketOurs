@@ -1,73 +1,32 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { UserDto } from "../types";
-import {
-  clearAuthSession,
-  readAuthSession,
-  writeAuthSession,
-} from "../services/authSession";
+import { hasSession } from "../services/authSession";
 
 interface AuthState {
+  /** 当前学校的成员资料，只存在于内存。 */
   user: UserDto | null;
-  accessToken: string | null;
   isAuthenticated: boolean;
   isHydrated: boolean;
 }
 
-const storedSession = readAuthSession();
-
-const initialState: AuthState = {
-  user: storedSession.user,
-  accessToken: storedSession.accessToken,
-  isAuthenticated: !!storedSession.accessToken,
-  isHydrated: false,
-};
+const initialState = (): AuthState => ({ user: null, isAuthenticated: hasSession(), isHydrated: !hasSession() });
 
 export const authSlice = createSlice({
   name: "auth",
   initialState,
   reducers: {
-    setCredentials: (
-      state,
-      action: PayloadAction<{
-        user: UserDto;
-        accessToken: string;
-        refreshToken: string;
-      }>
-    ) => {
-      state.user = action.payload.user;
-      state.accessToken = action.payload.accessToken;
-      state.isAuthenticated = true;
-      state.isHydrated = true;
-      writeAuthSession(action.payload);
-    },
-    logout: (state) => {
-      state.user = null;
-      state.accessToken = null;
-      state.isAuthenticated = false;
-      state.isHydrated = true;
-      clearAuthSession();
-    },
     setUser: (state, action: PayloadAction<UserDto>) => {
       state.user = action.payload;
       state.isAuthenticated = true;
       state.isHydrated = true;
-      writeAuthSession({ user: action.payload });
     },
-    hydrateSession: (state, action: PayloadAction<{
-      user: UserDto | null;
-      accessToken: string | null;
-    }>) => {
-      state.user = action.payload.user;
-      state.accessToken = action.payload.accessToken;
-      state.isAuthenticated = !!action.payload.accessToken;
-      state.isHydrated = true;
-    },
+    /** 会话变化后重置；登出时整个 store 一并清空，见 stores/index.ts。 */
+    sessionChanged: () => initialState(),
     markHydrated: (state) => {
       state.isHydrated = true;
     },
   },
 });
 
-export const { setCredentials, logout, setUser, hydrateSession, markHydrated } =
-  authSlice.actions;
+export const { setUser, sessionChanged, markHydrated } = authSlice.actions;
 export default authSlice.reducer;

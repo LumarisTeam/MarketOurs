@@ -29,7 +29,8 @@
       # - ./Data.db:/app/Data.db
 
   redis:
-    image: redis:alpine
+    # 与集成测试使用的本机镜像一致
+    image: redis@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     container_name: marketours_redis
     ports:
       - "6379:6379"
@@ -46,7 +47,8 @@
     restart: unless-stopped
 
   postgres:
-    image: postgres:15-alpine
+    # 迁移需要 pg_search 扩展，必须使用 ParadeDB（PostgreSQL 18）；与集成测试使用的本机镜像一致
+    image: paradedb/paradedb@sha256:5b4acb9de782433c2c990d2285dcc66db7bf85a1f3b2bc2025ac4660408193e3
     container_name: marketours_postgres
     environment:
       POSTGRES_USER: postgres
@@ -55,7 +57,8 @@
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # PostgreSQL 18 镜像把数据放在带版本号的子目录中，须挂载上级目录
+      - postgres_data:/var/lib/postgresql
     restart: unless-stopped
 
   prometheus:
@@ -88,4 +91,4 @@ volumes:
   redis_data:
   prometheus_data:
   grafana_data:
-#  postgres_data:
+  postgres_data:

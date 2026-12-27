@@ -1,4 +1,7 @@
+using MarketOurs.DataAPI.Exceptions;
+using MarketOurs.DataAPI.Configs;
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.DataAPI.Repos;
 using MarketOurs.DataAPI.Services;
@@ -38,6 +41,7 @@ public class ConcurrencyStressIntegrationTests : IntegrationTestBase
         _dbFactory = new TestDbContextFactory(options);
         services.AddSingleton<IDbContextFactory<MarketContext>>(_dbFactory);
         services.AddScoped<IUserRepo, UserRepo>();
+        services.AddSingleton(new HotListConfig { MaxPostAge = TimeSpan.FromDays(30) });
         services.AddScoped<IPostRepo, PostRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
 
@@ -51,6 +55,7 @@ public class ConcurrencyStressIntegrationTests : IntegrationTestBase
         // Like Management
         services.AddSingleton<LikeMessageQueue>();
         services.AddScoped<ILikeManager, LikeManager>();
+        services.AddLegacyXauatScope();
         services.AddSingleton<LikeSyncBackgroundService>();
         
         // Logging
@@ -75,10 +80,13 @@ public class ConcurrencyStressIntegrationTests : IntegrationTestBase
     [TearDown]
     public async Task TearDown()
     {
-        await _backgroundService.StopAsync(CancellationToken.None);
-        _backgroundService.Dispose();
-        await _serviceProvider.DisposeAsync();
-        _redis.Dispose();
+        if (_backgroundService != null)
+        {
+            await _backgroundService.StopAsync(CancellationToken.None);
+            _backgroundService.Dispose();
+        }
+        if (_serviceProvider != null) await _serviceProvider.DisposeAsync();
+        _redis?.Dispose();
     }
 
     [Test]
@@ -145,11 +153,25 @@ public class ConcurrencyStressIntegrationTests : IntegrationTestBase
         await _postRepo.CreateAsync(post);
 
         // Act: Concurrently Like and Dislike by the SAME user multiple times
-        var actions = Enumerable.Range(0, 20).Select(i => 
-            i % 2 == 0 ? _likeManager.SetPostLikeAsync(post.Id, user.Id) : _likeManager.SetPostDislikeAsync(post.Id, user.Id)
-        );
-
-        await Task.WhenAll(actions);
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 20).Select(async i =>
+        {
+            try
+            {
+                return i % 2 == 0 ? await _likeManager.SetPostLikeAsync(post.Id, user.Id)
+                    : await _likeManager.SetPostDislikeAsync(post.Id, user.Id);
+            }
+            catch (ResourceAccessException ex) when (ex.ErrorCode == ErrorCode.LikeTooFrequent)
+            {
+                Assert.That(ex.HttpStatusCode, Is.EqualTo(429));
+                return null;
+            }
+        }));
+        var succeeded = outcomes.OfType<LikeToggleResult>().ToArray();
+        Assert.That(outcomes.Length, Is.EqualTo(20));
+        Assert.That(succeeded.Length, Is.GreaterThan(0));
+        Assert.That(succeeded.All(r => !(r.IsLiked && r.IsDisliked)), Is.True);
+        Assert.That(succeeded.Length + outcomes.Count(r => r is null), Is.EqualTo(20));
+        await TestContext.Out.WriteLineAsync($"successful={succeeded.Length}, rejected={outcomes.Count(r => r is null)}");
 
         // Assert
         // In Redis, a user can only be in either the like set or dislike set, not both.
@@ -163,6 +185,6 @@ public class ConcurrencyStressIntegrationTests : IntegrationTestBase
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

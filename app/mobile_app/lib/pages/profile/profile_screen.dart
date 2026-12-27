@@ -16,6 +16,9 @@ import '../../providers/glass_style_provider.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../router/app_router.dart';
+import '../../school/school_scope.dart';
+import '../../school/school_service.dart';
+import '../../school/school_strings.dart';
 import '../../services/app_permissions_service.dart';
 import '../../services/app_update_service.dart';
 import '../../ui/app_responsive.dart';
@@ -42,6 +45,9 @@ class ProfileScreen extends ConsumerWidget {
           externalProvidersAsync.value!,
           user,
         ).isNotEmpty;
+    // 邮箱验证与旧密码改密只有西建大的旧接口提供。
+    final isLegacySchool = SchoolScope.instance.slug == legacySchoolSlug;
+    final strings = SchoolStrings.of(context);
 
     if (user == null) {
       return McPageScaffold(
@@ -108,14 +114,14 @@ class ProfileScreen extends ConsumerWidget {
                           AppLocalizations.of(context).profileNoBio,
                         ),
                       ),
-                      _InfoRow(
+                      if (isLegacySchool) _InfoRow(
                         label: AppLocalizations.of(context).profileEmail,
                         value: _fallback(
                           user.email,
                           AppLocalizations.of(context).profileNoEmail,
                         ),
                       ),
-                      _VerificationRow(
+                      if (isLegacySchool) _VerificationRow(
                         label: AppLocalizations.of(context)
                             .profileVerifyEmailTitle,
                         isVerified: user.isEmailVerified ?? false,
@@ -157,6 +163,25 @@ class ProfileScreen extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: McSpacing.md),
+                  McSection(
+                    children: [
+                      _NavRow(
+                        icon: CupertinoIcons.building_2_fill,
+                        title: strings.current,
+                        subtitle:
+                            ref.watch(currentSchoolProvider).asData?.value.name ??
+                            SchoolScope.instance.slug,
+                        onTap: () => context.push(AppRoutePaths.schools),
+                      ),
+                      _NavRow(
+                        icon: CupertinoIcons.person_crop_circle,
+                        title: strings.account,
+                        subtitle: strings.accountHint,
+                        onTap: () => context.push(AppRoutePaths.account),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: McSpacing.md),
                   const _ThemeModeSection(showPermissions: true),
                   const SizedBox(height: McSpacing.md),
                   McSection(
@@ -194,7 +219,9 @@ class ProfileScreen extends ConsumerWidget {
                             .profileChangePasswordTitle,
                         subtitle: AppLocalizations.of(context)
                             .profileChangePasswordDesc,
-                        onTap: () => _openChangePasswordSheet(context),
+                        onTap: () => isLegacySchool
+                            ? _openChangePasswordSheet(context)
+                            : _resetPassword(context, ref),
                       ),
                       _NavRow(
                         icon: CupertinoIcons.square_arrow_right,
@@ -234,6 +261,21 @@ class ProfileScreen extends ConsumerWidget {
     if (confirmed != true) return;
 
     await ref.read(authControllerProvider.notifier).logout();
+  }
+
+  Future<void> _resetPassword(BuildContext context, WidgetRef ref) async {
+    final strings = SchoolStrings.of(context);
+    final confirmed = await showMcConfirmDialog(
+      context: context,
+      title: AppLocalizations.of(context).profileChangePasswordTitle,
+      message: strings.resetPasswordHint,
+      cancelText: strings.cancel,
+      confirmText: strings.confirm,
+    );
+    if (confirmed != true) return;
+    await ref
+        .read(authControllerProvider.notifier)
+        .logout(location: AppRoutePaths.forgotPassword);
   }
 
   Future<void> _openEditSheet(
@@ -809,6 +851,7 @@ class _ProfileEditSheetState extends ConsumerState<_ProfileEditSheet> {
       builder: (ctx) => McActionSheet(
         title: Text(AppLocalizations.of(context).authSelectAvatar),
         actions: [
+          if (SchoolScope.instance.slug == legacySchoolSlug)
           McActionSheetAction(
             onPressed: () {
               Navigator.pop(ctx);

@@ -6,3 +6,6 @@ export * from './userService';
 export * from './fileService';
 export * from './adminService';
 export * from './teacherCommentService';
+export * from './schoolService';
+export * from './accountService';
+export * from './platformService';

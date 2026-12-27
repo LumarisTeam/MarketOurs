@@ -1,3 +1,4 @@
+import { OptimizedImage } from "@/components/ui/optimized-image";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useSelector } from "react-redux";
@@ -41,7 +42,7 @@ export default function FollowingPage() {
     } finally {
       setLoading(false);
     }
-  }, [currentUser, activeTab]);
+  }, [currentUser, activeTab, t]);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -157,7 +158,7 @@ export default function FollowingPage() {
               className="flex items-center gap-4 rounded-2xl border border-border/50 bg-card p-4 transition-all hover:shadow-sm"
             >
               <Link to={`/user/${user.id}`} className="shrink-0">
-                <img
+                <OptimizedImage
                   src={user.avatar || `https://api.dicebear.com/9.x/avataaars/svg?seed=${user.id}`}
                   alt={user.name}
                   className="h-12 w-12 rounded-full object-cover"

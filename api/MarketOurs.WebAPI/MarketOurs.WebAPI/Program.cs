@@ -2,9 +2,9 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.IO.Compression;
-using System.Security.Cryptography;
 using MarketOurs.Data;
 using MarketOurs.Data.DataModels;
+using MarketOurs.Data.Schools;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Services;
@@ -13,7 +13,9 @@ using MarketOurs.WebAPI.Extensions;
 using MarketOurs.WebAPI.Filters;
 using MarketOurs.WebAPI.IdentityModels;
 using MarketOurs.WebAPI.Middlewares;
+using MarketOurs.WebAPI.Schools;
 using MarketOurs.WebAPI.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -33,6 +35,20 @@ using Serilog;
 using StackExchange.Redis;
 using FluentValidation;
 using FluentValidation.AspNetCore;
+
+// 独立的结构迁移工具：不加载 .env，不启动 Web 服务，只接受显式给出的数据库。
+if (args is ["school-migrate", ..])
+{
+    Environment.ExitCode = await SchoolMigrateCommand.RunAsync(args[1..], Console.Out);
+    return;
+}
+
+// 发布检查与合成演练：只读检查，或只在带标记的临时副本上演练；同样不加载 .env，也不改变任何学校状态。
+if (args is ["school-rollout", ..])
+{
+    Environment.ExitCode = await SchoolRolloutCommand.RunAsync(args[1..], Console.Out);
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -108,90 +124,11 @@ builder.Services.AddSingleton<SlowQueryLoggingInterceptor>();
 
 builder.Services.AddAuthorization();
 
-// 配置JWT认证 - 注意：在测试环境中，我们将使用服务注入的方式获取RsaKeyManager，
-// 而不是直接创建实例，这样可以允许测试代码替换该服务
+// 密钥、验签参数与会话核对集中在 SchoolSessionAuthentication，测试宿主使用同一配置。
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-    .Configure<RsaKeyManager, JwtConfig>((options, rsaKeyManager, config) =>
-    {
-        // 尝试确保密钥有效，但如果失败（例如在测试环境中），我们将使用临时密钥
-        RSAParameters rsaParams;
-        try
-        {
-            rsaKeyManager.EnsureKeysValid();
-            var publicKey = rsaKeyManager.GetCurrentPublicKey();
-            rsaParams = publicKey.ExportParameters(false);
-        }
-        catch (Exception)
-        {
-            // 在测试环境或无法访问文件系统的环境中，生成临时密钥
-            using var rsa = RSA.Create(2048);
-            rsaParams = rsa.ExportParameters(false);
-        }
+    .Configure<RsaKeyManager, JwtConfig>(SchoolSessionAuthentication.Configure);
 
-        // 从RSA密钥中导出公钥的SHA256哈希值作为KeyId，与生成令牌时使用的KeyId保持一致
-        var publicKeyBytes = RSA.Create(rsaParams).ExportRSAPublicKey();
-        var keyId = Convert.ToBase64String(SHA256.HashData(publicKeyBytes))[..16];
-        var rsaSecurityKey = new RsaSecurityKey(rsaParams) { KeyId = keyId };
-
-        options.TokenValidationParameters = new TokenValidationParameters()
-        {
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = rsaSecurityKey,
-            ValidateIssuer = true,
-            ValidIssuer = config.Issuer,
-            ValidateAudience = true,
-            ValidAudience = config.Audience,
-            ValidateLifetime = true,
-            ClockSkew = TimeSpan.FromMinutes(1),
-            RequireExpirationTime = true,
-            RequireSignedTokens = true
-        };
-
-        options.Events = new JwtBearerEvents
-        {
-            OnMessageReceived = context =>
-            {
-                // 仅在 OAuth 绑定跳转入口允许通过查询参数传递 access_token，避免全站 URL 暴露 JWT
-                if (context.Request.Path.StartsWithSegments("/Auth/external-login", StringComparison.OrdinalIgnoreCase))
-                {
-                    var token = context.Request.Query["access_token"].FirstOrDefault();
-                    if (!string.IsNullOrEmpty(token))
-                    {
-                        context.Token = token;
-                    }
-                }
-
-                return Task.CompletedTask;
-            },
-            OnTokenValidated = context =>
-            {
-                // 可以在这里添加额外的验证逻辑
-                context.Success();
-                return Task.CompletedTask;
-            },
-            OnAuthenticationFailed = context =>
-            {
-                // 记录认证失败日志
-                context.NoResult();
-                context.Fail("认证失败");
-                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                return Task.CompletedTask;
-            }
-        };
-    });
-
-static bool IsAllowedOAuthReturnUrl(string? url)
-{
-    if (string.IsNullOrWhiteSpace(url)) return false;
-    if (url.StartsWith('/') && !url.StartsWith("//")) return true;
-    if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
-    if (string.Equals(uri.Scheme, "marketours", StringComparison.OrdinalIgnoreCase)) return true;
-    if (uri.Scheme is not ("http" or "https")) return false;
-    return uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-           uri.Host.EndsWith(".zeabur.app", StringComparison.OrdinalIgnoreCase) ||
-           uri.Host.EndsWith(".xauat.site", StringComparison.OrdinalIgnoreCase) ||
-           uri.Host.EndsWith(".luckyfishes.site", StringComparison.OrdinalIgnoreCase);
-}
+static bool IsAllowedOAuthReturnUrl(string? url) => ExternalAuthFlow.IsAllowedReturnUrl(url);
 
 static string? ResolveOAuthReturnUrl(HttpContext httpContext, Microsoft.AspNetCore.Authentication.AuthenticationProperties? properties)
 {
@@ -219,6 +156,32 @@ static string? ResolveOAuthReturnUrl(HttpContext httpContext, Microsoft.AspNetCo
     }
 
     return null;
+}
+
+static string? RedactQueryValues(string? message, IQueryCollection query) =>
+    query.SelectMany(pair => pair.Value)
+        .Where(value => !string.IsNullOrEmpty(value))
+        .OrderByDescending(value => value!.Length)
+        .Aggregate(message, (text, value) => text?.Replace(value!, "[REDACTED]", StringComparison.Ordinal));
+
+// USER 必须是“用户名,密码”才算显式配置（类 Unix 系统会自动设置 USER=登录名）。
+// 未显式配置时只有开发环境使用默认账号，其他环境返回 null，不创建弱口令管理员。
+static UserModel? CreateInitialAdmin(string? configured, bool isDevelopment)
+{
+    var parts = configured?.Split(',') ?? [];
+    var isExplicit = parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[0]) && !string.IsNullOrWhiteSpace(parts[1]);
+    if (!isExplicit && !isDevelopment) return null;
+
+    var model = new UserModel
+    {
+        Name = parts.Length > 0 && !string.IsNullOrWhiteSpace(parts[0]) ? parts[0] : "root",
+        Password = (isExplicit ? parts[1] : "123456").StringToHash(),
+        Role = "Admin",
+        Phone = "101010101",
+        Email = "adminTest@marketours.com"
+    };
+    model.Id = model.GetHashKey();
+    return model;
 }
 
 static void ConfigureExternalOAuthOptions(OAuthOptions options, string providerName, bool isDevelopment)
@@ -268,13 +231,15 @@ static void ConfigureExternalOAuthOptions(OAuthOptions options, string providerN
     {
         var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
             .CreateLogger("ExternalOAuth");
-        logger.LogError(context.Failure,
-            "第三方登录远程认证失败: Provider={Provider}, RequestId={RequestId}, Path={Path}, Query={Query}, InnerMessage={InnerMessage}",
+        // 查询串与异常文本都可能含一次性 code/state，只记录参数名和去除参数值后的消息。
+        logger.LogError(
+            "第三方登录远程认证失败: Provider={Provider}, RequestId={RequestId}, Path={Path}, QueryKeys={QueryKeys}, FailureType={FailureType}, Message={FailureMessage}",
             providerName,
             context.HttpContext.TraceIdentifier,
             context.Request.Path,
-            context.Request.QueryString.ToString(),
-            context.Failure?.InnerException?.Message ?? context.Failure?.Message);
+            string.Join(",", context.Request.Query.Keys),
+            context.Failure?.GetBaseException().GetType().Name,
+            RedactQueryValues(context.Failure?.InnerException?.Message ?? context.Failure?.Message, context.Request.Query));
 
         var failureText = $"{context.Failure?.Message} {context.Failure?.InnerException?.Message}";
         var rootEx = context.Failure?.GetBaseException();
@@ -418,6 +383,7 @@ if (externalOAuthConfig.IsEnabled(ExternalAuthProviders.Google))
         options.ClientSecret = externalOAuthConfig.GoogleClientSecret!;
         options.CallbackPath = "/Auth/signin-google";
         options.SignInScheme = "OAuth2";
+        options.ClaimActions.MapJsonKey("email_verified", "email_verified");
         ConfigureExternalOAuthOptions(options, ExternalAuthProviders.Google, builder.Environment.IsDevelopment());
     });
 }
@@ -480,6 +446,9 @@ if (externalOAuthConfig.IsEnabled(ExternalAuthProviders.Ours))
             if (!string.IsNullOrEmpty(email))
             {
                 context.Identity?.AddClaim(new Claim(ClaimTypes.Email, email));
+                // 只有提供方明确声明已验证时，邮箱才可用于准入。
+                if (root.TryGetProperty("email_verified", out var verified) && verified.ValueKind == JsonValueKind.True)
+                    context.Identity?.AddClaim(new Claim("email_verified", "true"));
             }
         };
     });
@@ -567,26 +536,26 @@ if (string.IsNullOrEmpty(sql))
 
 if (string.IsNullOrEmpty(sql))
 {
-    builder.Services.AddPooledDbContextFactory<MarketContext>((services, opt) =>
+    builder.Services.AddSchoolIsolation((services, opt) =>
     {
         opt.UseSqlite("Data Source=Data.db",
             o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
         opt.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
         opt.AddInterceptors(services.GetRequiredService<SlowQueryLoggingInterceptor>());
-    }, poolSize: 64);
+    });
 
     builder.Services.AddDataProtection()
         .PersistKeysToFileSystem(new DirectoryInfo("./keys"));
 }
 else
 {
-    builder.Services.AddPooledDbContextFactory<MarketContext>((services, opt) =>
+    builder.Services.AddSchoolIsolation((services, opt) =>
     {
         opt.UseNpgsql(sql,
             o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery).UseParadeDb());
         opt.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
         opt.AddInterceptors(services.GetRequiredService<SlowQueryLoggingInterceptor>());
-    }, poolSize: 64);
+    });
 
     builder.Services.AddDataProtection()
         .PersistKeysToPostgres(sql, true);
@@ -602,6 +571,9 @@ if (!string.IsNullOrEmpty(redis))
 #endregion
 
 #region 日志设置
+
+// 框架的请求日志包含完整查询串（OAuth code/state、验证令牌等），不随环境配置放开。
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
 if (builder.Environment.IsDevelopment())
 {
@@ -622,6 +594,8 @@ else
     // 统一日志配置，适用于所有环境
     var logger = new LoggerConfiguration()
         .MinimumLevel.Information()
+        // AddSerilog 会为自身注册 Trace 级 provider 规则，优先于上面的类别过滤，须在 Serilog 侧同样限制。
+        .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", Serilog.Events.LogEventLevel.Warning)
         .Enrich.FromLogContext()
         .Enrich.With<SensitiveDataFilter>()
         .WriteTo.Console(
@@ -721,9 +695,6 @@ app.UseForwardedHeaders();
 // 注册全局异常处理中间件
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
-// 注册数据脱敏中间件
-app.UseMiddleware<DataMaskingMiddleware>();
-
 // 限流中间件（开发环境跳过）
 if (!app.Environment.IsDevelopment()) app.UseMiddleware<RateLimitMiddleware>();
 
@@ -762,53 +733,23 @@ app.Use(async (context, next) =>
 });
 
 
-// 优化数据库迁移策略，异步执行迁移
-using (var scope = app.Services.CreateScope())
+// 结构就绪检查：只有全新空库会自动安装；已有数据库结构不符、迁移或初始化失败时直接终止启动，不接受流量。
+if (await SchoolSchema.EnsureReadyAsync(app.Services.GetRequiredService<MarketContextPool>()))
+    app.Logger.LogInformation("已在空数据库上完成首次安装");
+
+using (var scope = app.Services.CreateSchoolScope(XauatSchool.Id))
 {
-    var services = scope.ServiceProvider;
-    var context = services.GetRequiredService<MarketContext>();
-
-    try
+    // 初始数据只写入从未有过账号的库，不会对已有学校重复播种。
+    await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<MarketContext>>()
+        .CreateDbContextAsync();
+    if (!await context.Users.AnyAsync())
     {
-        var pending = context.Database.GetPendingMigrations();
-        var enumerable = pending as string[] ?? pending.ToArray();
-
-        if (enumerable.Length != 0)
-        {
-            Console.WriteLine("Pending migrations: " + string.Join("; ", enumerable));
-            await context.Database.MigrateAsync();
-            Console.WriteLine("Migrations applied successfully.");
-        }
+        var user = Environment.GetEnvironmentVariable("USER", EnvironmentVariableTarget.Process);
+        var admin = CreateInitialAdmin(user, app.Environment.IsDevelopment());
+        if (admin != null)
+            context.Users.Add(admin);
         else
-        {
-            Console.WriteLine("No pending migrations.");
-        }
-
-        // 初始化数据
-        if (!await context.Users.AnyAsync())
-        {
-            var user = Environment.GetEnvironmentVariable("USER", EnvironmentVariableTarget.Process);
-            Console.WriteLine(user);
-            var model = new UserModel()
-            {
-                Name = "root",
-                Password = "123456".StringToHash(),
-                Role = "Admin",
-                Phone = "101010101",
-                Email = "adminTest@marketours.com"
-            };
-            var users = user?.Split(',');
-            if (!string.IsNullOrEmpty(user) && users != null)
-            {
-                if (users.Length > 0)
-                    model.Name = users[0];
-                if (users.Length > 1)
-                    model.Password = users[1].StringToHash();
-            }
-
-            model.Id = model.GetHashKey();
-            context.Users.Add(model);
-        }
+            Console.WriteLine("Initial admin was not created: set USER to \"username,password\" explicitly.");
 
         if (!await context.PostTags.AnyAsync())
         {
@@ -821,15 +762,6 @@ using (var scope = app.Services.CreateScope())
 
         await context.SaveChangesAsync();
     }
-    catch (Exception ex)
-    {
-        Console.WriteLine("Migration error: " + ex);
-        // 不要抛出异常，避免应用启动失败
-    }
-    finally
-    {
-        await context.DisposeAsync();
-    }
 }
 
 // 启用响应压缩（大幅减小 JSON 与验证码等响应体积）
@@ -841,10 +773,15 @@ app.UseStaticFiles();
 // 先配置会话中间件
 app.UseSession(); // 会话中间件应该在认证和跨域中间件之前
 
+// 明确完成路由匹配，以供脱敏中间件读取端点元数据。
+app.UseRouting();
 app.UseCors();
+app.UseSchoolResolution(); // 按路由确定学校；未知学校在认证之前即拒绝，不回退到默认校
 if (!app.Environment.IsDevelopment()) app.UseHttpsRedirection();
 app.UseAuthentication(); // 添加这行以启用身份验证中间件
 app.UseAuthorization();
+// 响应先脱敏、再由外层压缩中间件写出。
+app.UseMiddleware<DataMaskingMiddleware>();
 app.UseMiddleware<RequestMetricsMiddleware>();
 
 // 添加 Prometheus HTTP 请求指标收集中间件

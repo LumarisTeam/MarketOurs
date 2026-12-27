@@ -1,9 +1,11 @@
 import { Link, useLocation } from "react-router"
 import {
   LayoutDashboard, Users, FileText, Home,
-  ScrollText, ShieldBan, MessageSquare, Tags, Flag, GraduationCap
+  Ticket, Ban, MessageSquare, Tags, Flag, GraduationCap
 } from "lucide-react"
+import { useSelector } from "react-redux"
 import { useTranslation } from "react-i18next"
+import type { RootState } from "@/stores"
 import {
   Sidebar,
   SidebarContent,
@@ -23,16 +25,21 @@ export function AdminSidebar() {
   const { state } = useSidebar()
   const location = useLocation()
 
+  const isAdmin = useSelector((root: RootState) => root.auth.user?.role === "Admin")
+  const reviews = useSelector((root: RootState) => root.school.info?.features.teacherReviews)
+
   const navItems = [
-    { name: t("admin.sidebar.dashboard"), href: "/admin", icon: LayoutDashboard },
-    { name: t("admin.sidebar.users"), href: "/admin/users", icon: Users },
+    ...(isAdmin ? [
+      { name: t("admin.sidebar.dashboard"), href: "/admin", icon: LayoutDashboard },
+      { name: t("school.members"), href: "/admin/users", icon: Users },
+      { name: t("school.invitations"), href: "/admin/invitations", icon: Ticket },
+    ] : []),
     { name: t("admin.sidebar.posts"), href: "/admin/posts", icon: FileText },
-    { name: t("admin.sidebar.tags"), href: "/admin/tags", icon: Tags },
     { name: t("admin.sidebar.comments"), href: "/admin/comments", icon: MessageSquare },
-    { name: t("admin.sidebar.teacher_comments"), href: "/admin/teacher-comments", icon: GraduationCap },
-    { name: "举报中心", href: "/admin/reports", icon: Flag },
-    { name: t("admin.sidebar.logs"), href: "/admin/logs", icon: ScrollText },
-    { name: t("admin.sidebar.blacklist"), href: "/admin/blacklist", icon: ShieldBan },
+    ...(reviews ? [{ name: t("admin.sidebar.teacher_comments"), href: "/admin/teacher-comments", icon: GraduationCap }] : []),
+    { name: t("school.reports"), href: "/admin/reports", icon: Flag },
+    { name: t("school.words"), href: "/admin/words", icon: Ban },
+    ...(isAdmin ? [{ name: t("admin.sidebar.tags"), href: "/admin/tags", icon: Tags }] : []),
   ]
 
   const isActiveRoute = (href: string) => {

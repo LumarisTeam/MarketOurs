@@ -6,6 +6,7 @@ using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Repos;
+using MarketOurs.DataAPI.Services.Accounts;
 using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
 
@@ -33,6 +34,11 @@ public interface IUserService
     /// </summary>
     /// <param name="id">id</param>
     Task<UserDto?> GetByIdAsync(string id);
+
+    /// <summary>
+    /// 账号在当前学校的成员 ID
+    /// </summary>
+    Task<string?> GetMemberIdAsync(string accountId);
 
     /// <summary>
     /// 根据 ID 获取公开用户资料
@@ -78,6 +84,16 @@ public interface IUserService
     Task DeleteAsync(string id);
 
     /// <summary>
+    /// 平台经旧入口建号，账号、成员角色与审计在同一事务内保存
+    /// </summary>
+    Task<UserDto> CreateByPlatformAsync(UserCreateDto createDto, AdminOperation operation);
+
+    /// <summary>
+    /// 平台经旧入口修改账号资料，审计与修改在同一事务内保存
+    /// </summary>
+    Task<UserDto> UpdateByPlatformAsync(string id, UserUpdateDto updateDto, AdminOperation operation);
+
+    /// <summary>
     /// 发送邮箱验证码/令牌
     /// </summary>
     Task<bool> SendVerificationEmailAsync(string userId,
@@ -109,7 +125,8 @@ public interface IUserService
     Task<UserDto> ClearThirdPartyBindingAsync(string userId, string provider);
 
     /// <summary>
-    /// 忘记密码：发送重置令牌
+    /// 忘记密码：发送重置令牌。返回 true 仅表示请求已受理，不代表账号存在或已送达；
+    /// 投递失败只记录内部日志，不向匿名调用方暴露。
     /// </summary>
     Task<bool> ForgotPasswordAsync(string account, string? captchaToken = null);
 
@@ -149,9 +166,12 @@ public class UserService(
     SmsConfig smsConfig,
     IEnumerable<IConnectionMultiplexer> redisEnumerable,
     ILogger<UserService> logger,
-    LuckyVerifyClient? luckyVerify = null) : IUserService
+    LuckyVerifyClient? luckyVerify = null,
+    MarketOurs.Data.Schools.IAccountStore? accounts = null) : IUserService
 {
     private readonly IConnectionMultiplexer? _redis = redisEnumerable.FirstOrDefault();
+
+    private LegacyCodeStore Codes => new(_redis ?? throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用"));
 
     private sealed record VerificationTokenPayload(string UserId, string Channel);
 
@@ -163,7 +183,7 @@ public class UserService(
         await Task.WhenAll(totalCountTask, usersTask);
         var totalCount = totalCountTask.Result;
         var users = usersTask.Result;
-        return PagedResultDto<UserDto>.Success(users.Select(MapToDto).ToList(), totalCount, @params.PageIndex,
+        return PagedResultDto<UserDto>.Success(await MapForSchoolAsync(users), totalCount, @params.PageIndex,
             @params.PageSize);
     }
 
@@ -178,7 +198,7 @@ public class UserService(
         await Task.WhenAll(totalCountTask, usersTask);
         var totalCount = totalCountTask.Result;
         var users = usersTask.Result;
-        return PagedResultDto<UserDto>.Success(users.Select(MapToDto).ToList(), totalCount, @params.PageIndex,
+        return PagedResultDto<UserDto>.Success(await MapForSchoolAsync(users), totalCount, @params.PageIndex,
             @params.PageSize);
     }
 
@@ -186,8 +206,12 @@ public class UserService(
     public async Task<UserDto?> GetByIdAsync(string id)
     {
         var user = await userRepo.GetByIdAsync(id);
-        return user != null ? MapToDto(user) : null;
+        return user != null ? MapToDto(user, id) : null;
     }
+
+    /// <inheritdoc/>
+    public async Task<string?> GetMemberIdAsync(string accountId) =>
+        (await userRepo.GetMemberIdsAsync([accountId])).GetValueOrDefault(accountId);
 
     /// <inheritdoc/>
     public async Task<PublicUserProfileDto?> GetPublicProfileByIdAsync(string id)
@@ -199,14 +223,14 @@ public class UserService(
     public async Task<UserDto?> GetByAccountAsync(string account)
     {
         var user = await userRepo.GetByAccountAsync(account);
-        return user != null ? MapToDto(user) : null;
+        return user != null ? (await MapForSchoolAsync([user]))[0] : null;
     }
 
     /// <inheritdoc/>
     public async Task<UserDto?> GetByThirdPartyIdAsync(string provider, string providerId)
     {
         var user = await userRepo.GetByThirdPartyIdAsync(provider, providerId);
-        return user != null ? MapToDto(user) : null;
+        return user != null ? (await MapForSchoolAsync([user]))[0] : null;
     }
 
     /// <inheritdoc/>
@@ -221,15 +245,38 @@ public class UserService(
             throw new AuthException(ErrorCode.AccountNotActive, "您的账号尚未激活或已被禁用，请先完成验证", 403);
         }
 
-        return MapToDto(user);
+        return (await MapForSchoolAsync([user]))[0];
     }
 
     /// <inheritdoc/>
     public async Task<UserDto> CreateAsync(UserCreateDto createDto)
     {
-        var isEmail = createDto.Account.Contains('@');
+        if (accounts != null)
+        {
+            createDto.Account = MarketOurs.Data.Schools.SchoolDigests.NormalizeContact(createDto.Account);
+            if (await accounts.IsContactTakenAsync(createDto.Account, null)) throw new BusinessException(ErrorCode.AccountAlreadyExists, "该账号已被注册", 409, null);
+        }
 
-        var user = new UserModel
+        var user = NewUser(createDto);
+        await userRepo.CreateAsync(user);
+
+        return MapToDto(user);
+    }
+
+    /// <inheritdoc/>
+    public async Task<UserDto> CreateByPlatformAsync(UserCreateDto createDto, AdminOperation operation)
+    {
+        createDto.Account = MarketOurs.Data.Schools.SchoolDigests.NormalizeContact(createDto.Account);
+        var user = NewUser(createDto);
+        user.Id = user.GetHashKey();
+        await accounts!.CreateLegacyAsync(operation.ActorAccountId, user, operation.Reason, operation.RequestId);
+        return MapToDto(user);
+    }
+
+    private static UserModel NewUser(UserCreateDto createDto)
+    {
+        var isEmail = createDto.Account.Contains('@');
+        return new UserModel
         {
             Email = isEmail ? createDto.Account : string.Empty,
             Phone = !isEmail ? createDto.Account : string.Empty,
@@ -243,9 +290,20 @@ public class UserService(
             IsEmailVerified = false,
             IsPhoneVerified = false
         };
-        await userRepo.CreateAsync(user);
+    }
 
-        return MapToDto(user);
+    /// <summary>签发可授予联系方式归属的验证码：每个账号与渠道只有最近一次有效，每分钟一次、每天十次。</summary>
+    private async Task IssueVerificationAsync(UserModel user, string channel, string contact, string code, TimeSpan lifetime)
+    {
+        await Codes.ThrottleAsync(LegacyCodeStore.Verify(channel), user.Id, (1, TimeSpan.FromMinutes(1)), (10, TimeSpan.FromDays(1)));
+        await Codes.IssueAsync(LegacyCodeStore.Verify(channel), user.Id, new LegacyCode(user.Id, MarketOurs.Data.Schools.SchoolDigests.NormalizeContact(contact)), code, lifetime);
+    }
+
+    /// <summary>验证码证明的是签发时的账号与联系方式；此后联系方式已变更的不写入。</summary>
+    private async Task ApplyVerificationAsync(LegacyCode? proof)
+    {
+        if (proof == null || !await accounts!.SetVerifiedContactAsync(proof.AccountId, proof.Contact, null, onlyIfCurrent: true))
+            throw new AuthException(ErrorCode.InvalidToken, "验证码无效或已过期");
     }
 
     /// <inheritdoc/>
@@ -270,7 +328,11 @@ public class UserService(
                 TimeSpan.FromHours(24))
         };
 
-        if (_redis != null)
+        if (accounts != null)
+        {
+            await IssueVerificationAsync(user, "email", user.Email, token, ttl);
+        }
+        else if (_redis != null)
         {
             var db = _redis.GetDatabase();
             await db.StringSetAsync(CacheKeys.VerificationToken(token), BuildVerificationPayload(userId, "email"),
@@ -291,6 +353,12 @@ public class UserService(
     /// <inheritdoc/>
     public async Task<bool> VerifyEmailAsync(string token)
     {
+        if (accounts != null)
+        {
+            await ApplyVerificationAsync(await Codes.ConsumeAnonymousAsync(LegacyCodeStore.Verify("email"), token));
+            return true;
+        }
+
         if (_redis == null) throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用");
 
         var db = _redis.GetDatabase();
@@ -304,8 +372,8 @@ public class UserService(
         var user = await userRepo.GetByIdAsync(payload.UserId);
         if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
 
+        // 只确认联系方式。停用账号只能由平台恢复，不能凭验证码自行激活。
         user.IsEmailVerified = true;
-        user.IsActive = true;
         await userRepo.UpdateAsync(user);
 
         await db.KeyDeleteAsync(CacheKeys.VerificationToken(token));
@@ -323,7 +391,11 @@ public class UserService(
         // 生成 6 位密码学安全随机验证码
         var token = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
 
-        if (_redis != null)
+        if (accounts != null)
+        {
+            await IssueVerificationAsync(user, "phone", user.Phone, token, TimeSpan.FromMinutes(15));
+        }
+        else if (_redis != null)
         {
             var db = _redis.GetDatabase();
             await db.StringSetAsync(CacheKeys.VerificationToken(token), BuildVerificationPayload(userId, "phone"),
@@ -369,6 +441,12 @@ public class UserService(
     /// <inheritdoc/>
     public async Task<bool> VerifyPhoneCodeAsync(string token)
     {
+        if (accounts != null)
+        {
+            await ApplyVerificationAsync(await Codes.ConsumeAnonymousAsync(LegacyCodeStore.Verify("phone"), token));
+            return true;
+        }
+
         if (_redis == null) throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用");
 
         var db = _redis.GetDatabase();
@@ -383,7 +461,6 @@ public class UserService(
         if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
 
         user.IsPhoneVerified = true;
-        user.IsActive = true;
         await userRepo.UpdateAsync(user);
 
         await db.KeyDeleteAsync(CacheKeys.VerificationToken(token));
@@ -397,6 +474,13 @@ public class UserService(
         if (_redis == null) throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用");
 
         var normalizedChannel = NormalizeVerificationChannel(channel);
+        if (accounts != null)
+        {
+            var current = await userRepo.GetByIdAsync(userId) ?? throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
+            await ApplyVerificationAsync(await Codes.ConsumeAsync(LegacyCodeStore.Verify(normalizedChannel), current.Id, token));
+            return true;
+        }
+
         var db = _redis.GetDatabase();
         var payload = await ReadVerificationPayloadAsync(db, token);
 
@@ -410,16 +494,8 @@ public class UserService(
         var user = await userRepo.GetByIdAsync(userId);
         if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
 
-        if (normalizedChannel == "email")
-        {
-            user.IsEmailVerified = true;
-        }
-        else
-        {
-            user.IsPhoneVerified = true;
-        }
-
-        user.IsActive = true;
+        if (normalizedChannel == "email") user.IsEmailVerified = true;
+        else user.IsPhoneVerified = true;
         await userRepo.UpdateAsync(user);
         await db.KeyDeleteAsync(CacheKeys.VerificationToken(token));
 
@@ -455,7 +531,7 @@ public class UserService(
         }
 
         await userRepo.UpdateAsync(user);
-        return MapToDto(user);
+        return MapToDto(user, userId);
 
         static void EnsureBound(string? providerId)
         {
@@ -469,34 +545,74 @@ public class UserService(
     /// <inheritdoc/>
     public async Task<bool> ForgotPasswordAsync(string account, string? captchaToken = null)
     {
-        var user = await userRepo.GetByAccountAsync(account);
-        if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "该账号未注册");
-
-        if (luckyVerify?.UsesEmailCode(VerificationScenes.PasswordReset, account) == true)
+        // Anonymous recovery must not disclose whether the supplied account exists. Everything that
+        // can fail publicly (storage, proof, gate) runs before the lookup; later failures can only
+        // happen for a real recipient, so they are logged and the request is reported as accepted.
+        if (_redis == null)
         {
-            await luckyVerify.SendEmailCodeAsync(VerificationScenes.PasswordReset, user.Email, captchaToken, user.Id);
+            logger.LogWarning("Redis 服务未找到，重置码无法存储");
+            throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用");
+        }
+
+        var usesLuckyVerify = luckyVerify?.UsesEmailCode(VerificationScenes.PasswordReset, account) == true;
+        if (usesLuckyVerify)
+            await luckyVerify!.AcceptAnonymousRecoveryAsync(VerificationScenes.PasswordReset, account, captchaToken);
+
+        var contact = MarketOurs.Data.Schools.SchoolDigests.NormalizeContact(account);
+        // 在查找账号之前限制，结果与账号是否存在无关。
+        if (accounts != null && !usesLuckyVerify) await Codes.ThrottleAsync(LegacyCodeStore.Reset, contact, (5, TimeSpan.FromMinutes(10)));
+
+        var user = await userRepo.GetByAccountAsync(account);
+        if (user == null ||
+            (string.IsNullOrEmpty(user.Email) || !account.Contains('@')) && string.IsNullOrEmpty(user.Phone))
+            return true;
+
+        if (usesLuckyVerify)
+        {
+            try
+            {
+                await luckyVerify!.SendAcceptedRecoveryCodeAsync(
+                    VerificationScenes.PasswordReset, user.Email, captchaToken!, user.Id);
+            }
+            catch (Exception ex)
+            {
+                var failure = ex as BusinessException;
+                LogRecoveryDeliveryFailure("lucky_verify", failure?.HttpStatusCode,
+                    failure?.ErrorCode ?? ErrorCode.EmailSendFailed, ex.GetType().Name);
+            }
+
             return true;
         }
 
         var token = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
-
-        if (_redis != null)
+        try
         {
-            var db = _redis.GetDatabase();
-            await db.StringSetAsync(CacheKeys.ResetToken(token), user.Id, TimeSpan.FromHours(1));
+            if (accounts != null)
+                await Codes.IssueAsync(LegacyCodeStore.Reset, contact, new LegacyCode(user.Id, contact, user.SessionVersion), token, TimeSpan.FromHours(1));
+            else
+                await _redis.GetDatabase().StringSetAsync(CacheKeys.ResetToken(token), user.Id, TimeSpan.FromHours(1));
         }
-        else
+        catch (Exception ex)
         {
-            logger.LogWarning("Redis 服务未找到，重置码无法存储。用户: {Account}", account);
-            throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用");
+            // Fail closed: never deliver a code that was not stored.
+            LogRecoveryDeliveryFailure("storage", null, ErrorCode.CacheOperationFailed, ex.GetType().Name);
+            return true;
         }
 
         if (!string.IsNullOrEmpty(user.Email) && account.Contains('@'))
         {
             var subject = "MarketOurs - 重置密码";
-            var sent = await emailService.SendEmailWithTemplateAsync(user.Email, subject, EmailTemplates.PasswordReset,
-                new { name = user.Name, token });
-            if (!sent) throw new BusinessException(ErrorCode.ExternalServiceFailed, "重置密码邮件发送失败");
+            try
+            {
+                if (!await emailService.SendEmailWithTemplateAsync(user.Email, subject, EmailTemplates.PasswordReset,
+                        new { name = user.Name, token }))
+                    LogRecoveryDeliveryFailure("email", null, ErrorCode.EmailSendFailed, null);
+            }
+            catch (Exception ex)
+            {
+                LogRecoveryDeliveryFailure("email", null, ErrorCode.EmailSendFailed, ex.GetType().Name);
+            }
+
             return true;
         }
 
@@ -505,7 +621,7 @@ public class UserService(
             try
             {
                 // 发送短信重置码
-                return await smsService.RequestAsync("sms.message.send", new UniSmsModel()
+                var response = await smsService.RequestAsync("sms.message.send", new UniSmsModel()
                 {
                     To = user.Phone,
                     Signature = smsConfig.Signature,
@@ -515,19 +631,26 @@ public class UserService(
                         ["code"] = token,
                         ["ttl"] = 15
                     }
-                }) is UniResponse { Code: "0" }
-                    ? true
-                    : throw new BusinessException(ErrorCode.ExternalServiceFailed, "重置密码短信发送失败");
+                });
+                if (response is not UniResponse { Code: "0" })
+                    LogRecoveryDeliveryFailure("sms", null, ErrorCode.SmsSendFailed, null);
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "发送重置密码验证码异常: {Phone}", user.Phone);
-                throw new BusinessException(ErrorCode.ExternalServiceFailed, "重置密码短信发送失败", innerException: ex);
+                LogRecoveryDeliveryFailure("sms", null, ErrorCode.SmsSendFailed, ex.GetType().Name);
             }
+
+            return true;
         }
 
         throw new BusinessException(ErrorCode.OperationFailed, "该账号无法接收重置验证码");
     }
+
+    // 异常文本可能含收件人或供应商数据，因此只记录类型和代码，不记录账号、用户 ID 或异常对象。
+    private void LogRecoveryDeliveryFailure(string channel, int? status, int errorCode, string? errorType) =>
+        logger.LogError(
+            "Password recovery delivery failed. Channel: {Channel}, Status: {Status}, ErrorCode: {ErrorCode}, ErrorType: {ErrorType}",
+            channel, status, errorCode, errorType);
 
     /// <inheritdoc/>
     public async Task<bool> ResetPasswordAsync(string token, string newPassword, string? account = null)
@@ -539,8 +662,23 @@ public class UserService(
                 !await luckyVerify.VerifyEmailCodeAsync(VerificationScenes.PasswordReset, emailUser.Email, token, emailUser.Id))
                 throw new AuthException(ErrorCode.InvalidToken, "验证码无效或已过期");
 
+            if (accounts != null)
+            {
+                await RecoverAsync(new LegacyCode(emailUser.Id, account!, emailUser.SessionVersion), newPassword);
+                return true;
+            }
+
             emailUser.Password = newPassword.StringToHash();
             await userRepo.UpdateAsync(emailUser);
+            return true;
+        }
+
+        if (accounts != null)
+        {
+            // 旧客户端可能不提交账号：按匿名链接的限制处理。
+            await RecoverAsync(string.IsNullOrWhiteSpace(account)
+                ? await Codes.ConsumeAnonymousAsync(LegacyCodeStore.Reset, token)
+                : await Codes.ConsumeAsync(LegacyCodeStore.Reset, MarketOurs.Data.Schools.SchoolDigests.NormalizeContact(account), token), newPassword);
             return true;
         }
 
@@ -551,17 +689,25 @@ public class UserService(
 
         if (!userId.HasValue) throw new AuthException(ErrorCode.InvalidToken, "验证码无效或已过期");
 
-        var user = await userRepo.GetByIdAsync(userId.ToString());
+        var user = await userRepo.GetByIdAsync(userId.ToString()) ?? await userRepo.GetByAccountIdAsync(userId.ToString());
         if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
-        if (!string.IsNullOrEmpty(account) && account != user.Email && account != user.Phone)
+        if (!string.IsNullOrEmpty(account) && MarketOurs.Data.Schools.SchoolDigests.NormalizeContact(account) is var submitted &&
+            submitted != MarketOurs.Data.Schools.SchoolDigests.NormalizeContact(user.Email) && submitted != MarketOurs.Data.Schools.SchoolDigests.NormalizeContact(user.Phone))
             throw new AuthException(ErrorCode.InvalidToken, "验证码无效或已过期");
 
+        // 先销毁再改密：并发使用同一凭证时只有一个请求能够删除成功。
+        if (!await db.KeyDeleteAsync(CacheKeys.ResetToken(token)))
+            throw new AuthException(ErrorCode.InvalidToken, "验证码无效或已过期");
         user.Password = newPassword.StringToHash();
         await userRepo.UpdateAsync(user);
 
-        await db.KeyDeleteAsync(CacheKeys.ResetToken(token));
-
         return true;
+    }
+
+    private async Task RecoverAsync(LegacyCode? proof, string newPassword)
+    {
+        if (proof == null || !await accounts!.RecoverAsync(proof.Contact, proof.AccountId, proof.AccountVersion, newPassword.StringToHash(), null))
+            throw new AuthException(ErrorCode.InvalidToken, "验证码无效或已过期");
     }
 
     /// <inheritdoc/>
@@ -600,7 +746,12 @@ public class UserService(
     }
 
     /// <inheritdoc/>
-    public async Task<UserDto> UpdateAsync(string id, UserUpdateDto updateDto)
+    public Task<UserDto> UpdateAsync(string id, UserUpdateDto updateDto) => UpdateAsync(id, updateDto, null);
+
+    /// <inheritdoc/>
+    public Task<UserDto> UpdateByPlatformAsync(string id, UserUpdateDto updateDto, AdminOperation operation) => UpdateAsync(id, updateDto, operation);
+
+    private async Task<UserDto> UpdateAsync(string id, UserUpdateDto updateDto, AdminOperation? operation)
     {
         var user = await userRepo.GetByIdAsync(id);
         if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
@@ -612,6 +763,14 @@ public class UserService(
             user.Avatar = updateDto.Avatar;
 
         user.Info = updateDto.Info;
+
+        if (accounts != null)
+        {
+            // 联系方式在平台内唯一，且须先用验证码证明才能更换；此接口只接受与现值相同的写法。
+            await RequireSameContactAsync(user.Id, user.Email, updateDto.Email, ErrorCode.EmailAlreadyRegistered);
+            await RequireSameContactAsync(user.Id, user.Phone, updateDto.Phone, ErrorCode.AccountAlreadyExists);
+            (updateDto.Email, updateDto.Phone) = (null, null);
+        }
 
         // 如果修改了邮箱或手机号，校验唯一性并标记为未验证
         if (updateDto.Email != null && updateDto.Email != user.Email)
@@ -647,8 +806,19 @@ public class UserService(
         if (updateDto.WeixinId != null) user.WeixinId = updateDto.WeixinId;
         if (updateDto.OursId != null) user.OursId = updateDto.OursId;
 
-        await userRepo.UpdateAsync(user);
-        return MapToDto(user);
+        if (operation == null) await userRepo.UpdateAsync(user);
+        else await userRepo.UpdateByPlatformAsync(user, operation);
+        return MapToDto(user, id);
+    }
+
+    private async Task RequireSameContactAsync(string accountId, string current, string? requested, int takenCode)
+    {
+        // 读取资料时联系方式已脱敏，旧客户端会原样回传。
+        if (requested == null || requested.Contains("****")) return;
+        var value = MarketOurs.Data.Schools.SchoolDigests.NormalizeContact(requested);
+        if (value == MarketOurs.Data.Schools.SchoolDigests.NormalizeContact(current)) return;
+        if (await accounts!.IsContactTakenAsync(value, accountId)) throw new BusinessException(takenCode, "该联系方式已被其他账号使用", 409, null);
+        throw new BusinessException(ErrorCode.PreconditionNotMet, "更换联系方式须先验证新的邮箱或手机号", 409, null);
     }
 
     /// <inheritdoc/>
@@ -657,11 +827,23 @@ public class UserService(
         await userRepo.DeleteAsync(id);
     }
 
-    public static UserDto MapToDto(UserModel user)
+    /// <summary>旧客户端以同一 userId 表示登录用户与作者，因此对外 Id 使用当前学校的成员 ID。</summary>
+    private async Task<List<UserDto>> MapForSchoolAsync(IReadOnlyCollection<UserModel> users)
+    {
+        if (users.Count == 0) return [];
+        var members = await userRepo.GetMemberIdsAsync(users.Select(u => u.Id).ToList());
+        return users.Select(u => MapToDto(u, members?.GetValueOrDefault(u.Id))).ToList();
+    }
+
+    public static UserDto MapToDto(UserModel user) => MapToDto(user, null);
+
+    private static UserDto MapToDto(UserModel user, string? memberId)
     {
         return new UserDto
         {
-            Id = user.Id,
+            Id = memberId ?? user.Id,
+            AccountId = user.Id,
+            SessionVersion = user.SessionVersion,
             Email = user.Email,
             Phone = user.Phone,
             Name = user.Name,

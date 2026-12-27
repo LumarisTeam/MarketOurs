@@ -1,5 +1,6 @@
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
+using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Repos;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
@@ -27,9 +28,9 @@ public interface INotificationService
     Task CreateNotificationAsync(NotificationModel notification);
 
     /// <summary>
-    /// 将指定通知标记为已读
+    /// 将用户自己的指定通知标记为已读；不存在或属于他人时统一视为不存在
     /// </summary>
-    Task MarkAsReadAsync(string id);
+    Task MarkAsReadAsync(string userId, string id);
 
     /// <summary>
     /// 将用户的所有通知一键标记为已读
@@ -71,14 +72,10 @@ public class NotificationService(
         logger.LogInformation("Created notification for user {UserId}, Type: {Type}", notification.UserId, notification.Type);
     }
 
-    public async Task MarkAsReadAsync(string id)
+    public async Task MarkAsReadAsync(string userId, string id)
     {
-        var notification = await notificationRepo.GetByIdAsync(id);
-        if (notification != null)
-        {
-            notification.IsRead = true;
-            await notificationRepo.UpdateAsync(notification);
-        }
+        if (!await notificationRepo.MarkAsReadAsync(id, userId))
+            throw new ResourceAccessException(ErrorCode.NotificationNotFound, "通知不存在");
     }
 
     public async Task MarkAllAsReadAsync(string userId)

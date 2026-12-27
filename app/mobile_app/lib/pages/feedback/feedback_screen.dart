@@ -7,6 +7,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 import 'package:mobile_app/l10n/app_localizations.dart';
 
+import '../../school/school_strings.dart';
+
 /// 匿名反馈表单页：描述 + 联系方式 + 图片（≤6）+ 字数统计 + 提交。
 class FeedbackScreen extends StatefulWidget {
   const FeedbackScreen({super.key});
@@ -152,6 +154,14 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
             padding: const EdgeInsets.symmetric(horizontal: McSpacing.md),
             child: Text(
               l10n.feedbackSubtitle,
+              style: McTextStyles.footnote(context),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: McSpacing.md),
+            child: Text(
+              '${SchoolStrings.of(context).feedbackSchool}${_config.school}',
+              key: const ValueKey('feedback-school'),
               style: McTextStyles.footnote(context),
             ),
           ),

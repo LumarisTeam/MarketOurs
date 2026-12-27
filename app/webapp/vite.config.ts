@@ -38,8 +38,9 @@ export default defineConfig({
       injectRegister: 'auto',
       registerType: 'autoUpdate',
       injectManifest: {
-        // Let Vite build the TS service worker; Workbox injects the precache manifest
-        injectionPoint: undefined,
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globIgnores: ['**/vapid_*', 'sw.js'],
+        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
       manifest: {
         name: '光汇 - Lumalis',
@@ -60,10 +61,6 @@ export default defineConfig({
           { src: '/pwa-icons/icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         screenshots: [],
-      },
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        globIgnores: ['**/vapid_*'],
       },
       devOptions: {
         enabled: false, // Disable SW in dev to avoid caching issues; enable for testing

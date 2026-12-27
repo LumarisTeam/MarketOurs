@@ -1,158 +1,54 @@
 /// <reference lib="webworker" />
 
-import { precacheAndRoute, type PrecacheEntry } from 'workbox-precaching'
 import { clientsClaim } from 'workbox-core'
-import { registerRoute } from 'workbox-routing'
-import { StaleWhileRevalidate, CacheFirst } from 'workbox-strategies'
+import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute, type PrecacheEntry } from 'workbox-precaching'
+import { NavigationRoute, registerRoute } from 'workbox-routing'
 
-declare let self: ServiceWorkerGlobalScope & {
-  __WB_MANIFEST: Array<PrecacheEntry | string>
+declare const self: ServiceWorkerGlobalScope & {
+  __WB_MANIFEST?: Array<PrecacheEntry | string>
 }
 
-// Immediately claim any active clients so the new SW takes control without reload
+/** 旧版曾缓存接口响应与图片，可能含有已退出账号的数据。 */
+const RETIRED_CACHES = ['api-cache', 'image-cache']
+
+self.skipWaiting()
 clientsClaim()
 
-// Precache all static assets (injected by Workbox at build time)
-precacheAndRoute(self.__WB_MANIFEST)
+// 只缓存构建产物。接口、附件与图片一律直接走网络，从不写入缓存。
+precacheAndRoute(self.__WB_MANIFEST ?? [])
+cleanupOutdatedCaches()
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/v2\//, /^\/api\//, /^\/uploads\//, /\.[a-z0-9]+$/i] }))
 
-// Cache API responses (stale-while-revalidate) for common GET data endpoints
-registerRoute(
-  ({ url }) => url.pathname.startsWith('/api/'),
-  new StaleWhileRevalidate({
-    cacheName: 'api-cache',
-    matchOptions: { ignoreSearch: false },
-  }),
-  'GET',
-)
+self.addEventListener('activate', (event) => {
+  event.waitUntil(Promise.all(RETIRED_CACHES.map((name) => caches.delete(name))))
+})
 
-// Cache images with a cache-first strategy
-registerRoute(
-  ({ request }) => request.destination === 'image',
-  new CacheFirst({
-    cacheName: 'image-cache',
-    matchOptions: { ignoreSearch: true },
-  }),
-)
-
-// ── Push Notification Handling ────────────────────────────────────────
-
-interface PushPayload {
-  title: string
-  body?: string
-  icon?: string
-  badge?: string
-  image?: string
-  url?: string
-  tag?: string
-  requireInteraction?: boolean
-  actions?: Array<{ action: string; title: string }>
+/** 通知只能打开本站的相对地址；目标学校由地址决定，打开后重新鉴权。 */
+function landing(value: unknown): string {
+  return typeof value === 'string' && /^\/(?![/\\])/.test(value) ? value : '/'
 }
 
-self.addEventListener('push', (event: PushEvent) => {
-  if (!event.data) return
-
-  let payload: PushPayload
+self.addEventListener('push', (event) => {
+  let payload: { title?: string; body?: string; url?: string; deepLink?: string; data?: { deepLink?: string } } = {}
   try {
-    payload = event.data.json()
+    payload = event.data?.json() ?? {}
   } catch {
-    // Fallback: treat the text as the title
-    payload = { title: event.data.text() }
+    // 无法识别的内容不显示给用户。
   }
-
-  const {
-    title,
-    body = '',
-    icon = '/pwa-icons/icon-192x192.png',
-    badge = '/pwa-icons/icon-192x192.png',
-    image: notifImage,
-    url = '/',
-    tag,
-    requireInteraction = false,
-    actions,
-  } = payload
-
-  // Build notification options — cast at call site to avoid TS DOM type limitations
-  const options = {
-    body,
-    icon,
-    badge,
-    data: { url },
-    tag: tag ?? `lumalis-notif-${Date.now()}`,
-    requireInteraction,
-    vibrate: [200, 100, 200],
-    actions: actions ?? [
-      { action: 'open', title: 'View' },
-      { action: 'close', title: 'Dismiss' },
-    ],
-    ...(notifImage ? { image: notifImage } : {}),
-  }
-
-  event.waitUntil(
-    (async () => {
-      // Ensure all windows are focused before showing notification
-      const allClients = await self.clients.matchAll({ type: 'window' })
-      const hasFocusedClient = allClients.some((c) => c.focused)
-
-      if (!hasFocusedClient || requireInteraction) {
-        await self.registration.showNotification(title, options as NotificationOptions)
-      }
-    })(),
-  )
+  event.waitUntil(self.registration.showNotification(payload.title ?? '光汇', {
+    body: payload.body ?? '',
+    icon: '/pwa-icons/icon-192x192.png',
+    badge: '/pwa-icons/icon-192x192.png',
+    data: { url: landing(payload.data?.deepLink ?? payload.deepLink ?? payload.url) },
+  }))
 })
 
-self.addEventListener('notificationclick', (event: NotificationEvent) => {
+self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-
-  const url = event.notification.data?.url as string | undefined
-  const action = event.action
-
-  if (action === 'close') return
-
-  const targetUrl = url || '/'
-
-  event.waitUntil(
-    (async () => {
-      const clientList = await self.clients.matchAll({ type: 'window', includeUnreserved: true })
-
-      // Try to focus an existing window on the target URL
-      for (const client of clientList) {
-        if (client.url.includes(targetUrl) && 'focus' in client) {
-          return client.focus()
-        }
-      }
-
-      // If there's any open window, navigate it to the target
-      const anyClient = clientList[0]
-      if (anyClient && 'navigate' in anyClient) {
-        await (anyClient as WindowClient).navigate(targetUrl)
-        return anyClient.focus()
-      }
-
-      // Open a new window as last resort
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl)
-      }
-    })(),
-  )
+  const url = new URL(landing(event.notification.data?.url), self.location.origin).href
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window' })
+    const open = windows.find((client) => client.url === url)
+    return open ? open.focus() : self.clients.openWindow(url)
+  })())
 })
-
-// Optional: Handle push subscription change (e.g., expiration)
-self.addEventListener('pushsubscriptionchange', (_event: Event) => {
-  // The subscription expired or changed — the main thread should re-subscribe.
-  // We post a message so the webPushService can handle it.
-  self.clients.matchAll({ type: 'window' }).then((clients) => {
-    for (const client of clients) {
-      client.postMessage({ type: 'PUSH_SUBSCRIPTION_CHANGED' })
-    }
-  })
-})
-
-// Handle messages from the main thread (e.g., skip waiting)
-self.addEventListener('message', (event: ExtendableMessageEvent) => {
-  if (event.data?.type === 'SKIP_WAITING') {
-    self.skipWaiting()
-  }
-})
-
-// Force this file to be treated as a module by TypeScript
-export {}

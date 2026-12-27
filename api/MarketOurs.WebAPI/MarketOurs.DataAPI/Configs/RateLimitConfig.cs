@@ -104,6 +104,70 @@ public class RateLimitConfig
             PermitLimit = 300,
             Window = TimeSpan.FromMinutes(1),
             Priority = 50
+        },
+        // 新版路由与旧入口使用同名策略，因此共用同一计数：换学校或换入口都不能获得额外额度。
+        new()
+        {
+            Name = "register",
+            PathPattern = "/v2/s/*/auth/register",
+            Algorithm = RateLimitAlgorithm.FixedWindow,
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(4),
+            Priority = 5
+        },
+        new()
+        {
+            Name = "auth",
+            PathPattern = "/v2/s/*/auth/*",
+            Algorithm = RateLimitAlgorithm.SlidingWindow,
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            Priority = 10
+        },
+        new()
+        {
+            Name = "auth",
+            PathPattern = "/v2/s/*/admin-invitations/*",
+            Algorithm = RateLimitAlgorithm.SlidingWindow,
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            Priority = 10
+        },
+        new()
+        {
+            Name = "auth",
+            PathPattern = "/v2/auth/*",
+            Algorithm = RateLimitAlgorithm.SlidingWindow,
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            Priority = 10
+        },
+        new()
+        {
+            Name = "auth",
+            PathPattern = "/v2/account/*",
+            Algorithm = RateLimitAlgorithm.SlidingWindow,
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            Priority = 10
+        },
+        new()
+        {
+            Name = "auth",
+            PathPattern = "/v2/platform/auth/*",
+            Algorithm = RateLimitAlgorithm.SlidingWindow,
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            Priority = 10
+        },
+        new()
+        {
+            Name = "upload",
+            PathPattern = "/v2/s/*/file/upload*",
+            Algorithm = RateLimitAlgorithm.SlidingWindow,
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            Priority = 20
         }
     ];
 }

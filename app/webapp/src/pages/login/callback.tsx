@@ -1,65 +1,37 @@
 import { useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { useDispatch } from "react-redux";
-import { setCredentials } from "../../stores/authSlice";
-import { authService } from "../../services/authService";
-import { writeAuthSession } from "../../services/authSession";
-import { Loader2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { schoolSlug } from "@/multischool/runtime";
+import { safeInternalPath } from "@/multischool/scope";
+import { authService } from "@/services/authService";
+import { errorCodeOf } from "@/services/errorCodes";
+import type { AuthOutcome } from "@/services/schoolService";
+import { completeAuth } from "@/lib/authOutcome";
+import { Loading } from "@/components/school/kit";
+
+/** 兑换码只能使用一次；页面重复挂载时共用同一次兑换。 */
+let exchange: { code: string; result: Promise<{ data: AuthOutcome }> } | null = null;
 
 export default function LoginCallbackPage() {
-  const { t } = useTranslation();
-  const [searchParams] = useSearchParams();
+  const [query] = useSearchParams();
   const navigate = useNavigate();
-  const dispatch = useDispatch();
 
   useEffect(() => {
-    const accessToken = searchParams.get("accessToken");
-    const refreshToken = searchParams.get("refreshToken");
-    const error = searchParams.get("error");
-    const message = searchParams.get("message");
-
-    if (error) {
-      navigate(`/login?error=${encodeURIComponent(error)}`);
+    const next = safeInternalPath(query.get("next"));
+    const code = query.get("authCode");
+    const fail = (errorCode: number) => navigate(`/login?${new URLSearchParams({ next, errorCode: String(errorCode || 2006) })}`, { replace: true });
+    // 令牌从不接受自地址栏；学校不一致时不兑换。
+    if (query.has("error") || !code || query.get("school") !== schoolSlug) {
+      fail(Number(query.get("errorCode")));
       return;
     }
+    if (exchange?.code !== code) exchange = { code, result: authService.exchange(code) };
+    let active = true;
+    exchange.result.then(
+      (outcome) => { if (active) completeAuth(outcome.data, navigate, next); },
+      (error: unknown) => { if (active) fail(errorCodeOf(error)); },
+    );
+    return () => { active = false; };
+  }, [query, navigate]);
 
-    if (message === "绑定成功" || message === "Binding successful") {
-      navigate("/profile?message=success");
-      return;
-    }
-
-    if (accessToken && refreshToken) {
-      handleLogin(accessToken, refreshToken);
-    } else {
-      navigate(`/login?error=${encodeURIComponent(t("auth.error_failed_to_login"))}`);
-    }
-  }, [searchParams, t]);
-
-  const handleLogin = async (accessToken: string, refreshToken: string) => {
-    try {
-      writeAuthSession({ accessToken, refreshToken });
-      // Get user info
-      const userInfo = await authService.getInfo();
-      dispatch(setCredentials({ 
-        user: userInfo.data, 
-        accessToken,
-        refreshToken,
-      }));
-      
-      navigate("/");
-    } catch (err) {
-      console.error("Failed to process login callback", err);
-      navigate(`/login?error=${encodeURIComponent(t("auth.error_failed_to_login"))}`);
-    }
-  };
-
-  return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-      <Loader2 className="animate-spin text-primary" size={48} />
-      <p className="text-muted-foreground font-medium animate-pulse">
-        {t("common.loading")}
-      </p>
-    </div>
-  );
+  return <Loading />;
 }

@@ -50,8 +50,9 @@ public enum ActionType
 /// <param name="Target">目标类型 (帖子/评论)</param>
 /// <param name="Action">操作行为</param>
 /// <param name="TargetId">目标 ID</param>
-/// <param name="UserId">执行操作的用户 ID</param>
-public record LikeMessage(TargetType Target, ActionType Action, string TargetId, string UserId);
+/// <param name="UserId">执行操作的用户 ID（校内成员 ID）</param>
+/// <param name="SchoolId">所属学校；缺失的消息会被消费者隔离，不会归入默认学校</param>
+public record LikeMessage(TargetType Target, ActionType Action, string TargetId, string UserId, string SchoolId = "");
 
 /// <summary>
 /// 基于 System.Threading.Channels 实现的高性能点赞异步处理队列

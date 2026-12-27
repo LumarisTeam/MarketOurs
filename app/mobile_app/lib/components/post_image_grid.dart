@@ -6,6 +6,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
 import '../pages/post/image_viewer_screen.dart';
+import '../school/school_image.dart';
 import '../services/image_cache_manager.dart';
 
 /// Displays post images in a Threads-style horizontally scrollable media strip.
@@ -397,6 +398,60 @@ class _ThreadImageTileState extends State<_ThreadImageTile> {
     stream.addListener(listener);
   }
 
+  Widget _placeholder(BuildContext context) => ColoredBox(
+    color: context.mc.secondary,
+    child: const Center(child: CupertinoActivityIndicator(radius: 10)),
+  );
+
+  Widget _failure(BuildContext context) => ColoredBox(
+    color: context.mc.secondary,
+    child: Center(
+      child: Icon(
+        CupertinoIcons.photo,
+        size: 24,
+        color: context.mc.secondaryLabel,
+      ),
+    ),
+  );
+
+  Widget _picture(ImageProvider provider) {
+    _inspectAspectRatio(provider);
+    return Image(
+      image: provider,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      gaplessPlayback: true,
+      frameBuilder: (context, child, frame, synchronous) =>
+          frame != null || synchronous ? child : _placeholder(context),
+      errorBuilder: (context, _, _) => _failure(context),
+    );
+  }
+
+  Widget _buildImage(BuildContext context, int memCacheHeight) {
+    final provider = schoolImageProvider(widget.url);
+    if (provider == null) return _failure(context);
+    if (provider is! CachedNetworkImageProvider) {
+      return _picture(
+        ResizeImage.resizeIfNeeded(null, memCacheHeight, provider),
+      );
+    }
+    return CachedNetworkImage(
+      imageUrl: provider.url,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      cacheManager: AppImageCacheManager(),
+      memCacheHeight: memCacheHeight,
+      fadeInDuration: const Duration(milliseconds: 220),
+      fadeOutDuration: const Duration(milliseconds: 220),
+      useOldImageOnUrlChange: true,
+      imageBuilder: (context, imageProvider) => _picture(imageProvider),
+      placeholder: (context, _) => _placeholder(context),
+      errorWidget: (context, _, _) => _failure(context),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
@@ -410,41 +465,7 @@ class _ThreadImageTileState extends State<_ThreadImageTile> {
       ),
       child: ColoredBox(
         color: context.mc.secondary,
-        child: CachedNetworkImage(
-          imageUrl: widget.url,
-          fit: BoxFit.cover,
-          width: double.infinity,
-          height: double.infinity,
-          cacheManager: AppImageCacheManager(),
-          memCacheHeight: memCacheHeight,
-          fadeInDuration: const Duration(milliseconds: 220),
-          fadeOutDuration: const Duration(milliseconds: 220),
-          useOldImageOnUrlChange: true,
-          imageBuilder: (context, imageProvider) {
-            _inspectAspectRatio(imageProvider);
-            return Image(
-              image: imageProvider,
-              fit: BoxFit.cover,
-              width: double.infinity,
-              height: double.infinity,
-              gaplessPlayback: true,
-            );
-          },
-          placeholder: (context, _) => ColoredBox(
-            color: context.mc.secondary,
-            child: const Center(child: CupertinoActivityIndicator(radius: 10)),
-          ),
-          errorWidget: (context, _, _) => ColoredBox(
-            color: context.mc.secondary,
-            child: Center(
-              child: Icon(
-                CupertinoIcons.photo,
-                size: 24,
-                color: context.mc.secondaryLabel,
-              ),
-            ),
-          ),
-        ),
+        child: _buildImage(context, memCacheHeight),
       ),
     );
 

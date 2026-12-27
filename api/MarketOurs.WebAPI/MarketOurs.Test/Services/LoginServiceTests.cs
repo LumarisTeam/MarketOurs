@@ -73,7 +73,7 @@ public class LoginServiceTests
 
         // Act & Assert
         var ex = Assert.ThrowsAsync<AuthException>(async () => await _loginService.Login("test", "wrong", "Web"));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ErrorCode.UserNotFound));
+        Assert.That(ex.ErrorCode, Is.EqualTo(ErrorCode.InvalidCredentials));
     }
 
     [Test]
@@ -164,7 +164,7 @@ public class LoginServiceTests
 
         // Act & Assert
         var ex = Assert.ThrowsAsync<AuthException>(async () => await _loginService.Login("invalid_refresh_token", "Web"));
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ErrorCode.InvalidToken));
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ErrorCode.RefreshTokenInvalid));
     }
 
     [Test]

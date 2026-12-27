@@ -1,6 +1,7 @@
 import { Link } from "react-router"
 import { useTranslation } from "react-i18next"
 import { Navbar } from "./Navbar"
+import { VisitorBanner } from "@/components/school/VisitorBanner"
 import { PageTransition } from "./PageTransition"
 import { Separator } from "@/components/ui/separator"
 
@@ -15,6 +16,7 @@ export function MainLayout({ children }: MainLayoutProps) {
   return (
     <div className="relative flex min-h-screen flex-col bg-background">
       <Navbar />
+      <VisitorBanner />
       <main className="flex-1">
         <PageTransition>
           <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8 lg:py-14">

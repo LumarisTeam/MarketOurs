@@ -29,7 +29,7 @@ export const postService = {
   getHotPosts: (count: number = 10) =>
     apiClient.get<PostDto[]>(`/Post/hot?count=${count}`),
 
-  getPost: (id: string, options?: RequestInit) =>
+  getPost: (id: string, options?: { signal?: AbortSignal }) =>
     apiClient.get<PostDto>(`/Post/${id}`, options),
 
   createPost: (data: PostCreateDto) =>
@@ -47,7 +47,7 @@ export const postService = {
   dislikePost: (id: string) =>
     apiClient.post<LikeToggleResult>(`/Post/${id}/dislike`),
 
-  getPostComments: (id: string, type: string, options?: RequestInit) =>
+  getPostComments: (id: string, type: string, options?: { signal?: AbortSignal }) =>
     apiClient.get<CommentDto[]>(`/Post/${id}/comments/${type}`, options),
 
   searchPosts: (pageIndex?: number, pageSize?: number, keyword?: string, tagId?: string) => {

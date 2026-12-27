@@ -1,4 +1,5 @@
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.DataAPI.Repos;
 using Microsoft.Data.Sqlite;
@@ -208,6 +209,6 @@ public class TeacherCommentCourseSqliteTests : TeacherCommentCourseRepoContract
 
 public sealed class CourseTestContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
 {
-    public MarketContext CreateDbContext() => new(options);
+    public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     public Task<MarketContext> CreateDbContextAsync(CancellationToken cancellationToken = default) => Task.FromResult(CreateDbContext());
 }

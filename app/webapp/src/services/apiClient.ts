@@ -1,221 +1,28 @@
 import type { ApiResponse } from '../types';
-import {
-  clearAuthSession,
-  getAccessToken,
-  getRefreshToken,
-  writeAuthSession,
-} from './authSession';
-import { store } from '../stores';
-import { logout } from '../stores/authSlice';
-import { getErrorMessage, inferErrorCodeFromStatus } from './errorCodes';
+import type { SendOptions } from '../multischool/client';
+import { ANONYMOUS_SHARED, schoolRequest } from '../multischool/gateway';
+import { BASE_URL, client, schoolSlug, scope } from '../multischool/runtime';
 
-export const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5053';
+export { BASE_URL };
 
-let refreshPromise: Promise<string | null> | null = null;
+/** 平台会话可以使用的旧版全局接口。 */
+const PLATFORM_LEGACY = /^\/(Logs|IpBlacklist|clean)(\/|\?|$)/;
 
-function resetAuthState() {
-  clearAuthSession();
-  store.dispatch(logout());
-}
-
-async function parseResponse<T>(response: Response): Promise<ApiResponse<T>> {
-  let data: any = null;
-  try {
-    data = await response.json();
-  } catch {
-    data = null;
-  }
-
-  if (!response.ok) {
-    const resolvedErrorCode =
-      typeof data?.errorCode === 'number' && data.errorCode !== 0
-        ? data.errorCode
-        : inferErrorCodeFromStatus(response.status, Boolean(data?.errors));
-    const userMessage = getErrorMessage(resolvedErrorCode);
-    const error = new Error(userMessage) as Error & {
-      userMessage: string;
-      errorCode: number;
-      errorName: string;
-      detail: string | null;
-      rawResponse: typeof data;
-    };
-    error.userMessage = userMessage;
-    error.errorCode = resolvedErrorCode ?? 0;
-    error.errorName = data?.errorName ?? '';
-    error.detail = data?.detail ?? null;
-    error.rawResponse = data;
-    throw error;
-  }
-
-  return data as ApiResponse<T>;
-}
-
-async function refreshAccessToken(): Promise<string | null> {
-  if (!refreshPromise) {
-    refreshPromise = (async () => {
-      const refreshToken = getRefreshToken();
-      if (!refreshToken) {
-        resetAuthState();
-        return null;
-      }
-
-      const response = await fetch(`${BASE_URL}/Auth/refresh`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          refreshToken,
-          deviceType: 'Web',
-        }),
-      });
-
-      try {
-        const data = await parseResponse<{ accessToken: string; refreshToken: string }>(response);
-        if (!data.data?.accessToken || !data.data?.refreshToken) {
-          resetAuthState();
-          return null;
-        }
-
-        writeAuthSession({
-          accessToken: data.data.accessToken,
-          refreshToken: data.data.refreshToken,
-        });
-        return data.data.accessToken;
-      } catch {
-        resetAuthState();
-        return null;
-      }
-    })().finally(() => {
-      refreshPromise = null;
-    });
-  }
-
-  return refreshPromise;
-}
-
-async function request<T>(
-  path: string,
-  method: string = 'GET',
-  body?: any,
-  options: RequestInit = {},
-  allowRetry: boolean = true
-): Promise<ApiResponse<T>> {
-  const token = getAccessToken();
-  const headers = new Headers(options.headers);
-
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-
-  if (body && !(body instanceof FormData)) {
-    headers.set('Content-Type', 'application/json');
-  }
-
-  const config: RequestInit = {
-    ...options,
-    method,
-    headers,
-  };
-
-  if (body) {
-    config.body = body instanceof FormData ? body : JSON.stringify(body);
-  }
-
-  const response = await fetch(`${BASE_URL}${path}`, config);
-
-  if (response.status === 401 && allowRetry && path !== '/Auth/refresh') {
-    const refreshedToken = await refreshAccessToken();
-    if (refreshedToken) {
-      return request<T>(path, method, body, options, false);
-    }
-  }
-
-  return parseResponse<T>(response);
-}
-
-async function requestWithProgress<T>(
-  path: string,
-  body: FormData,
-  onProgress?: (fraction: number) => void,
-  allowRetry: boolean = true
-): Promise<ApiResponse<T>> {
-  const token = getAccessToken();
-
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${BASE_URL}${path}`);
-
-    if (token) {
-      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-    }
-
-    xhr.upload.addEventListener('progress', (e) => {
-      if (e.lengthComputable && onProgress) {
-        onProgress(e.loaded / e.total);
-      }
-    });
-
-    xhr.onload = async () => {
-      if (xhr.status === 401 && allowRetry && path !== '/Auth/refresh') {
-        const refreshedToken = await refreshAccessToken();
-        if (refreshedToken) {
-          try {
-            const result = await requestWithProgress<T>(path, body, onProgress, false);
-            resolve(result);
-          } catch (e) {
-            reject(e);
-          }
-          return;
-        }
-      }
-
-      let data: any = null;
-      try {
-        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
-      } catch {
-        data = null;
-      }
-
-      if (!String(xhr.status).startsWith('2')) {
-        const resolvedErrorCode =
-          typeof data?.errorCode === 'number' && data.errorCode !== 0
-            ? data.errorCode
-            : inferErrorCodeFromStatus(xhr.status, Boolean(data?.errors));
-        const userMessage = getErrorMessage(resolvedErrorCode);
-        const error = new Error(userMessage) as Error & {
-          userMessage: string;
-          errorCode: number;
-          errorName: string;
-          detail: string | null;
-          rawResponse: typeof data;
-        };
-        error.userMessage = userMessage;
-        error.errorCode = resolvedErrorCode ?? 0;
-        error.errorName = data?.errorName ?? '';
-        error.detail = data?.detail ?? null;
-        error.rawResponse = data;
-        reject(error);
-        return;
-      }
-
-      if (data == null) {
-        reject(new Error(getErrorMessage(8102)));
-        return;
-      }
-      resolve(data as ApiResponse<T>);
-    };
-
-    xhr.onerror = () => reject(new Error(getErrorMessage(8004)));
-    xhr.send(body);
-  });
+/** 页面沿用校内路径；具体请求由网关按冻结合同转换。以 /v2/ 开头的路径按原样发送。 */
+function send<T>(method: string, path: string, body?: unknown, options: SendOptions = {}): Promise<ApiResponse<T>> {
+  if (path.startsWith('/v2/')) return client.json<T>(method, path, { ...options, body });
+  if (ANONYMOUS_SHARED.test(path.split('?')[0])) return client.json<T>(method, path, { ...options, body, auth: false });
+  if (schoolSlug) return schoolRequest<T>(client, schoolSlug, method, path, body, options);
+  if (scope.kind === 'platform' && PLATFORM_LEGACY.test(path)) return client.json<T>(method, path, { ...options, body });
+  throw new Error(`该操作在当前页面不可用: ${method} ${path.split('?')[0]}`);
 }
 
 export const apiClient = {
-  get: <T>(path: string, options?: RequestInit) => request<T>(path, 'GET', undefined, options),
-  post: <T>(path: string, body?: any, options?: RequestInit) => request<T>(path, 'post', body, options),
-  put: <T>(path: string, body?: any, options?: RequestInit) => request<T>(path, 'PUT', body, options),
-  delete: <T>(path: string, options?: RequestInit) => request<T>(path, 'DELETE', undefined, options),
+  get: <T>(path: string, options?: SendOptions) => send<T>('GET', path, undefined, options),
+  post: <T>(path: string, body?: unknown, options?: SendOptions) => send<T>('POST', path, body, options),
+  put: <T>(path: string, body?: unknown, options?: SendOptions) => send<T>('PUT', path, body, options),
+  patch: <T>(path: string, body?: unknown, options?: SendOptions) => send<T>('PATCH', path, body, options),
+  delete: <T>(path: string, options?: SendOptions) => send<T>('DELETE', path, undefined, options),
   postStream: <T>(path: string, body: FormData, onProgress?: (fraction: number) => void) =>
-    requestWithProgress<T>(path, body, onProgress),
+    send<T>('POST', path, body, { onProgress }),
 };

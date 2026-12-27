@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Configs;
@@ -37,11 +38,15 @@ public class TokenAndAuthStressTests : MarketOurs.Test.Integration.IntegrationTe
 
         var services = new ServiceCollection();
 
+        var fixtureConnection = TestAssemblySetup.DbConnectionString!;
+        if (TestContext.CurrentContext.Test.Name == nameof(ConcurrentLogins_200DifferentUsers_AllReceiveTokens))
+            fixtureConnection = await BuildBoundedStressConnectionAsync();
         var options = new DbContextOptionsBuilder<MarketContext>()
-            .UseNpgsql(MarketOurs.Test.Integration.TestAssemblySetup.DbConnectionString!)
+            .UseNpgsql(fixtureConnection)
             .Options;
         services.AddSingleton<IDbContextFactory<MarketContext>>(new TestDbContextFactory(options));
         services.AddScoped<IUserRepo, UserRepo>();
+        services.AddSingleton(new HotListConfig { MaxPostAge = TimeSpan.FromDays(30) });
         services.AddScoped<IPostRepo, PostRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
 
@@ -66,13 +71,14 @@ public class TokenAndAuthStressTests : MarketOurs.Test.Integration.IntegrationTe
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<ILoginService, LoginService>();
 
+        services.AddOfflineLegacyTestDependencies();
         _serviceProvider = services.BuildServiceProvider();
         _loginService = _serviceProvider.GetRequiredService<ILoginService>();
         _userService = _serviceProvider.GetRequiredService<IUserService>();
         _userRepo = _serviceProvider.GetRequiredService<IUserRepo>();
 
         using var scope = _serviceProvider.CreateScope();
-        var ctx = await scope.ServiceProvider
+        await using var ctx = await scope.ServiceProvider
             .GetRequiredService<IDbContextFactory<MarketContext>>().CreateDbContextAsync();
         ctx.Database.ExecuteSqlRaw("TRUNCATE TABLE \"users\" CASCADE");
         ctx.Database.ExecuteSqlRaw("TRUNCATE TABLE \"posts\" CASCADE");
@@ -139,11 +145,43 @@ public class TokenAndAuthStressTests : MarketOurs.Test.Integration.IntegrationTe
             users.Add(u);
         }
 
-        // All users log in concurrently
+        // Keep all 200 logical requests in flight together; only the fixture's
+        // physical SQL pool is bounded by the actual isolated PostgreSQL capacity.
+        await using var observer = CreateEphemeralObserver();
+        await observer.OpenAsync();
+        var before = await ReadConnectionCountsAsync(observer);
+        await WriteConnectionCountsAsync("before", before);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tasks = users.Select(async user =>
+        {
+            await start.Task;
+            return await _loginService.Login(user.Email, "hash", "Web");
+        }).ToArray();
+        Assert.That(tasks.Length, Is.EqualTo(userCount));
         var sw = Stopwatch.StartNew();
-        var tokenDtos = await Task.WhenAll(users.Select(u =>
-            _loginService.Login(u.Email, "hash", "Web")));
-        sw.Stop();
+        var results = Task.WhenAll(tasks);
+        start.SetResult();
+        var peak = before;
+        var samples = 0;
+        TokenDto[] tokenDtos;
+        try
+        {
+            while (!results.IsCompleted)
+            {
+                var sample = await ReadConnectionCountsAsync(observer);
+                if (sample.Clients > peak.Clients) peak = sample;
+                samples++;
+                await Task.WhenAny(results, Task.Delay(20));
+            }
+
+            tokenDtos = await results;
+        }
+        finally
+        {
+            sw.Stop();
+            await WriteConnectionCountsAsync($"peak ({samples} samples)", peak);
+            await WriteConnectionCountsAsync("after", await ReadConnectionCountsAsync(observer));
+        }
 
         await TestContext.Out.WriteLineAsync(
             $"200 concurrent logins in {sw.ElapsedMilliseconds}ms");
@@ -255,8 +293,55 @@ public class TokenAndAuthStressTests : MarketOurs.Test.Integration.IntegrationTe
             "All concurrent refresh operations should succeed");
     }
 
+    private sealed record ConnectionCounts(int Max, int Reserved, long Clients, long Active);
+
+    private static Npgsql.NpgsqlConnection CreateEphemeralObserver()
+    {
+        var metadata = TestAssemblySetup.ContainerMetadata
+            ?? throw new InvalidOperationException("Missing test-container metadata.");
+        var settings = new Npgsql.NpgsqlConnectionStringBuilder(TestAssemblySetup.DbConnectionString)
+        {
+            Pooling = false
+        };
+        Assert.That(TestAssemblySetup.EnvironmentState.IsReady, Is.True);
+        Assert.That(settings.Port, Is.EqualTo(metadata.PostgresHostPort));
+        Assert.That(settings.Port, Is.Not.EqualTo(5432));
+        return new Npgsql.NpgsqlConnection(settings.ConnectionString);
+    }
+
+    private static async Task<ConnectionCounts> ReadConnectionCountsAsync(Npgsql.NpgsqlConnection connection)
+    {
+        await using var command = new Npgsql.NpgsqlCommand(
+            "SELECT current_setting('max_connections')::int, current_setting('superuser_reserved_connections')::int, count(*) FILTER (WHERE backend_type='client backend'), count(*) FILTER (WHERE backend_type='client backend' AND state='active') FROM pg_stat_activity",
+            connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.That(await reader.ReadAsync(), Is.True);
+        return new ConnectionCounts(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt64(2), reader.GetInt64(3));
+    }
+
+    private static Task WriteConnectionCountsAsync(string phase, ConnectionCounts counts) =>
+        TestContext.Out.WriteLineAsync($"ephemeral pg_stat_activity {phase}: max={counts.Max}, reserved={counts.Reserved}, clients={counts.Clients}, active={counts.Active}");
+
+    private static async Task<string> BuildBoundedStressConnectionAsync()
+    {
+        await using var observer = CreateEphemeralObserver();
+        await observer.OpenAsync();
+        var counts = await ReadConnectionCountsAsync(observer);
+        const int safetyMargin = 5; // includes the observer and unrelated ephemeral fixture activity
+        var available = counts.Max - counts.Reserved - checked((int)counts.Clients) - safetyMargin;
+        var settings = new Npgsql.NpgsqlConnectionStringBuilder(TestAssemblySetup.DbConnectionString);
+        var originalPoolLimit = settings.MaxPoolSize;
+        Assert.That(settings.Port, Is.EqualTo(TestAssemblySetup.ContainerMetadata!.PostgresHostPort));
+        Assert.That(settings.Pooling, Is.True);
+        Assert.That(available, Is.GreaterThan(0), "Isolated PostgreSQL has no safe connection budget.");
+        settings.MaxPoolSize = Math.Min(originalPoolLimit, available);
+        await TestContext.Out.WriteLineAsync(
+            $"ephemeral stress pool: original={originalPoolLimit}, configured={settings.MaxPoolSize}, max={counts.Max}, reserved={counts.Reserved}, existing={counts.Clients}, margin={safetyMargin}, logicalRequests=200");
+        return settings.ConnectionString;
+    }
+
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

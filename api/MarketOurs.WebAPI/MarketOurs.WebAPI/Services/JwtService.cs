@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Services;
+using MarketOurs.DataAPI.Services.Accounts;
 using Microsoft.IdentityModel.Tokens;
 
 namespace MarketOurs.WebAPI.Services;
@@ -34,31 +35,58 @@ public class JwtService(
                 new Claim("usage", "access") // 令牌使用场景：访问令牌
             };
 
-            // 获取当前有效的RSA私钥
-            var rsa = rsaKeyManager.GetCurrentPrivateKey();
-            // 从RSA密钥中导出公钥的SHA256哈希值作为KeyId
-            var publicKeyBytes = rsa.ExportRSAPublicKey();
-            var keyId = Convert.ToBase64String(SHA256.HashData(publicKeyBytes)).Substring(0, 16);
-
-            var rsaSecurityKey = new RsaSecurityKey(rsa) { KeyId = keyId };
-            var signingCredentials = new SigningCredentials(
-                rsaSecurityKey,
-                SecurityAlgorithms.RsaSha256Signature);
-
-            var securityToken = new JwtSecurityToken(
-                issuer: jwtConfig.Issuer, // 签发者
-                audience: jwtConfig.Audience, // 接收者
-                claims: claims,
-                notBefore: now, // 生效时间
-                expires: now.AddMinutes(jwtConfig.AccessTokenExpiryMinutes), // 过期时间
-                signingCredentials: signingCredentials);
-
-            return Task.FromResult(new JwtSecurityTokenHandler().WriteToken(securityToken));
+            return Task.FromResult(Sign(claims, now));
         }
         catch (Exception exception)
         {
             return Task.FromException<string>(exception);
         }
+    }
+
+    /// <inheritdoc/>
+    public Task<string> CreateSessionToken(SessionDescriptor session)
+    {
+        var now = DateTime.UtcNow;
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, session.AccountId),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new(JwtRegisteredClaimNames.Iat, new DateTimeOffset(now).ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64),
+            new(SessionClaims.SessionId, session.SessionId),
+            new(SessionClaims.Kind, session.Kind.ToString()),
+            new(SessionClaims.AccountVersion, session.AccountVersion.ToString()),
+            new(SessionClaims.AccessVersion, session.AccessVersion.ToString()),
+            new(SessionClaims.SchoolEpoch, session.SchoolEpoch.ToString()),
+            new(SessionClaims.Device, session.Device),
+            new("usage", "access")
+        };
+        if (session.SchoolId != null) claims.Add(new Claim(SessionClaims.SchoolId, session.SchoolId));
+        if (session.MemberId != null) claims.Add(new Claim(SessionClaims.MemberId, session.MemberId));
+        return Task.FromResult(Sign(claims, now));
+    }
+
+    private string Sign(IEnumerable<Claim> claims, DateTime now)
+    {
+        // 获取当前有效的RSA私钥
+        var rsa = rsaKeyManager.GetCurrentPrivateKey();
+        // 从RSA密钥中导出公钥的SHA256哈希值作为KeyId
+        var publicKeyBytes = rsa.ExportRSAPublicKey();
+        var keyId = Convert.ToBase64String(SHA256.HashData(publicKeyBytes)).Substring(0, 16);
+
+        var rsaSecurityKey = new RsaSecurityKey(rsa) { KeyId = keyId };
+        var signingCredentials = new SigningCredentials(
+            rsaSecurityKey,
+            SecurityAlgorithms.RsaSha256Signature);
+
+        var securityToken = new JwtSecurityToken(
+            issuer: jwtConfig.Issuer, // 签发者
+            audience: jwtConfig.Audience, // 接收者
+            claims: claims,
+            notBefore: now, // 生效时间
+            expires: now.AddMinutes(jwtConfig.AccessTokenExpiryMinutes), // 过期时间
+            signingCredentials: signingCredentials);
+
+        return new JwtSecurityTokenHandler().WriteToken(securityToken);
     }
 
     public Task<string> GetRefreshToken(DeviceType deviceType)

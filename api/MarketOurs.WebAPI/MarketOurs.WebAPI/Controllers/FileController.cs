@@ -30,25 +30,27 @@ public class FileController(
     /// </summary>
     private static bool HasValidImageMagicBytes(IFormFile file, string extension)
     {
-        if (file.Length < 12) return false;
-        Span<byte> header = stackalloc byte[12];
         using var stream = file.OpenReadStream();
-        var read = stream.Read(header);
-        if (read < 12) return false;
+        return DetectContentType(stream, extension) != null;
+    }
 
-        return extension switch
-        {
-            ".jpg" or ".jpeg" => header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF,
-            ".png" => header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47 &&
-                      header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A,
-            ".gif" => header[0] == (byte)'G' && header[1] == (byte)'I' && header[2] == (byte)'F' &&
-                      header[3] == (byte)'8' && (header[4] == (byte)'7' || header[4] == (byte)'9') &&
-                      header[5] == (byte)'a',
-            ".webp" => header[0] == (byte)'R' && header[1] == (byte)'I' && header[2] == (byte)'F' &&
-                       header[3] == (byte)'F' && header[8] == (byte)'W' && header[9] == (byte)'E' &&
-                       header[10] == (byte)'B' && header[11] == (byte)'P',
-            _ => false
-        };
+    /// <summary>读取文件头识别真实类型，并把流恢复到起始位置</summary>
+    private static string? DetectContentType(Stream stream, string extension)
+    {
+        Span<byte> header = stackalloc byte[ImageContentType.HeaderLength];
+        var read = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+        stream.Position = 0;
+        return ImageContentType.Detect(header[..read], extension);
+    }
+
+    /// <summary>转换（仅 GIF）并保存，存储的 Content-Type 取自真实内容而不是客户端声明</summary>
+    private async Task<string> SaveImageAsync(IFormFile file, string subFolder)
+    {
+        var target = await imageProcessingService.ProcessAsync(file) ?? file;
+        await using var stream = target.OpenReadStream();
+        var contentType = DetectContentType(stream, Path.GetExtension(target.FileName))
+                          ?? throw new InvalidDataException("图片内容与格式不符");
+        return await storageService.SaveStreamAsync(stream, target.FileName, contentType, subFolder);
     }
 
     /// <summary>
@@ -61,7 +63,7 @@ public class FileController(
     {
         var sw = Stopwatch.StartNew();
         var (key, expiresIn) = await uploadKeyService.GenerateKeyAsync();
-        logger.LogInformation("[Perf] GenerateUploadKey 总耗时: {Elapsed}ms, key={Key}", sw.ElapsedMilliseconds, key);
+        logger.LogInformation("[Perf] GenerateUploadKey 总耗时: {Elapsed}ms", sw.ElapsedMilliseconds);
         return ApiResponse<object>.Success(new { key, expiresIn }, "上传密钥已生成");
     }
 
@@ -95,17 +97,7 @@ public class FileController(
 
         try
         {
-            var processSw = Stopwatch.StartNew();
-            var processed = await imageProcessingService.ProcessAsync(file);
-            logger.LogInformation("[Perf] ImageProcessingService.ProcessAsync 耗时: {Elapsed}ms, ext={Ext}, size={Size}",
-                processSw.ElapsedMilliseconds, extension, file.Length);
-
-            var saveSw = Stopwatch.StartNew();
-            var url = await storageService.SaveFileAsync(processed ?? file, "images");
-            logger.LogInformation("[Perf] StorageService.SaveFileAsync 耗时: {Elapsed}ms, url={Url}",
-                saveSw.ElapsedMilliseconds, url);
-
-            (processed as IDisposable)?.Dispose();
+            var url = await SaveImageAsync(file, "images");
 
             if (!string.IsNullOrWhiteSpace(key))
             {
@@ -155,17 +147,9 @@ public class FileController(
 
         try
         {
-            var processSw = Stopwatch.StartNew();
-            var processed = await imageProcessingService.ProcessAsync(file);
-            logger.LogInformation("[Perf] Avatar ImageProcessingService.ProcessAsync 耗时: {Elapsed}ms",
-                processSw.ElapsedMilliseconds);
-
-            var saveSw = Stopwatch.StartNew();
-            var url = await storageService.SaveFileAsync(processed ?? file, "avatars");
-            logger.LogInformation("[Perf] Avatar StorageService.SaveFileAsync 耗时: {Elapsed}ms, url={Url}",
-                saveSw.ElapsedMilliseconds, url);
-
-            (processed as IDisposable)?.Dispose();
+            var url = await SaveImageAsync(file, "avatars");
+            // 注册未完成的头像没有任何引用，登记到过期索引由清理任务核对后删除。
+            await uploadKeyService.TrackFileAsync(Guid.NewGuid().ToString("N"), url);
 
             logger.LogInformation("[Perf] UploadAvatar 总耗时: {Elapsed}ms, size={Size}KB, url={Url}",
                 totalSw.ElapsedMilliseconds, file.Length / 1024, url);
@@ -218,17 +202,9 @@ public class FileController(
             var ext = Path.GetExtension(file.FileName).ToLower();
             var fileSw = Stopwatch.StartNew();
 
-            var processSw = Stopwatch.StartNew();
-            var processed = await imageProcessingService.ProcessAsync(file);
-            var processMs = processSw.ElapsedMilliseconds;
-
-            var saveSw = Stopwatch.StartNew();
-            var url = await storageService.SaveFileAsync(processed ?? file, "images");
-            var saveMs = saveSw.ElapsedMilliseconds;
-
-            (processed as IDisposable)?.Dispose();
-            logger.LogInformation("[Perf] 批量上传单文件 处理={ProcessMs}ms 存储={SaveMs}ms 总={TotalMs}ms ext={Ext} size={Size}KB",
-                processMs, saveMs, fileSw.ElapsedMilliseconds, ext, file.Length / 1024);
+            var url = await SaveImageAsync(file, "images");
+            logger.LogInformation("[Perf] 批量上传单文件 总={TotalMs}ms ext={Ext} size={Size}KB",
+                fileSw.ElapsedMilliseconds, ext, file.Length / 1024);
             return url;
         });
 
@@ -248,9 +224,11 @@ public class FileController(
     }
 
     /// <summary>
-    /// 流式上传图片 — 绕过 IFormFile 缓冲，请求体直接流式写入 COS/S3。
+    /// 流式上传图片 — 绕过 IFormFile 与临时文件。
+    /// 请求内全部文件先在内存中完成大小与文件头校验再写入存储：任一文件不合格则整个请求失败且不留下对象。
     /// Content-Type 必须是 multipart/form-data，文件字段名统一为 "file"。
     /// </summary>
+    /// <remarks>失败时同时返回对应的 HTTP 状态码，避免客户端把缺图当作上传成功。</remarks>
     [HttpPost("upload/stream")]
     [Authorize]
     [DisableFormModelBinding]
@@ -260,86 +238,108 @@ public class FileController(
         if (string.IsNullOrWhiteSpace(contentType) ||
             !contentType.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase))
         {
-            return ApiResponse<List<string>>.Fail(ErrorCode.UnsupportedFileType, "需要 multipart/form-data");
+            return StreamFail(ErrorCode.UnsupportedFileType, "需要 multipart/form-data");
         }
 
-        var boundary = HeaderUtilities.RemoveQuotes(
-            MediaTypeHeaderValue.Parse(contentType).Boundary).Value;
-        if (string.IsNullOrWhiteSpace(boundary))
+        if (!MediaTypeHeaderValue.TryParse(contentType, out var mediaType) ||
+            HeaderUtilities.RemoveQuotes(mediaType.Boundary).Value is not { Length: > 0 } boundary)
         {
-            return ApiResponse<List<string>>.Fail(ErrorCode.UnsupportedFileType, "无法获取 multipart boundary");
+            return StreamFail(ErrorCode.UnsupportedFileType, "无法获取 multipart boundary");
         }
 
         var totalSw = Stopwatch.StartNew();
+        var files = new List<(string Name, string ContentType, MemoryStream Content)>();
         var urls = new List<string>();
-        var reader = new MultipartReader(boundary, Request.Body);
 
         try
         {
-            MultipartSection? section;
-            while ((section = await reader.ReadNextSectionAsync()) != null)
+            var reader = new MultipartReader(boundary, Request.Body);
+            while (await reader.ReadNextSectionAsync() is { } section)
             {
-                if (urls.Count >= MaxBatchUploadFiles)
-                {
-                    return ApiResponse<List<string>>.Fail(ErrorCode.ParameterOutOfRange,
-                        $"单次最多上传 {MaxBatchUploadFiles} 张图片");
-                }
-
-                var fileSw = Stopwatch.StartNew();
-
-                if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition))
-                    continue;
-
-                if (!disposition.DispositionType.Equals("form-data") ||
+                if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition) ||
+                    !disposition.DispositionType.Equals("form-data") ||
                     string.IsNullOrWhiteSpace(disposition.FileName.Value))
                     continue;
 
+                if (files.Count >= MaxBatchUploadFiles)
+                {
+                    return StreamFail(ErrorCode.ParameterOutOfRange, $"单次最多上传 {MaxBatchUploadFiles} 张图片");
+                }
+
                 var fileName = Path.GetFileName(disposition.FileName.Value.Trim('"'));
-                var ext = Path.GetExtension(fileName).ToLower();
+                var content = await ReadLimitedAsync(section.Body);
+                if (content == null) return StreamFail(ErrorCode.FileSizeExceeded);
 
-                if (!AllowedExtensions.Contains(ext))
-                    continue;
+                var detected = DetectContentType(content, Path.GetExtension(fileName));
+                if (detected == null) return StreamFail(ErrorCode.UnsupportedFileType);
+                files.Add((fileName, detected, content));
+            }
 
-                string url;
-
-                if (ext is ".gif")
-                {
-                    // GIF 需要先完整读取再转 WebP（ImageSharp 不支持流式解码 GIF）
-                    var processed = await imageProcessingService.ProcessStreamAsync(
-                        section.Body, fileName, section.ContentType);
-                    url = await storageService.SaveStreamAsync(
-                        processed.stream, processed.fileName, processed.contentType, "images");
-                }
-                else
-                {
-                    // 非 GIF：流式直写 COS，不经过服务端缓冲
-                    url = await storageService.SaveStreamAsync(
-                        section.Body, fileName,
-                        section.ContentType ?? "application/octet-stream",
-                        "images");
-                }
-
-                urls.Add(url);
-                logger.LogInformation("[Perf] 流式上传单文件 总={TotalMs}ms ext={Ext}",
-                    fileSw.ElapsedMilliseconds, ext);
+            foreach (var file in files)
+            {
+                // GIF 转为 WebP；其他格式原样返回。声明的类型来自真实内容。
+                var (stream, name, type) = await imageProcessingService.ProcessStreamAsync(
+                    file.Content, file.Name, file.ContentType);
+                await using (stream)
+                    urls.Add(await storageService.SaveStreamAsync(stream, name, type, "images"));
             }
 
             if (!string.IsNullOrWhiteSpace(key) && urls.Count > 0)
             {
-                var trackSw = Stopwatch.StartNew();
                 await uploadKeyService.TrackFilesAsync(key, urls);
-                logger.LogInformation("[Perf] 流式TrackFiles 耗时: {Elapsed}ms", trackSw.ElapsedMilliseconds);
             }
 
             logger.LogInformation("[Perf] UploadStream 总耗时: {Elapsed}ms, count={Count}",
                 totalSw.ElapsedMilliseconds, urls.Count);
             return ApiResponse<List<string>>.Success(urls, $"成功上传 {urls.Count} 张图片");
         }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return StreamFail(ErrorCode.FileSizeExceeded);
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "[Perf] UploadStream 失败, 已耗时: {Elapsed}ms, 已上传: {Count}",
                 totalSw.ElapsedMilliseconds, urls.Count);
-            return ApiResponse<List<string>>.Fail(ErrorCode.FileUploadFailed);
+            await DeleteOwnUploadsAsync(urls);
+            return StreamFail(ErrorCode.FileUploadFailed);
+        }
+    }
+
+    private ApiResponse<List<string>> StreamFail(int errorCode, string message = "")
+    {
+        var response = ApiResponse<List<string>>.Fail(errorCode, message);
+        Response.StatusCode = response.Code;
+        return response;
+    }
+
+    /// <summary>读取到内存，超过单文件上限返回 null</summary>
+    private static async Task<MemoryStream?> ReadLimitedAsync(Stream source)
+    {
+        var content = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = await source.ReadAsync(buffer)) > 0)
+        {
+            if (content.Length + read > MaxSingleImageBytes) return null;
+            content.Write(buffer, 0, read);
+        }
+
+        content.Position = 0;
+        return content;
+    }
+
+    /// <summary>只删除本次请求刚写入、URL 尚未返回给任何人的对象</summary>
+    private async Task DeleteOwnUploadsAsync(List<string> urls)
+    {
+        if (urls.Count == 0) return;
+        try
+        {
+            await storageService.DeleteFilesAsync(urls);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "清理失败请求已写入的 {Count} 个文件时出错", urls.Count);
         }
     }
 }

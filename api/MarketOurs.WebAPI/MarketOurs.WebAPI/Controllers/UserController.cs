@@ -1,8 +1,10 @@
+using MarketOurs.Data;
 using System.Security.Claims;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Services;
 using MarketOurs.WebAPI.Filters;
+using MarketOurs.WebAPI.Schools;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,8 +18,21 @@ namespace MarketOurs.WebAPI.Controllers;
 public class UserController(
     IUserService userService,
     IFollowService followService,
-    ILogger<UserController> logger) : ControllerBase
+    ILogger<UserController> logger, MarketOurs.Data.Schools.IAccountStore? accounts = null) : ControllerBase
 {
+    private const string LegacyReason = "旧入口操作，未填写原因";
+
+    private DataAPI.Repos.AdminOperation Operation(string? reason) => new(User.FindFirstValue("sub") ?? this.GetRequiredUserId(),
+        string.IsNullOrWhiteSpace(reason) ? LegacyReason : reason.Trim(), HttpContext.TraceIdentifier);
+
+    /// <summary>路径中的 id 是成员 ID，平台会话的标识是账号 ID；须换算后再判断是否本人。</summary>
+    private void RequireOther(string accountId, string message)
+    {
+        if (User.FindFirstValue("sub") == accountId || User.FindFirstValue(ClaimTypes.NameIdentifier) == accountId)
+            throw new BusinessException(ErrorCode.OperationFailed, message);
+    }
+
+    // 全局登录标识、建号、删号与改密属于平台权限，校管理员只能使用 /v2/s/{slug}/admin 管理本校成员。
     #region Admin Operations (管理员操作)
 
     /// <summary>
@@ -26,7 +41,7 @@ public class UserController(
     /// <param name="params">分页参数</param>
     /// <returns>分页后的用户列表</returns>
     [HttpGet]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = SchoolPolicies.PlatformAdmin)]
     public async Task<ApiResponse<PagedResultDto<UserDto>>> GetAllUsers([FromQuery] PaginationParams @params)
     {
         logger.LogInformation("Admin requested all users");
@@ -40,7 +55,7 @@ public class UserController(
     /// <param name="params">包含关键词的分页参数</param>
     /// <returns>匹配的用户分页列表</returns>
     [HttpGet("search")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = SchoolPolicies.PlatformAdmin)]
     public async Task<ApiResponse<PagedResultDto<UserDto>>> Search([FromQuery] PaginationParams @params)
     {
         if (string.IsNullOrWhiteSpace(@params.Keyword))
@@ -58,7 +73,7 @@ public class UserController(
     /// <param name="id">用户唯一标识</param>
     /// <returns>用户详细数据</returns>
     [HttpGet("{id}")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = SchoolPolicies.PlatformAdmin)]
     public async Task<ApiResponse<UserDto>> GetUserById(string id)
     {
         logger.LogInformation("Admin requested user: {Id}", id);
@@ -73,15 +88,18 @@ public class UserController(
     /// <param name="request">用户创建请求对象</param>
     /// <returns>创建成功的用户数据</returns>
     [HttpPost]
-    [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<UserDto>> CreateUser([FromBody] UserCreateDto request)
+    [Authorize(Policy = SchoolPolicies.PlatformAdmin)]
+    public async Task<ApiResponse<UserDto>> CreateUser([FromBody] UserCreateDto request, [FromQuery] string? reason = null)
     {
         logger.LogInformation("Admin creating user: {Account}, Role: {Role}", request.Account, request.Role);
         
         var existingUser = await userService.GetByAccountAsync(request.Account);
         if (existingUser != null) throw new BusinessException(ErrorCode.AccountAlreadyExists, "该账号已被注册", 409, "账号已存在");
 
-        var user = await userService.CreateAsync(request);
+        // 旧管理员角色会成为西建大校管理员，授予必须说明原因。
+        if (accounts != null && request.Role == "Admin" && string.IsNullOrWhiteSpace(reason))
+            throw new BusinessException(ErrorCode.ParameterValidationFailed, "授予校管理员须填写原因", 400, null);
+        var user = accounts == null ? await userService.CreateAsync(request) : await userService.CreateByPlatformAsync(request, Operation(reason));
         return ApiResponse<UserDto>.Success(user, "创建用户成功");
     }
 
@@ -92,11 +110,11 @@ public class UserController(
     /// <param name="request">用户信息更新请求对象</param>
     /// <returns>更新后的用户数据</returns>
     [HttpPut("{id}")]
-    [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<UserDto>> UpdateUserByAdmin(string id, [FromBody] UserUpdateDto request)
+    [Authorize(Policy = SchoolPolicies.PlatformAdmin)]
+    public async Task<ApiResponse<UserDto>> UpdateUserByAdmin(string id, [FromBody] UserUpdateDto request, [FromQuery] string? reason = null)
     {
         logger.LogInformation("Admin updating user: {Id}", id);
-        var updatedUser = await userService.UpdateAsync(id, request);
+        var updatedUser = accounts == null ? await userService.UpdateAsync(id, request) : await userService.UpdateByPlatformAsync(id, request, Operation(reason));
         return ApiResponse<UserDto>.Success(updatedUser, "更新用户成功");
     }
 
@@ -106,8 +124,8 @@ public class UserController(
     /// <param name="id">目标用户 ID</param>
     /// <returns>操作结果描述</returns>
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse> DeleteUser(string id)
+    [Authorize(Policy = SchoolPolicies.PlatformAdmin)]
+    public async Task<ApiResponse> DeleteUser(string id, [FromQuery] string? reason = null)
     {
         logger.LogInformation("Admin deleting user: {Id}", id);
         
@@ -120,7 +138,16 @@ public class UserController(
         var user = await userService.GetByIdAsync(id);
         if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
 
-        await userService.DeleteAsync(id);
+        if (accounts == null)
+        {
+            await userService.DeleteAsync(id);
+            return ApiResponse.Success("删除用户成功");
+        }
+
+        RequireOther(user.AccountId ?? id, "不能删除当前登录的管理员账号");
+        // 删除不可恢复，必须说明原因。
+        if (string.IsNullOrWhiteSpace(reason)) throw new BusinessException(ErrorCode.ParameterValidationFailed, "删除账号须填写原因", 400, null);
+        await accounts.DeleteAsync(Operation(reason).ActorAccountId, user.AccountId ?? id, MarketOurs.Data.Schools.XauatSchool.Id, reason.Trim(), HttpContext.TraceIdentifier, HttpContext.RequestAborted);
         return ApiResponse.Success("删除用户成功");
     }
 
@@ -131,8 +158,8 @@ public class UserController(
     /// <param name="request">新密码请求对象</param>
     /// <returns>操作结果描述</returns>
     [HttpPut("{id}/password")]
-    [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse> ResetUserPassword(string id, [FromBody] AdminResetPasswordRequest request)
+    [Authorize(Policy = SchoolPolicies.PlatformAdmin)]
+    public async Task<ApiResponse> ResetUserPassword(string id, [FromBody] AdminResetPasswordRequest request, [FromQuery] string? reason = null)
     {
         var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (currentUserId == id)
@@ -141,7 +168,16 @@ public class UserController(
         }
 
         logger.LogInformation("Admin resetting password for user: {Id}", id);
-        await userService.AdminResetPasswordAsync(id, request.NewPassword);
+        if (accounts == null)
+        {
+            await userService.AdminResetPasswordAsync(id, request.NewPassword);
+            return ApiResponse.Success("密码重置成功");
+        }
+
+        var target = await userService.GetByIdAsync(id) ?? throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
+        RequireOther(target.AccountId ?? id, "请使用个人设置修改自己的密码");
+        var operation = Operation(reason);
+        await accounts.ResetPasswordAsync(target.AccountId ?? id, request.NewPassword.StringToHash(), operation.Reason, operation.ActorAccountId, operation.RequestId, HttpContext.RequestAborted);
         return ApiResponse.Success("密码重置成功");
     }
 
@@ -245,6 +281,19 @@ public class UserController(
         logger.LogInformation("User updating their push token: {Id}", userId);
         
         await userService.UpdatePushTokenAsync(userId, request.Provider, request.Token);
+        // 投递只认绑定到当前会话的设备；登出、换号或撤权后不再接收。
+        if (User.FindFirstValue(DataAPI.Services.Accounts.SessionClaims.SessionId) is { } sessionId)
+        {
+            var services = HttpContext.RequestServices;
+            var devices = services.GetRequiredService<Data.Schools.IDeviceBindingStore>();
+            var token = request.Token.Trim();
+            if (token.Length > 512) throw new BusinessException(ErrorCode.ParameterOutOfRange, "推送 Token 过长", 400, null);
+            if (token.Length == 0) await devices.UnbindAsync(sessionId, HttpContext.RequestAborted);
+            else
+                await devices.BindAsync(services.GetRequiredService<Data.Schools.ISchoolContextAccessor>().RequireActor(), Data.Schools.XauatSchool.Id,
+                    sessionId, request.Provider!.Trim().ToLowerInvariant(), token, HttpContext.RequestAborted);
+        }
+
         return ApiResponse.Success("更新成功");
     }
 

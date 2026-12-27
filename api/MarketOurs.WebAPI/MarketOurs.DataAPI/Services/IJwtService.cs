@@ -18,6 +18,11 @@ public interface IJwtService
     public Task<string> GetAccessToken(UserDto user, DeviceType deviceType);
 
     /// <summary>
+    /// 为已建立的会话签发访问令牌，携带账号、学校、成员、会话与各代次
+    /// </summary>
+    public Task<string> CreateSessionToken(Accounts.SessionDescriptor session);
+
+    /// <summary>
     /// 生成长期刷新令牌 (RefreshToken)
     /// </summary>
     /// <param name="deviceType">设备类型</param>

@@ -1,5 +1,6 @@
 using MarketOurs.Data;
 using MarketOurs.Data.DataModels;
+using MarketOurs.DataAPI.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketOurs.DataAPI.Repos;
@@ -54,7 +55,7 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
 
         var query = context.Commits
             .AsNoTracking()
-            .Include(x => x.User)
+            .Include(x => x.Member)
             .AsQueryable();
 
         if (!includeUnreviewed)
@@ -63,7 +64,7 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
         }
 
         return await query
-            .OrderByDescending(x => x.CreatedAt)
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Skip((pageIndex - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
@@ -88,7 +89,7 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
 
         IQueryable<CommentModel> query = context.Commits
             .AsNoTracking()
-            .Include(x => x.User)
+            .Include(x => x.Member)
             .Include(x => x.Post)
             .Where(x => x.Content.Contains(keyword));
 
@@ -98,7 +99,7 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
         }
 
         return await query
-            .OrderByDescending(x => x.CreatedAt)
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Skip((pageIndex - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
@@ -122,7 +123,7 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
 
         return await context.Commits
             .AsNoTracking()
-            .Include(x => x.User)
+            .Include(x => x.Member)
             .Where(x => x.Id == id)
             .FirstOrDefaultAsync();
     }
@@ -133,7 +134,7 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
 
         return await context.Commits
             .AsNoTracking()
-            .Include(x => x.User)
+            .Include(x => x.Member)
             .Where(x => x.Id == id && x.IsReview)
             .FirstOrDefaultAsync();
     }
@@ -149,57 +150,60 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
     {
         await using var context = await factory.CreateDbContextAsync();
 
-        return await context.Commits
+        var members = await context.Commits
             .AsNoTracking()
-            .Include(x => x.LikeUsers)
             .Where(x => x.Id == id)
             .Select(x => x.LikeUsers)
             .FirstOrDefaultAsync();
+        return members?.Select(m => m.ToProfileView()).ToList();
     }
 
     public async Task<List<UserModel>?> GetLikeUsersAsync(string id, DateTime before, DateTime after)
     {
         await using var context = await factory.CreateDbContextAsync();
 
-        return await context.Commits
-            .Include(x => x.LikeUsers)
+        var members = await context.Commits
+            .AsNoTracking()
             .Where(x => x.Id == id && x.CreatedAt >= before && x.CreatedAt <= after)
             .Select(x => x.LikeUsers)
             .FirstOrDefaultAsync();
+        return members?.Select(m => m.ToProfileView()).ToList();
     }
 
     public async Task<List<UserModel>?> GetDislikeUsersAsync(string id)
     {
         await using var context = await factory.CreateDbContextAsync();
 
-        return await context.Commits
+        var members = await context.Commits
             .AsNoTracking()
-            .Include(x => x.DislikeUsers)
             .Where(x => x.Id == id)
             .Select(x => x.DislikeUsers)
             .FirstOrDefaultAsync();
+        return members?.Select(m => m.ToProfileView()).ToList();
     }
 
     public async Task<List<UserModel>?> GetDislikeUsersAsync(string id, DateTime before, DateTime after)
     {
         await using var context = await factory.CreateDbContextAsync();
 
-        return await context.Commits
-            .Include(x => x.DislikeUsers)
+        var members = await context.Commits
+            .AsNoTracking()
             .Where(x => x.Id == id && x.CreatedAt >= before && x.CreatedAt <= after)
             .Select(x => x.DislikeUsers)
             .FirstOrDefaultAsync();
+        return members?.Select(m => m.ToProfileView()).ToList();
     }
 
     public async Task<UserModel?> GetAuthorAsync(string id)
     {
         await using var context = await factory.CreateDbContextAsync();
 
-        return await context.Commits
-            .Include(x => x.User)
+        var member = await context.Commits
+            .AsNoTracking()
             .Where(x => x.Id == id)
-            .Select(x => x.User)
+            .Select(x => x.Member)
             .FirstOrDefaultAsync();
+        return member?.ToProfileView();
     }
 
     public async Task<List<CommentModel>?> GetCommentsAsync(string id)
@@ -239,6 +243,8 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
         await using var context = await factory.CreateDbContextAsync();
         comment.Id = comment.GetHashKey();
         context.Commits.Add(comment);
+        if (comment.RequestReview) SchoolEvents.AddReview(context, SchoolEvents.CommentReview, comment.Id, comment.UserId);
+        else if (comment.IsReview) await SchoolEvents.AddCommentPublishedAsync(context, comment);
         await context.SaveChangesAsync();
     }
 
@@ -252,8 +258,35 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
     public async Task UpdateAsync(CommentModel comment)
     {
         await using var context = await factory.CreateDbContextAsync();
-        context.Commits.Update(comment);
+        await using var write = await context.BeginGuardedWriteAsync();
+        await context.Commits.Where(x => x.Id == comment.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsReview, x => x.IsReview));
+        var entity = await context.Commits.FirstOrDefaultAsync(x => x.Id == comment.Id);
+        if (entity == null) return;
+
+        if (!comment.RequestReview && comment.ManualReview && context.Actor is { } reviewer && comment.ReviewedBy == reviewer.MemberId)
+        {
+            context.AuditEvents.Add(new AuditEventModel
+            {
+                OperationId = Guid.NewGuid().ToString("N"), SchoolId = entity.SchoolId, ActorAccountId = reviewer.AccountId, ActorMemberId = reviewer.MemberId,
+                Action = "comment.review", TargetType = "Comment", TargetId = entity.Id, BeforeState = entity.IsReview ? "Approved" : "Pending",
+                AfterState = comment.IsReview ? "Approved" : "Pending", Result = AuditResult.Succeeded
+            });
+            SchoolEvents.AddManualReview(context, entity.UserId, entity.Id, "comment", "评论", entity.Content, entity.IsReview, entity.ReviewedOn, comment.IsReview, null);
+        }
+
+        entity.Content = comment.Content;
+        entity.Images = comment.Images;
+        entity.IpLocation = comment.IpLocation;
+        entity.IsReview = comment.IsReview;
+        entity.AiReason = comment.AiReason;
+        entity.AiReviewedOn = comment.AiReviewedOn;
+        entity.ReviewedOn = comment.RequestReview ? null : comment.ReviewedOn;
+        entity.ReviewedBy = comment.RequestReview ? null : comment.ReviewedBy;
+        entity.UpdatedAt = comment.UpdatedAt;
+        if (comment.RequestReview) SchoolEvents.AddReview(context, SchoolEvents.CommentReview, comment.Id, entity.UserId);
+        else if (entity.IsReview) await SchoolEvents.AddCommentPublishedAsync(context, entity);
         await context.SaveChangesAsync();
+        if (write != null) await write.CommitAsync();
     }
 
     public async Task SetReviewStatusAsync(string id, bool isReview, string? reason = null)
@@ -269,6 +302,7 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
         comment.AiReason = isReview ? null : reason;
         comment.AiReviewedOn = DateTime.UtcNow;
         comment.UpdatedAt = DateTime.UtcNow;
+        if (isReview) await SchoolEvents.AddCommentPublishedAsync(context, comment);
         await context.SaveChangesAsync();
     }
 
@@ -278,12 +312,12 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
         var comment = await context.Commits.Include(c => c.LikeUsers).FirstOrDefaultAsync(c => c.Id == id);
         if (comment == null) return;
 
-        var trackedUser = await context.Users.FirstOrDefaultAsync(u => u.Id == user.Id);
-        if (trackedUser == null) return;
+        var member = await CurrentMember.FindByAccountAsync(context, user.Id);
+        if (member == null) return;
 
-        if (comment.LikeUsers.All(u => u.Id != user.Id))
+        if (comment.LikeUsers.All(u => u.Id != member.Id))
         {
-            comment.LikeUsers.Add(trackedUser);
+            comment.LikeUsers.Add(member);
             comment.Likes++;
             await context.SaveChangesAsync();
         }
@@ -295,12 +329,12 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
         var comment = await context.Commits.Include(c => c.DislikeUsers).FirstOrDefaultAsync(c => c.Id == id);
         if (comment == null) return;
 
-        var trackedUser = await context.Users.FirstOrDefaultAsync(u => u.Id == user.Id);
-        if (trackedUser == null) return;
+        var member = await CurrentMember.FindByAccountAsync(context, user.Id);
+        if (member == null) return;
 
-        if (comment.DislikeUsers.All(u => u.Id != user.Id))
+        if (comment.DislikeUsers.All(u => u.Id != member.Id))
         {
-            comment.DislikeUsers.Add(trackedUser);
+            comment.DislikeUsers.Add(member);
             comment.Dislikes++;
             await context.SaveChangesAsync();
         }
@@ -312,11 +346,10 @@ public class CommentRepo(IDbContextFactory<MarketContext> factory) : ICommentRep
         var comment = await context.Commits.FirstOrDefaultAsync(c => c.Id == id);
         if (comment == null) return;
 
-        var trackedUser = await context.Users.FirstOrDefaultAsync(u => u.Id == user.Id);
-        if (trackedUser == null) return;
+        var member = await CurrentMember.FindByAccountAsync(context, user.Id);
+        if (member == null) return;
 
-        comment.User = trackedUser;
-        comment.UserId = trackedUser.Id;
+        comment.UserId = member.Id;
         await context.SaveChangesAsync();
     }
 

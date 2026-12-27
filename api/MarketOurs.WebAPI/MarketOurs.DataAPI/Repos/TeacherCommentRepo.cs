@@ -1,6 +1,7 @@
 using MarketOurs.Data;
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
+using MarketOurs.DataAPI.Services;
 using Microsoft.EntityFrameworkCore;
 using ParadeDB.EntityFrameworkCore.Extensions;
 
@@ -45,7 +46,7 @@ public class TeacherCommentRepo(IDbContextFactory<MarketContext> factory) : ITea
         await using var context = await factory.CreateDbContextAsync();
 
         var query = context.TeacherComments.AsNoTracking()
-            .Include(c => c.User)
+            .Include(c => c.Member)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(teacherName))
@@ -62,7 +63,7 @@ public class TeacherCommentRepo(IDbContextFactory<MarketContext> factory) : ITea
 
         var total = await query.CountAsync();
         var items = await query
-            .OrderByDescending(c => c.CreatedOn)
+            .OrderByDescending(c => c.CreatedOn).ThenBy(c => c.Key)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
@@ -81,7 +82,7 @@ public class TeacherCommentRepo(IDbContextFactory<MarketContext> factory) : ITea
             {
                 // ParadeDB BM25 全文检索教师姓名/课程名；无 ParadeDB 时回退到 Contains
                 IQueryable<TeacherCommentModel> query = context.TeacherComments.AsNoTracking()
-                    .Include(c => c.User)
+                    .Include(c => c.Member)
                     .Where(c => c.IsReview);
 
                 if (!string.IsNullOrWhiteSpace(keyword))
@@ -94,7 +95,7 @@ public class TeacherCommentRepo(IDbContextFactory<MarketContext> factory) : ITea
 
                 var total = await query.CountAsync();
                 var items = await query
-                    .OrderByDescending(c => c.CreatedOn)
+                    .OrderByDescending(c => c.CreatedOn).ThenBy(c => c.Key)
                     .Skip((page - 1) * pageSize)
                     .Take(pageSize)
                     .ToListAsync();
@@ -114,7 +115,7 @@ public class TeacherCommentRepo(IDbContextFactory<MarketContext> factory) : ITea
         MarketContext context, string? keyword, int page, int pageSize)
     {
         var query = context.TeacherComments.AsNoTracking()
-            .Include(c => c.User)
+            .Include(c => c.Member)
             .Where(c => c.IsReview);
 
         if (!string.IsNullOrWhiteSpace(keyword))
@@ -127,7 +128,7 @@ public class TeacherCommentRepo(IDbContextFactory<MarketContext> factory) : ITea
 
         var total = await query.CountAsync();
         var items = await query
-            .OrderByDescending(c => c.CreatedOn)
+            .OrderByDescending(c => c.CreatedOn).ThenBy(c => c.Key)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
@@ -195,7 +196,7 @@ public class TeacherCommentRepo(IDbContextFactory<MarketContext> factory) : ITea
         var query = context.TeacherComments.AsNoTracking()
             .Where(c => c.IsReview && c.CourseName.Trim() == courseName);
         var total = await query.CountAsync();
-        var items = await query.Include(c => c.User).OrderByDescending(c => c.CreatedOn).ThenBy(c => c.Key)
+        var items = await query.Include(c => c.Member).OrderByDescending(c => c.CreatedOn).ThenBy(c => c.Key)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return (items, total);
     }
@@ -241,9 +242,9 @@ public class TeacherCommentRepo(IDbContextFactory<MarketContext> factory) : ITea
     {
         await using var context = await factory.CreateDbContextAsync();
         return await context.TeacherComments.AsNoTracking()
-            .Include(c => c.User)
+            .Include(c => c.Member)
             .Where(c => c.UserId == userId)
-            .OrderByDescending(c => c.CreatedOn)
+            .OrderByDescending(c => c.CreatedOn).ThenBy(c => c.Key)
             .ToListAsync();
     }
 
@@ -251,9 +252,9 @@ public class TeacherCommentRepo(IDbContextFactory<MarketContext> factory) : ITea
     {
         await using var context = await factory.CreateDbContextAsync();
         return await context.TeacherComments.AsNoTracking()
-            .Include(c => c.User)
+            .Include(c => c.Member)
             .Where(c => c.TeacherName.Contains(teacherName) && c.IsReview)
-            .OrderByDescending(c => c.CreatedOn)
+            .OrderByDescending(c => c.CreatedOn).ThenBy(c => c.Key)
             .ToListAsync();
     }
 
@@ -261,30 +262,56 @@ public class TeacherCommentRepo(IDbContextFactory<MarketContext> factory) : ITea
     {
         await using var context = await factory.CreateDbContextAsync();
         return await context.TeacherComments.AsNoTracking()
-            .Include(c => c.User)
+            .Include(c => c.Member)
             .Where(c => !c.IsReview)
-            .OrderByDescending(c => c.CreatedOn)
+            .OrderByDescending(c => c.CreatedOn).ThenBy(c => c.Key)
             .ToListAsync();
     }
 
     public async Task<TeacherCommentModel?> GetByKeyAsync(string key)
     {
         await using var context = await factory.CreateDbContextAsync();
-        return await context.TeacherComments.Include(c => c.User).FirstOrDefaultAsync(c => c.Key == key);
+        return await context.TeacherComments.AsNoTracking().Include(c => c.Member).FirstOrDefaultAsync(c => c.Key == key);
     }
 
     public async Task CreateAsync(TeacherCommentModel comment)
     {
         await using var context = await factory.CreateDbContextAsync();
         context.TeacherComments.Add(comment);
+        if (comment.RequestReview) SchoolEvents.AddReview(context, SchoolEvents.TeacherCommentReview, comment.Key, comment.UserId);
         await context.SaveChangesAsync();
     }
 
     public async Task UpdateAsync(TeacherCommentModel comment)
     {
         await using var context = await factory.CreateDbContextAsync();
-        context.TeacherComments.Update(comment);
+        await using var write = await context.BeginGuardedWriteAsync();
+        await context.TeacherComments.Where(c => c.Key == comment.Key).ExecuteUpdateAsync(s => s.SetProperty(c => c.IsReview, c => c.IsReview));
+        var entity = await context.TeacherComments.FirstOrDefaultAsync(c => c.Key == comment.Key);
+        if (entity == null) return;
+
+        var before = entity.IsReview;
+        var lastReviewed = entity.ReviewedOn;
+        entity.Update(comment);
+        if (comment.RequestReview)
+        {
+            (entity.ReviewedOn, entity.ReviewedBy) = (null, null);
+            SchoolEvents.AddReview(context, SchoolEvents.TeacherCommentReview, entity.Key, entity.UserId);
+        }
+        else if (context.Actor is { } reviewer && comment.ReviewedBy == reviewer.MemberId)
+        {
+            if (SchoolEvents.AddManualReview(context, entity.UserId, entity.Key, "teacherComment", "教师评价", $"{entity.TeacherName} / {entity.CourseName}", before, lastReviewed, entity.IsReview, comment.ReviewNote) || entity.IsReview)
+                entity.AiReason = SchoolEvents.ReviewReason(entity.IsReview, comment.ReviewNote);
+            context.AuditEvents.Add(new AuditEventModel
+            {
+                OperationId = Guid.NewGuid().ToString("N"), SchoolId = entity.SchoolId, ActorAccountId = reviewer.AccountId, ActorMemberId = reviewer.MemberId,
+                Action = "teacher-comment.review", TargetType = "TeacherComment", TargetId = entity.Key, BeforeState = before ? "Approved" : "Pending",
+                AfterState = entity.IsReview ? "Approved" : "Pending", Reason = comment.ReviewNote, Result = AuditResult.Succeeded
+            });
+        }
+
         await context.SaveChangesAsync();
+        if (write != null) await write.CommitAsync();
     }
 
     public async Task SetReviewStatusAsync(string key, bool isReview, string? reason = null)
@@ -305,7 +332,10 @@ public class TeacherCommentRepo(IDbContextFactory<MarketContext> factory) : ITea
     public async Task DeleteAsync(TeacherCommentModel comment)
     {
         await using var context = await factory.CreateDbContextAsync();
-        context.TeacherComments.Remove(comment);
+        var entity = await context.TeacherComments.FirstOrDefaultAsync(c => c.Key == comment.Key);
+        if (entity == null) return;
+
+        context.TeacherComments.Remove(entity);
         await context.SaveChangesAsync();
     }
 }

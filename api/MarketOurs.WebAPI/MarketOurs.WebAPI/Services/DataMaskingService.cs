@@ -26,7 +26,7 @@ public class DataMaskingService(MaskingConfig config)
         // 处理基本类型
         if (type.IsPrimitive || type == typeof(string) || type == typeof(decimal) || type == typeof(DateTime))
         {
-            return MaskPrimitive(obj);
+            return obj;
         }
 
         // 处理集合类型
@@ -82,16 +82,10 @@ public class DataMaskingService(MaskingConfig config)
                 maskingAttr.ReplacePattern);
         }
 
-        // 检查属性名是否匹配默认规则
-        var ruleKey = property.Name;
-        if (config.Rules.TryGetValue(ruleKey, out var rule) && rule.Enabled)
+        // 只按字段名脱敏；其他字符串（ID、头像、简介等）即使内容像手机号或邮箱也原样返回
+        if (value is string text)
         {
-            return ApplyMasking(value.ToString(), rule.Type, rule.CustomRegex, rule.ReplacePattern);
-        }
-
-        if (property.PropertyType == typeof(string))
-        {
-            return AutoDetectAndMask(value.ToString() ?? string.Empty);
+            return MaskField(property.Name, text);
         }
 
         // 递归处理复杂类型
@@ -105,56 +99,15 @@ public class DataMaskingService(MaskingConfig config)
     }
 
     /// <summary>
-    /// 对基本类型进行脱敏处理
+    /// 按字段名匹配脱敏规则（不区分大小写，兼容 JSON 驼峰命名），未匹配时原样返回
     /// </summary>
-    /// <param name="value">基本类型值</param>
-    /// <returns>脱敏后的基本类型值</returns>
-    private object MaskPrimitive(object value)
+    private string MaskField(string fieldName, string value)
     {
-        if (value is string strValue)
-        {
-            // 自动检测并脱敏
-            return AutoDetectAndMask(strValue);
-        }
-
-        return value;
-    }
-
-    /// <summary>
-    /// 自动检测并脱敏
-    /// </summary>
-    /// <param name="input">输入字符串</param>
-    /// <returns>脱敏后的字符串</returns>
-    private string AutoDetectAndMask(string input)
-    {
-        if (string.IsNullOrEmpty(input))
-            return input;
-
-        // 检测手机号
-        if (Regex.IsMatch(input, @"1[3-9]\d{9}"))
-        {
-            return ApplyMasking(input, MaskingType.PhoneNumber);
-        }
-
-        // 检测身份证号
-        if (Regex.IsMatch(input, @"[1-9]\d{5}(18|19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx]"))
-        {
-            return ApplyMasking(input, MaskingType.IdCard);
-        }
-
-        // 检测银行卡号
-        if (Regex.IsMatch(input, @"\d{16,19}"))
-        {
-            return ApplyMasking(input, MaskingType.BankCard);
-        }
-
-        // 检测邮箱
-        if (Regex.IsMatch(input, @"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"))
-        {
-            return ApplyMasking(input, MaskingType.Email);
-        }
-
-        return input;
+        var rule = config.Rules
+            .FirstOrDefault(r => string.Equals(r.Key, fieldName, StringComparison.OrdinalIgnoreCase)).Value;
+        return rule is { Enabled: true }
+            ? ApplyMasking(value, rule.Type, rule.CustomRegex, rule.ReplacePattern)
+            : value;
     }
 
     /// <summary>
@@ -222,8 +175,8 @@ public class DataMaskingService(MaskingConfig config)
         if (string.IsNullOrEmpty(json) || !config.Enabled)
             return json;
 
-        var doc = JsonDocument.Parse(json);
-        var maskedDoc = MaskJsonElement(doc.RootElement);
+        using var doc = JsonDocument.Parse(json);
+        var maskedDoc = MaskJsonElement(doc.RootElement, string.Empty);
 
         var serialized = JsonSerializer.Serialize(maskedDoc, new JsonSerializerOptions
         {
@@ -238,8 +191,9 @@ public class DataMaskingService(MaskingConfig config)
     /// 对JSON元素进行脱敏处理
     /// </summary>
     /// <param name="element">JSON元素</param>
+    /// <param name="fieldName">元素所属的字段名；数组元素沿用数组的字段名</param>
     /// <returns>脱敏后的JSON元素</returns>
-    private object? MaskJsonElement(JsonElement element)
+    private object? MaskJsonElement(JsonElement element, string fieldName)
     {
         switch (element.ValueKind)
         {
@@ -247,19 +201,21 @@ public class DataMaskingService(MaskingConfig config)
                 var obj = new Dictionary<string, object?>();
                 foreach (var property in element.EnumerateObject())
                 {
-                    var maskedValue = MaskJsonElement(property.Value);
+                    var maskedValue = MaskJsonElement(property.Value, property.Name);
                     obj[property.Name] = maskedValue;
                 }
 
                 return obj;
             case JsonValueKind.Array:
-                var array = element.EnumerateArray().Select(MaskJsonElement).ToList();
+                var array = element.EnumerateArray().Select(item => MaskJsonElement(item, fieldName)).ToList();
                 return array;
             case JsonValueKind.String:
-                var str = element.GetString()!;
-                return AutoDetectAndMask(str);
+                return MaskField(fieldName, element.GetString()!);
             case JsonValueKind.Number:
-                return element.GetDouble();
+                // 保留原始数字文本；联系方式字段若以数字返回同样脱敏
+                var raw = element.GetRawText();
+                var masked = MaskField(fieldName, raw);
+                return masked == raw ? element : masked;
             case JsonValueKind.True:
                 return true;
             case JsonValueKind.False:

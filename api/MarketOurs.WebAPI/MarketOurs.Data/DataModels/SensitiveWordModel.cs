@@ -1,13 +1,18 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using MarketOurs.Data.Schools;
 
 namespace MarketOurs.Data.DataModels;
 
 [Table("sensitive_words")]
-public class SensitiveWordModel : DataModel
+public class SensitiveWordModel : DataModel, ISchoolOwned
 {
     [Key]
     public Guid Id { get; set; } = Guid.NewGuid();
+
+    [Required]
+    [MaxLength(64)]
+    public string SchoolId { get; set; } = string.Empty;
 
     [Required]
     [MaxLength(128)]

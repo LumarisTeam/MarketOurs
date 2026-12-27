@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using MarketOurs.DataAPI.Configs;
+using Microsoft.IdentityModel.Tokens;
 
 namespace MarketOurs.WebAPI.Services;
 
@@ -12,6 +13,10 @@ public class RsaKeyManager(JwtConfig jwtConfig, ILogger<RsaKeyManager> logger)
     // Rotation is synchronous and must be serialized within this process. Without
     // this guard, concurrent requests can all observe an expired key and rotate it.
     private readonly object _rotationLock = new();
+
+    // 验证公钥缓存：随公钥文件变化失效，避免每个请求解析 PEM。由 _rotationLock 保护。
+    private RsaSecurityKey? _validationKey;
+    private (DateTime WrittenAt, long Length) _validationKeyStamp;
 
     /// <summary>
     /// 生成RSA密钥对
@@ -245,6 +250,7 @@ public class RsaKeyManager(JwtConfig jwtConfig, ILogger<RsaKeyManager> logger)
 
             // 存储新密钥
             StoreKeyPair(newRsa, jwtConfig.RsaPrivateKeyPath, jwtConfig.RsaPublicKeyPath);
+            _validationKey = null;
 
             if (logger.IsEnabled(LogLevel.Information))
             {
@@ -373,5 +379,41 @@ public class RsaKeyManager(JwtConfig jwtConfig, ILogger<RsaKeyManager> logger)
     {
         EnsureKeysValid();
         return LoadPublicKey(jwtConfig.RsaPublicKeyPath);
+    }
+
+    /// <summary>
+    /// 按令牌的 kid 解析验证公钥，供 JwtBearer 每次验证时调用，因此运行中轮换立即生效。
+    /// 沿用现有规则：只信任当前一把密钥，轮换后旧令牌失效（客户端以刷新令牌换新）；未知 kid 返回空。
+    /// 验证路径不触发轮换，轮换只发生在签发时。
+    /// </summary>
+    public IReadOnlyList<SecurityKey> ResolveValidationKeys(string? kid)
+    {
+        if (string.IsNullOrEmpty(kid)) return [];
+
+        lock (_rotationLock)
+        {
+            try
+            {
+                var file = new FileInfo(jwtConfig.RsaPublicKeyPath);
+                if (!file.Exists) return [];
+
+                var stamp = (file.LastWriteTimeUtc, file.Length);
+                if (_validationKey == null || stamp != _validationKeyStamp)
+                {
+                    using var rsa = LoadPublicKey(jwtConfig.RsaPublicKeyPath);
+                    // 与 JwtService 签发时使用的 KeyId 计算方式一致
+                    var keyId = Convert.ToBase64String(SHA256.HashData(rsa.ExportRSAPublicKey()))[..16];
+                    _validationKey = new RsaSecurityKey(rsa.ExportParameters(false)) { KeyId = keyId };
+                    _validationKeyStamp = stamp;
+                }
+
+                return string.Equals(_validationKey.KeyId, kid, StringComparison.Ordinal) ? [_validationKey] : [];
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "解析令牌验证公钥失败");
+                return [];
+            }
+        }
     }
 }

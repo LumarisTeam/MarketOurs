@@ -6,6 +6,9 @@ import { store } from './stores'
 import './index.css'
 import './lib/i18n'
 import {App} from './App.tsx'
+import { dropLegacyPushSubscription } from './services/webPushService'
+
+void dropLegacyPushSubscription()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

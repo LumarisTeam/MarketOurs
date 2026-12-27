@@ -4,7 +4,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace MarketOurs.Data.DataModels;
 
 /// <summary>
-/// 用户实体模型，对应数据库中的 users 表
+/// 平台账号，对应数据库中的 users 表。内容与社交关系归属 <see cref="SchoolMemberModel"/>，不直接挂在账号上
 /// </summary>
 [Table("users")]
 public class UserModel : DataModel
@@ -57,61 +57,6 @@ public class UserModel : DataModel
     [MaxLength(1024)] public string Info { get; set; } = "";
 
     /// <summary>
-    /// 用户发表过的评论列表
-    /// </summary>
-    public List<CommentModel> Comments { get; set; } = [];
-    
-    /// <summary>
-    /// 用户发表过的帖子列表
-    /// </summary>
-    public List<PostModel> Posts { get; set; } = [];
-    
-    /// <summary>
-    /// 用户点赞过的帖子列表
-    /// </summary>
-    public List<PostModel> LikePosts { get; set; } = [];
-
-    /// <summary>
-    /// 用户点赞过的评论列表
-    /// </summary>
-    public List<CommentModel> LikeComments { get; set; } = [];
-    
-    /// <summary>
-    /// 用户点踩过的帖子列表
-    /// </summary>
-    public List<PostModel> DislikesPosts { get; set; } = [];
-
-    /// <summary>
-    /// 用户点踩过的评论列表
-    /// </summary>
-    public List<CommentModel> DislikesComments { get; set; } = [];
-
-    /// <summary>
-    /// 关注关系：我关注的用户列表
-    /// </summary>
-    public List<UserModel> Following { get; set; } = [];
-
-    /// <summary>
-    /// 关注关系：关注我的用户列表
-    /// </summary>
-    public List<UserModel> Followers { get; set; } = [];
-
-    /// <summary>
-    /// 屏蔽关系：我屏蔽的用户列表
-    /// </summary>
-    public List<UserModel> BlockedUsers { get; set; } = [];
-
-    /// <summary>
-    /// 屏蔽关系：屏蔽我的用户列表
-    /// </summary>
-    public List<UserModel> BlockedBy { get; set; } = [];
-    
-    /// <summary>
-    /// 教师评价
-    /// </summary>
-    public List<TeacherCommentModel> TeacherComments { get; set; } = [];
-
-    /// <summary>
     /// 账户创建时间
     /// </summary>
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -125,6 +70,11 @@ public class UserModel : DataModel
     /// 账号是否激活/可用
     /// </summary>
     public bool IsActive { get; set; } = true;
+
+    /// <summary>
+    /// 账号会话代次：改密、停用、转校等递增，使该账号此前的全部会话失效
+    /// </summary>
+    public int SessionVersion { get; set; } = 1;
 
     /// <summary>
     /// 邮箱是否已通过验证

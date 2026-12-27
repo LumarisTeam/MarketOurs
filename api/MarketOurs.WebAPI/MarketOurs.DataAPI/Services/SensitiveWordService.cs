@@ -1,3 +1,5 @@
+using MarketOurs.Data.Schools;
+using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Repos;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -10,9 +12,9 @@ public interface ISensitiveWordService
 
 public class SensitiveWordService(
     ISensitiveWordRepo sensitiveWordRepo,
-    IMemoryCache memoryCache) : ISensitiveWordService
+    IMemoryCache memoryCache,
+    ISchoolContextAccessor? school = null) : ISensitiveWordService
 {
-    private const string FilterCacheKey = "ai_sensitive_word_filter";
     private static readonly TimeSpan FilterCacheTtl = TimeSpan.FromMinutes(10);
 
     private static readonly string[] DefaultWords =
@@ -30,16 +32,20 @@ public class SensitiveWordService(
 
     public async Task<SensitiveWordFilter> GetFilterAsync()
     {
-        if (memoryCache.TryGetValue<SensitiveWordFilter>(FilterCacheKey, out var filter) && filter != null)
+        // 历史默认词库只属于 xauat；其他学校使用各自的词库与缓存键，不写入默认词。
+        var schoolId = school?.Current?.SchoolId;
+        var isXauat = schoolId is null or XauatSchool.Id;
+        var cacheKey = SchoolKeys.For(school).SensitiveWords();
+        if (memoryCache.TryGetValue<SensitiveWordFilter>(cacheKey, out var filter) && filter != null)
         {
             return filter;
         }
 
-        await sensitiveWordRepo.SeedIfEmptyAsync(DefaultWords);
+        if (isXauat) await sensitiveWordRepo.SeedIfEmptyAsync(DefaultWords);
         var words = await sensitiveWordRepo.GetEnabledWordsAsync();
 
         filter = new SensitiveWordFilter(words);
-        memoryCache.Set(FilterCacheKey, filter, new MemoryCacheEntryOptions
+        memoryCache.Set(cacheKey, filter, new MemoryCacheEntryOptions
         {
             AbsoluteExpirationRelativeToNow = FilterCacheTtl,
             Size = 1

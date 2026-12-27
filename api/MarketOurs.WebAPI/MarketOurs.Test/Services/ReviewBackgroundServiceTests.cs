@@ -1,3 +1,4 @@
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.DataAPI.Repos;
 using MarketOurs.DataAPI.Services;
@@ -57,7 +58,7 @@ public class ReviewBackgroundServiceTests
 
         var cts = new CancellationTokenSource();
         var runTask = service.RunAsync(cts.Token);
-        await queue.EnqueueAsync(new ReviewMessage("comment_1", ReviewType.Comment));
+        await queue.EnqueueAsync(new ReviewMessage("comment_1", ReviewType.Comment, XauatSchool.Id));
 
         await Task.Delay(100);
         cts.Cancel();
@@ -120,7 +121,7 @@ public class ReviewBackgroundServiceTests
 
         var cts = new CancellationTokenSource();
         var runTask = service.RunAsync(cts.Token);
-        await queue.EnqueueAsync(new ReviewMessage("teacher_comment_1", ReviewType.TeacherComment));
+        await queue.EnqueueAsync(new ReviewMessage("teacher_comment_1", ReviewType.TeacherComment, XauatSchool.Id));
 
         await Task.Delay(100);
         cts.Cancel();

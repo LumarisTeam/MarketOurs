@@ -442,7 +442,8 @@ public class IpBlacklistCacheService(
             await SaveBlacklistToRedisAsync(blacklistData);
             memoryCache.Set(MemoryCacheKey, blacklistData, new MemoryCacheEntryOptions
             {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(MemoryCacheExpirationMinutes)
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(MemoryCacheExpirationMinutes),
+                Size = 1
             });
         }
         finally
@@ -482,7 +483,8 @@ public class IpBlacklistCacheService(
             await SaveBlacklistToRedisAsync(blacklistData);
             memoryCache.Set(MemoryCacheKey, blacklistData, new MemoryCacheEntryOptions
             {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(MemoryCacheExpirationMinutes)
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(MemoryCacheExpirationMinutes),
+                Size = 1
             });
         }
         finally

@@ -2,6 +2,18 @@ namespace MarketOurs.DataAPI.Services;
 
 public static class EmailTemplates
 {
+    public const string AdminInvitation = @"
+        <div style='font-family: sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 5px;'>
+            <h2 style='color: #333;'>MarketOurs 校管理员邀请</h2>
+            <p>您被邀请担任“{{ school }}”的校管理员。请在客户端输入以下邀请码，并验证本邮箱：</p>
+            <div style='background: #f4f4f4; padding: 15px; font-size: 16px; font-weight: bold; text-align: center; word-break: break-all;'>
+                {{ code }}
+            </div>
+            <p style='color: #666; font-size: 14px; margin-top: 20px;'>
+                邀请仅限本邮箱使用一次，请勿转发。如果不是您本人的事务，请忽略此邮件。
+            </p>
+        </div>";
+
     public const string EmailVerification = @"
         <div style='font-family: sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 5px;'>
             <h2 style='color: #333;'>验证您的邮箱</h2>

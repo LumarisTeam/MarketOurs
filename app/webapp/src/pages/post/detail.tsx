@@ -14,6 +14,7 @@ import { extractUserMessage } from "@/services/errorCodes"
 import type { i18n, TFunction } from "i18next"
 import { cn } from "@/lib/utils"
 import { sharePost } from "@/lib/postShare"
+import { useDraft } from "@/hooks/useDraft"
 import { DTO_LIMITS, optionalMax, requiredMax } from "@/lib/dtoValidation"
 import { PostTagBadge } from "@/components/post/PostTagBadge"
 import { PostImageGrid } from "@/components/post/PostImageGrid"
@@ -63,8 +64,8 @@ function flattenReplies(root: CommentDto): FlatReply[] {
 async function uploadCommentImageFiles(
   files: File[],
   onProgress?: (fraction: number) => void,
-): Promise<string[]> {
-  if (files.length === 0) return [];
+): Promise<{ images: string[]; uploadKey?: string }> {
+  if (files.length === 0) return { images: [] };
 
   const keyResponse = await fileService.getUploadKey();
   const uploadKey = keyResponse.data?.key;
@@ -73,7 +74,8 @@ async function uploadCommentImageFiles(
     maxWidth: 1920,
     maxHeight: 1920,
   });
-  return (await fileService.uploadStream(compressed, uploadKey, onProgress)).data ?? [];
+  const images = (await fileService.uploadStream(compressed, uploadKey, onProgress)).data ?? [];
+  return { images, uploadKey };
 }
 
 function CommentImageGrid({ images, imageLabel }: { images: string[]; imageLabel: string }) {
@@ -317,8 +319,8 @@ function CommentItem({
   user: RootState["auth"]["user"];
   i18n: i18n;
   t: TFunction;
-  onUpdate: (id: string, content: string, images: string[]) => Promise<void>;
-  onReply: (parentId: string, content: string, images: string[]) => Promise<void>;
+  onUpdate: (id: string, content: string, images: string[], uploadKey?: string) => Promise<void>;
+  onReply: (parentId: string, content: string, images: string[], uploadKey?: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onLike: (id: string) => Promise<void>;
   onReport: (id: string) => void;
@@ -386,14 +388,14 @@ function CommentItem({
     if (editContent.trim().length > DTO_LIMITS.commentContentMax) return;
     try {
       setEditUploadProgress(newFiles.length > 0 ? 0 : null);
-      const uploadedUrls = await uploadCommentImageFiles(newFiles, setEditUploadProgress);
+      const { images: uploadedUrls, uploadKey } = await uploadCommentImageFiles(newFiles, setEditUploadProgress);
       // Build final images preserving merged order
       let uploadedIdx = 0;
       const allImages = editImageItems.map((item) => {
         if (item.type === 'existing') return item.originalUrl!;
         return uploadedUrls[uploadedIdx++] ?? '';
       });
-      await onUpdate(comment.id, editContent, allImages);
+      await onUpdate(comment.id, editContent, allImages, uploadKey);
       editImageItems.forEach((item) => {
         if (item.type === 'new') URL.revokeObjectURL(item.url);
       });
@@ -419,8 +421,8 @@ function CommentItem({
     setReplySubmitting(true);
     try {
       setReplyUploadProgress(replyImageFiles.length > 0 ? 0 : null);
-      const uploadedImages = await uploadCommentImageFiles(replyImageFiles, setReplyUploadProgress);
-      await onReply(comment.id, replyContent, uploadedImages);
+      const { images: uploadedImages, uploadKey } = await uploadCommentImageFiles(replyImageFiles, setReplyUploadProgress);
+      await onReply(comment.id, replyContent, uploadedImages, uploadKey);
       setReplyContent("");
       replyImagePreviews.forEach((preview) => URL.revokeObjectURL(preview));
       setReplyImageFiles([]);
@@ -757,7 +759,7 @@ export default function PostDetailPage() {
 
   const [post, setPost] = useState<PostDto | null>(null)
   const [comments, setComments] = useState<CommentDto[]>([])
-  const [commentContent, setCommentContent] = useState("")
+  const [commentContent, setCommentContent] = useDraft(`comment:${id}`)
   const [commentImageFiles, setCommentImageFiles] = useState<File[]>([])
   const [commentImagePreviews, setCommentImagePreviews] = useState<string[]>([])
   const [commentImageIds, setCommentImageIds] = useState<string[]>([])
@@ -1093,13 +1095,13 @@ export default function PostDetailPage() {
     }
   }
 
-  const handleCommentUpdate = async (commentId: string, content: string, images: string[]) => {
+  const handleCommentUpdate = async (commentId: string, content: string, images: string[], uploadKey?: string) => {
     if (content.trim().length > DTO_LIMITS.commentContentMax) {
       setActionError(t("validation.comment_too_long", { max: DTO_LIMITS.commentContentMax }));
       return;
     }
     try {
-      const res = await commentService.updateComment(commentId, { content, images });
+      const res = await commentService.updateComment(commentId, { content, images, uploadKey });
       if (res.data) {
         // Update the comment in the local state tree
         const updateInTree = (list: CommentDto[]): CommentDto[] => {
@@ -1121,7 +1123,7 @@ export default function PostDetailPage() {
     }
   }
 
-  const handleCommentReply = async (parentId: string, content: string, images: string[]) => {
+  const handleCommentReply = async (parentId: string, content: string, images: string[], uploadKey?: string) => {
     if (!id || !user) return;
     if (content.trim().length > DTO_LIMITS.commentContentMax) {
       setActionError(t("validation.comment_too_long", { max: DTO_LIMITS.commentContentMax }));
@@ -1133,7 +1135,8 @@ export default function PostDetailPage() {
         images,
         userId: user.id,
         postId: id,
-        parentCommentId: parentId
+        parentCommentId: parentId,
+        uploadKey,
       });
       if (res.data) {
         const newReply = { 
@@ -1173,12 +1176,13 @@ export default function PostDetailPage() {
     setSubmitting(true)
     try {
       setCommentUploadProgress(commentImageFiles.length > 0 ? 0 : null);
-      const uploadedImages = await uploadCommentImageFiles(commentImageFiles, setCommentUploadProgress);
+      const { images: uploadedImages, uploadKey } = await uploadCommentImageFiles(commentImageFiles, setCommentUploadProgress);
       const res = await commentService.createComment({
         content: commentContent,
         images: uploadedImages,
         userId: user.id,
-        postId: id
+        postId: id,
+        uploadKey,
       });
       if (res.data) {
         setComments([{ ...res.data, author: { id: user.id, name: user.name, avatar: user.avatar } }, ...comments]);
@@ -1503,6 +1507,7 @@ export default function PostDetailPage() {
               </div>
               <button 
                 onClick={handleCommentSubmit}
+                aria-label={t("post.submit")}
                 disabled={(!commentContent.trim() && commentImageFiles.length === 0) || submitting}
                 className="p-3 rounded-2xl bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-all shadow-lg shadow-primary/20"
               >

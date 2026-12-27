@@ -17,6 +17,7 @@ dependencies:
   intl: ^0.20.2
 
   cupertino_icons: ^1.0.8
+  crypto: ^3.0.7
   dio: ^5.7.0
   json_annotation: ^4.9.0
   shared_preferences: ^2.5.2

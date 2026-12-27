@@ -1,4 +1,5 @@
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Repos;
@@ -137,6 +138,6 @@ public class PostRepoIntegrationTests : IntegrationTestBase
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

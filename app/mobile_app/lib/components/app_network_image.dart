@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
+import '../school/school_image.dart';
 import '../services/image_cache_manager.dart';
 
 /// A drop-in replacement for `Image.network` that adds disk caching,
@@ -100,22 +101,55 @@ class AppNetworkImage extends StatelessWidget {
       context,
     );
 
-    final image = CachedNetworkImage(
-      imageUrl: url,
-      width: width,
-      height: height,
-      fit: fit,
-      cacheManager: AppImageCacheManager(),
-      memCacheWidth: resolvedMemCacheWidth,
-      memCacheHeight: resolvedMemCacheHeight,
-      placeholder: (context, _) =>
-          loadingPlaceholder ?? _defaultLoadingPlaceholder(context),
-      errorWidget: (context, _, error) =>
-          errorPlaceholder ?? _defaultErrorPlaceholder(context),
-      fadeInDuration: const Duration(milliseconds: 300),
-      fadeOutDuration: const Duration(milliseconds: 300),
-      useOldImageOnUrlChange: gaplessPlayback,
-    );
+    final private = isPrivateSchoolImage(url);
+    final provider = schoolImageProvider(url);
+    final Widget image;
+    if (provider == null) {
+      image = SizedBox(
+        width: width,
+        height: height,
+        child: errorPlaceholder ?? _defaultErrorPlaceholder(context),
+      );
+    } else if (private) {
+      image = Image(
+        image: ResizeImage.resizeIfNeeded(
+          resolvedMemCacheWidth,
+          resolvedMemCacheHeight,
+          provider,
+        ),
+        width: width,
+        height: height,
+        fit: fit,
+        gaplessPlayback: gaplessPlayback,
+        frameBuilder: (context, child, frame, synchronous) =>
+            frame != null || synchronous
+            ? child
+            : SizedBox(
+                width: width,
+                height: height,
+                child: loadingPlaceholder ?? _defaultLoadingPlaceholder(context),
+              ),
+        errorBuilder: (context, _, _) =>
+            errorPlaceholder ?? _defaultErrorPlaceholder(context),
+      );
+    } else {
+      image = CachedNetworkImage(
+        imageUrl: (provider as CachedNetworkImageProvider).url,
+        width: width,
+        height: height,
+        fit: fit,
+        cacheManager: AppImageCacheManager(),
+        memCacheWidth: resolvedMemCacheWidth,
+        memCacheHeight: resolvedMemCacheHeight,
+        placeholder: (context, _) =>
+            loadingPlaceholder ?? _defaultLoadingPlaceholder(context),
+        errorWidget: (context, _, error) =>
+            errorPlaceholder ?? _defaultErrorPlaceholder(context),
+        fadeInDuration: const Duration(milliseconds: 300),
+        fadeOutDuration: const Duration(milliseconds: 300),
+        useOldImageOnUrlChange: gaplessPlayback,
+      );
+    }
 
     if (borderRadius != null) {
       return ClipRRect(

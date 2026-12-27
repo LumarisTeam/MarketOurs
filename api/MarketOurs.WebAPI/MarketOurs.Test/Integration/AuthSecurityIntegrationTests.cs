@@ -1,5 +1,6 @@
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Repos;
 using MarketOurs.DataAPI.Services;
@@ -61,6 +62,7 @@ public class AuthSecurityIntegrationTests : IntegrationTestBase
         services.AddSingleton<ILoggerFactory, NullLoggerFactory>();
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
 
+        services.AddOfflineLegacyTestDependencies();
         _serviceProvider = services.BuildServiceProvider();
         _loginService = _serviceProvider.GetRequiredService<ILoginService>();
         _userService = _serviceProvider.GetRequiredService<IUserService>();
@@ -74,8 +76,8 @@ public class AuthSecurityIntegrationTests : IntegrationTestBase
     [TearDown]
     public async Task TearDown()
     {
-        await _serviceProvider.DisposeAsync();
-        _redis.Dispose();
+        if (_serviceProvider != null) await _serviceProvider.DisposeAsync();
+        _redis?.Dispose();
     }
 
     [Test]
@@ -118,7 +120,7 @@ public class AuthSecurityIntegrationTests : IntegrationTestBase
         var ex = Assert.ThrowsAsync<AuthException>(async () => 
             await _loginService.Login("nonexistent@test.com", "wrongpass", "PC"));
         
-        Assert.That(ex.ErrorCode, Is.EqualTo(ErrorCode.UserNotFound));
+        Assert.That(ex.ErrorCode, Is.EqualTo(ErrorCode.InvalidCredentials));
     }
 
     [Test]
@@ -161,6 +163,6 @@ public class AuthSecurityIntegrationTests : IntegrationTestBase
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

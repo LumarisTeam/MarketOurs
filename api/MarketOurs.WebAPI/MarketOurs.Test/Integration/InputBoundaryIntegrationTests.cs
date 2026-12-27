@@ -1,4 +1,6 @@
+using MarketOurs.DataAPI.Configs;
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Repos;
@@ -40,6 +42,7 @@ public class InputBoundaryIntegrationTests : IntegrationTestBase
             .Options;
         services.AddSingleton<IDbContextFactory<MarketContext>>(new TestDbContextFactory(options));
         services.AddScoped<IUserRepo, UserRepo>();
+        services.AddSingleton(new HotListConfig { MaxPostAge = TimeSpan.FromDays(30) });
         services.AddScoped<IPostRepo, PostRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
 
@@ -62,6 +65,7 @@ public class InputBoundaryIntegrationTests : IntegrationTestBase
         services.AddScoped<IPostService, PostService>();
         services.AddScoped<ICommentService, CommentService>();
 
+        services.AddOfflineLegacyTestDependencies();
         _serviceProvider = services.BuildServiceProvider();
         _postService = _serviceProvider.GetRequiredService<IPostService>();
         _commentService = _serviceProvider.GetRequiredService<ICommentService>();
@@ -81,8 +85,8 @@ public class InputBoundaryIntegrationTests : IntegrationTestBase
     [TearDown]
     public async Task TearDown()
     {
-        await _serviceProvider.DisposeAsync();
-        _redis.Dispose();
+        if (_serviceProvider != null) await _serviceProvider.DisposeAsync();
+        _redis?.Dispose();
     }
 
     private async Task<UserModel> SeedUserAsync()
@@ -222,7 +226,7 @@ public class InputBoundaryIntegrationTests : IntegrationTestBase
     public async Task CreateComment_DeepNesting_20Levels_AllPersist()
     {
         var user = await SeedUserAsync();
-        var post = new PostModel { Title = "Deep Thread", Content = "Root", UserId = user.Id };
+        var post = new PostModel { Title = "Deep Thread", Content = "Root", UserId = user.Id, IsReview = true };
         await _postRepo.CreateAsync(post);
 
         string? parentId = null;
@@ -236,7 +240,10 @@ public class InputBoundaryIntegrationTests : IntegrationTestBase
                 ParentCommentId = parentId
             });
             Assert.That(comment, Is.Not.Null, $"Comment at level {level} should be created");
-            parentId = comment!.Id;
+            // A reply is allowed only on a reviewed parent; approve the synthetic
+            // comment before creating the next level.
+            await _commentService.UpdateReviewAsync(comment!.Id, true, user.Id);
+            parentId = comment.Id;
         }
 
         // Verify last comment is persisted
@@ -268,16 +275,16 @@ public class InputBoundaryIntegrationTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task CreatePost_WithNonExistentUserId_ReturnsNull()
+    public void CreatePost_WithNonExistentUserId_ThrowsUserNotFound()
     {
-        var result = await _postService.CreateAsync(new PostCreateDto
-            { Title = "Orphan", Content = "Content", UserId = "non-existent-user" });
-
-        Assert.That(result, Is.Null, "Post creation should fail for non-existent user");
+        var error = Assert.ThrowsAsync<MarketOurs.DataAPI.Exceptions.ResourceAccessException>(() =>
+            _postService.CreateAsync(new PostCreateDto
+                { Title = "Orphan", Content = "Content", UserId = "non-existent-user" }));
+        Assert.That(error!.ErrorCode, Is.EqualTo(MarketOurs.DataAPI.Exceptions.ErrorCode.UserNotFound));
     }
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

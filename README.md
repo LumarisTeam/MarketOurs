@@ -184,7 +184,7 @@ REDIS=localhost:6379
 
 ### 3. 数据库选择
 
-- **SQLite (本地默认)**：未设置 `SQL` 时，程序配置 SQLite `Data Source=Data.db`。应用启动时会自动尝试执行待处理迁移，但迁移异常仅记录日志并继续启动；健康端点不会检查数据库是否真的可用。首次启动必须查看控制台日志，不能仅凭进程未退出判断成功。
+- **SQLite (本地默认)**：未设置 `SQL` 时，程序配置 SQLite `Data Source=Data.db`。空数据库会在首次启动时自动建表；已有数据库缺少迁移或迁移失败时应用直接退出，不会自动升级，须先备份再按 [M1 隔离说明](docs/multi-school/m1-isolation.md) 使用 `school-migrate` 逐步执行。切换、开校与启用前的只读检查见 [M5/M6 发布与试点](docs/multi-school/m5-m6-rollout.md)。健康端点不检查数据库是否持续可用。
 
 - **PostgreSQL**：设置 `SQL` 后启用，并包含 ParadeDB 扩展配置。例如：
   
@@ -605,7 +605,7 @@ sudo journalctl -u marketours -f
 
 - AI endpoint、SMTP、Redis 和数据库没有配置异常；
 - 至少一个 IP2Region 数据库加载成功；
-- EF Core 迁移成功，而不是仅仅“Migration error 后继续启动”；
+- 数据库结构检查通过（不符时应用会退出并说明缺少的迁移）；
 - API 正在监听 `127.0.0.1:8080`。
 
 ### 5. 配置反向代理和 HTTPS

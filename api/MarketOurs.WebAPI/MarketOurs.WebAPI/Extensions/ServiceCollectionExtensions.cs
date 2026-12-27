@@ -30,10 +30,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<LikeMessageQueue>();
         services.AddSingleton<NotificationMessageQueue>();
         services.AddSingleton<ReviewMessageQueue>();
-        services.AddHostedService<LikeSyncBackgroundService>();
-        services.AddHostedService<NotificationSyncBackgroundService>();
-        services.AddHostedService<ReviewBackgroundService>();
-        services.AddHostedService<DailyHotListBackgroundService>();
+        // 点赞、审核、通知与热榜统一由持久事件驱动，不再注册进程内消费者。
+        services.AddScoped<ISchoolOutbox, SchoolOutbox>();
+        services.AddHostedService<SchoolEventBackgroundService>();
+        services.AddHostedService<SchoolHotListScheduler>();
+        services.AddHostedService<SchoolAttachmentCleanupService>();
+        services.AddHostedService<MarketOurs.DataAPI.Services.Schools.SchoolMonitorService>();
         services.AddHostedService<UploadKeyCleanupService>();
 
         // Services

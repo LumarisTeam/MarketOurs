@@ -1,24 +1,56 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
+import { Link } from "react-router"
 import { adminService } from "../../services/adminService"
-import type { PagedResult, ReportDto } from "../../types"
-import { formatLocalDate } from "../../lib/dateTime"
+import { formatLocalDateTime } from "../../lib/dateTime"
+import { useLoad } from "../../hooks/useLoad"
+import { ActionDialog, Badge, Empty, ErrorNote, Loading, Pager, SelectField } from "../../components/school/kit"
 
 const targetNames = ["帖子", "评论", "用户"]
 const reasonNames = ["垃圾广告", "欺诈/交易风险", "色情低俗", "仇恨/骚扰", "其他"]
 const statusNames = ["待处理", "已处理", "已驳回"]
+const options = (all: string, names: string[]) => [["", all] as const, ...names.map((name, i) => [String(i), name] as const)]
 
 export default function AdminReportsPage() {
-  const [reports, setReports] = useState<PagedResult<ReportDto> | null>(null)
-  const [status, setStatus] = useState<number | undefined>(0)
-  const [targetType, setTargetType] = useState<number | undefined>()
-  const [loading, setLoading] = useState(true)
-  const [note, setNote] = useState("")
-  const load = async () => { setLoading(true); try { setReports((await adminService.getReports(1, 20, status, targetType)).data) } finally { setLoading(false) } }
-  useEffect(() => { void load() }, [status, targetType])
-  const resolve = async (id: string, nextStatus: number) => { await adminService.updateReportStatus(id, { status: nextStatus, resolutionNote: note || undefined }); setNote(""); await load() }
-  return <div className="space-y-6"><header><h1 className="text-3xl font-bold">举报中心</h1><p className="mt-1 text-muted-foreground">审核用户提交的内容与账号举报。</p></header>
-    <div className="flex gap-3"><select value={status ?? ""} onChange={e => setStatus(e.target.value === "" ? undefined : Number(e.target.value))} className="rounded border p-2"><option value="">全部状态</option>{statusNames.map((x, i) => <option key={x} value={i}>{x}</option>)}</select><select value={targetType ?? ""} onChange={e => setTargetType(e.target.value === "" ? undefined : Number(e.target.value))} className="rounded border p-2"><option value="">全部目标</option>{targetNames.map((x, i) => <option key={x} value={i}>{x}</option>)}</select></div>
-    <div className="overflow-x-auto rounded-2xl border"><table className="w-full text-sm"><thead className="bg-muted/30"><tr><th className="p-3 text-left">目标</th><th className="p-3 text-left">理由</th><th className="p-3 text-left">举报人</th><th className="p-3 text-left">状态</th><th className="p-3 text-left">时间</th><th className="p-3">操作</th></tr></thead><tbody>{loading ? <tr><td className="p-6" colSpan={6}>加载中…</td></tr> : reports?.items.map(r => <tr key={r.id} className="border-t"><td className="p-3"><div>{targetNames[r.targetType]}：{r.targetSummary}</div><div className="text-muted-foreground">{r.description}</div></td><td className="p-3">{reasonNames[r.reason]}</td><td className="p-3">{r.reporterName}</td><td className="p-3">{statusNames[r.status]}</td><td className="p-3">{formatLocalDate(r.createdAt)}</td><td className="p-3">{r.status === 0 && <div className="flex gap-2"><button onClick={() => void resolve(r.id, 1)} className="rounded bg-primary px-2 py-1 text-primary-foreground">处理</button><button onClick={() => void resolve(r.id, 2)} className="rounded border px-2 py-1">驳回</button></div>}</td></tr>)}</tbody></table></div>
-    <textarea value={note} onChange={e => setNote(e.target.value)} placeholder="内部处理备注（可选）" className="min-h-20 w-full rounded border p-2" />
-  </div>
+  const [status, setStatus] = useState("0")
+  const [target, setTarget] = useState("")
+  const [page, setPage] = useState(1)
+  const number = (value: string) => (value === "" ? undefined : Number(value))
+  const { data, error, loading, reload } = useLoad(`reports:${status}:${target}:${page}`, () => adminService.getReports(page, 20, number(status), number(target)))
+  return (
+    <div className="space-y-6">
+      <header>
+        <h1 className="text-3xl font-bold tracking-tight">举报中心</h1>
+        <p className="mt-1 text-muted-foreground">处理举报不会自动删除内容，请在审核页面另行处置。</p>
+      </header>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <SelectField label="状态" value={status} onChange={(value) => { setStatus(value); setPage(1) }} options={options("全部状态", statusNames)} />
+        <SelectField label="对象" value={target} onChange={(value) => { setTarget(value); setPage(1) }} options={options("全部对象", targetNames)} />
+      </div>
+      <ErrorNote error={error} onRetry={reload} />
+      {loading && <Loading />}
+      {data?.items.length === 0 && <Empty>没有符合条件的举报</Empty>}
+      <ul className="space-y-3">
+        {data?.items.map((report) => (
+          <li key={report.id} data-report={report.id} className="flex flex-wrap items-start justify-between gap-3 rounded-3xl border border-border/50 bg-card p-5 text-sm">
+            <div className="min-w-0 space-y-1">
+              <p className="flex flex-wrap items-center gap-2"><Badge tone={report.status === 0 ? "warn" : "muted"}>{statusNames[report.status]}</Badge><Badge>{reasonNames[report.reason]}</Badge>{targetNames[report.targetType]}</p>
+              <p className="break-words font-medium">{report.targetSummary}</p>
+              {report.description && <p className="break-words text-muted-foreground">{report.description}</p>}
+              <p className="text-xs text-muted-foreground">{report.reporterName} · {formatLocalDateTime(report.createdAt)}
+                {report.targetType !== 1 && <Link to={report.targetType === 0 ? `/post/${report.targetId}` : `/user/${report.targetId}`} className="ml-2 text-primary hover:underline">查看</Link>}
+              </p>
+              {report.resolutionNote && <p className="text-xs text-muted-foreground">处理备注：{report.resolutionNote}</p>}
+            </div>
+            {report.status === 0 && (
+              <div className="flex gap-2">
+                <ActionDialog trigger="处理" title="标记为已处理" reason="optional" onConfirm={async (note) => { await adminService.updateReportStatus(report.id, { status: 1, resolutionNote: note || undefined }); reload() }} />
+                <ActionDialog trigger="驳回" title="驳回举报" reason="optional" onConfirm={async (note) => { await adminService.updateReportStatus(report.id, { status: 2, resolutionNote: note || undefined }); reload() }} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      <Pager page={page} hasNext={data?.hasNextPage ?? false} onChange={setPage} />
+    </div>
+  )
 }

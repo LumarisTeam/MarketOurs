@@ -41,6 +41,7 @@ abstract final class AppErrorCodes {
   static const int oauthAccountNotLinked = 2010;
   static const int oauthAccountAlreadyLinked = 2011;
   static const int linkedAccountNotFound = 2012;
+  static const int contactUnclaimed = 2013;
 
   // Authorization errors (2100-2199)
   static const int insufficientPermission = 2100;
@@ -87,6 +88,20 @@ abstract final class AppErrorCodes {
   static const int cannotFollowBlockedUser = 5002;
   static const int followTooFrequent = 5003;
   static const int blockTooFrequent = 5004;
+
+  // School errors (5100-5199)
+  static const int schoolNotFound = 5100;
+  static const int schoolSuspended = 5101;
+  static const int schoolMembershipRequired = 5102;
+  static const int memberSuspended = 5103;
+  static const int boundToOtherSchool = 5104;
+  static const int admissionNotMet = 5105;
+  static const int invitationInvalid = 5106;
+  static const int versionConflict = 5107;
+  static const int stateNotAllowed = 5108;
+  static const int lastAdministrator = 5109;
+  static const int prerequisiteNotMet = 5110;
+  static const int featureDisabled = 5111;
 
   // File errors (6000-6099)
   static const int fileNotFound = 6000;
@@ -153,6 +168,8 @@ const Map<int, String> _zhErrorCodeMessages = {
   AppErrorCodes.oauthAccountNotLinked: '该第三方账号尚未绑定本地账号',
   AppErrorCodes.oauthAccountAlreadyLinked: '该第三方账号已被其他账号绑定',
   AppErrorCodes.linkedAccountNotFound: '未找到关联账号，请先登录后绑定',
+  AppErrorCodes.contactUnclaimed:
+      '该邮箱或手机号属于尚未验证的原有账号。请用原密码登录，或通过“忘记密码”认领；仍无法处理时请联系平台',
 
   // 权限错误 (2100-2199)
   AppErrorCodes.insufficientPermission: '权限不足',
@@ -199,6 +216,20 @@ const Map<int, String> _zhErrorCodeMessages = {
   AppErrorCodes.cannotFollowBlockedUser: '无法关注已屏蔽或屏蔽你的用户',
   AppErrorCodes.followTooFrequent: '关注操作过于频繁，请稍后重试',
   AppErrorCodes.blockTooFrequent: '屏蔽操作过于频繁，请稍后重试',
+
+  // 学校与成员错误 (5100-5199)
+  AppErrorCodes.schoolNotFound: '学校不存在或尚未开放',
+  AppErrorCodes.schoolSuspended: '学校已暂停服务',
+  AppErrorCodes.schoolMembershipRequired: '需要本校成员身份',
+  AppErrorCodes.memberSuspended: '你的成员身份已被冻结',
+  AppErrorCodes.boundToOtherSchool: '该账号已加入其他学校',
+  AppErrorCodes.admissionNotMet: '不满足该校的加入条件',
+  AppErrorCodes.invitationInvalid: '邀请无效、已过期或已用完',
+  AppErrorCodes.versionConflict: '数据已更新或请求重复，请刷新后重试',
+  AppErrorCodes.stateNotAllowed: '当前状态不允许执行此操作',
+  AppErrorCodes.lastAdministrator: '不能移除最后一位管理员',
+  AppErrorCodes.prerequisiteNotMet: '前提条件尚未满足',
+  AppErrorCodes.featureDisabled: '该学校未开启此功能',
 
   // 文件错误 (6000-6099)
   AppErrorCodes.fileNotFound: '文件不存在',
@@ -265,6 +296,8 @@ const Map<int, String> _enErrorCodeMessages = {
   AppErrorCodes.oauthAccountNotLinked: 'Third-party account is not linked to a local account',
   AppErrorCodes.oauthAccountAlreadyLinked: 'This third-party account is already linked to another account',
   AppErrorCodes.linkedAccountNotFound: 'No linked account found, please sign in and link first',
+  AppErrorCodes.contactUnclaimed:
+      'This email or phone belongs to an existing unverified account. Sign in with its password or claim it through “Forgot password”; contact support if neither works',
 
   // Authorization errors (2100-2199)
   AppErrorCodes.insufficientPermission: 'Insufficient permissions',
@@ -311,6 +344,20 @@ const Map<int, String> _enErrorCodeMessages = {
   AppErrorCodes.cannotFollowBlockedUser: 'Cannot follow a user who has blocked or been blocked by you',
   AppErrorCodes.followTooFrequent: 'Follow rate limit exceeded, please try again later',
   AppErrorCodes.blockTooFrequent: 'Block rate limit exceeded, please try again later',
+
+  // School errors (5100-5199)
+  AppErrorCodes.schoolNotFound: 'School not found or not open yet',
+  AppErrorCodes.schoolSuspended: 'This school is suspended',
+  AppErrorCodes.schoolMembershipRequired: 'You must be a member of this school',
+  AppErrorCodes.memberSuspended: 'Your membership is suspended',
+  AppErrorCodes.boundToOtherSchool: 'This account already belongs to another school',
+  AppErrorCodes.admissionNotMet: 'You do not meet the requirements to join',
+  AppErrorCodes.invitationInvalid: 'The invitation is invalid, expired or used up',
+  AppErrorCodes.versionConflict: 'The data has changed, please refresh and try again',
+  AppErrorCodes.stateNotAllowed: 'This is not allowed in the current state',
+  AppErrorCodes.lastAdministrator: 'The last administrator cannot be removed',
+  AppErrorCodes.prerequisiteNotMet: 'Some requirements are not met yet',
+  AppErrorCodes.featureDisabled: 'This feature is not available at this school',
 
   // File errors (6000-6099)
   AppErrorCodes.fileNotFound: 'File not found',

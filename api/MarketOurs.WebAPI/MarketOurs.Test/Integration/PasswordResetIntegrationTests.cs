@@ -1,4 +1,6 @@
+using MarketOurs.DataAPI.Configs;
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Repos;
 using MarketOurs.DataAPI.Services;
@@ -31,6 +33,7 @@ public class PasswordResetIntegrationTests : IntegrationTestBase
             .Options;
         services.AddSingleton<IDbContextFactory<MarketContext>>(new TestDbContextFactory(options));
         services.AddScoped<IUserRepo, UserRepo>();
+        services.AddSingleton(new HotListConfig { MaxPostAge = TimeSpan.FromDays(30) });
         services.AddScoped<IPostRepo, PostRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
 
@@ -56,6 +59,7 @@ public class PasswordResetIntegrationTests : IntegrationTestBase
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddScoped<IUserService, UserService>();
 
+        services.AddOfflineLegacyTestDependencies();
         _serviceProvider = services.BuildServiceProvider();
         _userService = _serviceProvider.GetRequiredService<IUserService>();
         _userRepo = _serviceProvider.GetRequiredService<IUserRepo>();
@@ -70,8 +74,8 @@ public class PasswordResetIntegrationTests : IntegrationTestBase
     [TearDown]
     public async Task TearDown()
     {
-        await _serviceProvider.DisposeAsync();
-        _redis.Dispose();
+        if (_serviceProvider != null) await _serviceProvider.DisposeAsync();
+        _redis?.Dispose();
     }
 
     [Test]
@@ -100,10 +104,11 @@ public class PasswordResetIntegrationTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task ResetPassword_InvalidToken_ReturnsFalse()
+    public void ResetPassword_InvalidToken_ThrowsInvalidToken()
     {
-        var result = await _userService.ResetPasswordAsync("BOGUS-TOKEN", "AnyPass123");
-        Assert.That(result, Is.False);
+        var error = Assert.ThrowsAsync<MarketOurs.DataAPI.Exceptions.AuthException>(() =>
+            _userService.ResetPasswordAsync("BOGUS-TOKEN", "AnyPass123"));
+        Assert.That(error!.ErrorCode, Is.EqualTo(MarketOurs.DataAPI.Exceptions.ErrorCode.InvalidToken));
     }
 
     [Test]
@@ -118,15 +123,18 @@ public class PasswordResetIntegrationTests : IntegrationTestBase
         var first = await _userService.ResetPasswordAsync(token, "NewPass111");
         Assert.That(first, Is.True);
 
-        var second = await _userService.ResetPasswordAsync(token, "NewPass222");
-        Assert.That(second, Is.False, "Token should be deleted after first use");
+        var error = Assert.ThrowsAsync<MarketOurs.DataAPI.Exceptions.AuthException>(() =>
+            _userService.ResetPasswordAsync(token, "NewPass222"));
+        Assert.That(error!.ErrorCode, Is.EqualTo(MarketOurs.DataAPI.Exceptions.ErrorCode.InvalidToken),
+            "Token should be deleted after first use");
     }
 
     [Test]
-    public async Task ForgotPassword_NonExistentAccount_ReturnsFalse()
+    public async Task ForgotPassword_NonExistentAccount_AcceptsWithoutDelivery()
     {
         var result = await _userService.ForgotPasswordAsync("doesnotexist@test.com");
-        Assert.That(result, Is.False);
+        Assert.That(result, Is.True);
+        Assert.That(_capturedResetToken, Is.Empty);
     }
 
     [Test]
@@ -137,11 +145,12 @@ public class PasswordResetIntegrationTests : IntegrationTestBase
             { Account = "exists@test.com", Password = "Pass123", Name = "Exists" });
 
         var existsResult = await _userService.ForgotPasswordAsync("exists@test.com");
+        var issued = _capturedResetToken;
         var noExistsResult = await _userService.ForgotPasswordAsync("noexist@test.com");
 
-        // No exception should be thrown for either case
         Assert.That(existsResult, Is.True);
-        Assert.That(noExistsResult, Is.False);
+        Assert.That(noExistsResult, Is.EqualTo(existsResult));
+        Assert.That(_capturedResetToken, Is.EqualTo(issued), "Unknown account must not deliver another reset token");
     }
 
     [Test]
@@ -175,6 +184,6 @@ public class PasswordResetIntegrationTests : IntegrationTestBase
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

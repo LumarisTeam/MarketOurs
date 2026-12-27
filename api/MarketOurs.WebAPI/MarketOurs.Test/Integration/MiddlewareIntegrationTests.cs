@@ -4,6 +4,7 @@ using System.Text.Json;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.WebAPI.Middlewares;
+using MarketOurs.WebAPI.Filters;
 using MarketOurs.WebAPI.Controllers;
 using MarketOurs.WebAPI.Services;
 using Microsoft.AspNetCore.Http;
@@ -185,6 +186,9 @@ public class MiddlewareIntegrationTests : IntegrationTestBase
                 Path = "/api/users/profile"
             }
         };
+        context.SetEndpoint(new Endpoint(_ => Task.CompletedTask,
+            new EndpointMetadataCollection(typeof(UserController).GetMethod(nameof(UserController.GetMyProfile))!
+                .GetCustomAttributes(typeof(DataMaskingAttribute), inherit: true)), "GetMyProfile"));
         var originalBody = new MemoryStream();
         context.Response.Body = originalBody;
 
@@ -199,6 +203,8 @@ public class MiddlewareIntegrationTests : IntegrationTestBase
         Assert.That(result, Does.Not.Contain("secret@example.com"));
         Assert.That(result, Does.Not.Contain("13800138000"));
         Assert.That(result, Does.Contain("****"));
+        Assert.That(result, Does.Contain("se****@example.com"));
+        Assert.That(result, Does.Contain("138****8000"));
         return;
 
         async Task Next(HttpContext ctx)
@@ -286,6 +292,9 @@ public class MiddlewareIntegrationTests : IntegrationTestBase
         var middleware = new DataMaskingMiddleware(Next, logger, maskingService);
 
         var context = new DefaultHttpContext { Request = { Path = "/api/users/profile" } };
+        context.SetEndpoint(new Endpoint(_ => Task.CompletedTask,
+            new EndpointMetadataCollection(typeof(UserController).GetMethod(nameof(UserController.GetMyProfile))!
+                .GetCustomAttributes(typeof(DataMaskingAttribute), inherit: true)), "GetMyProfile"));
         var originalBody = new MemoryStream();
         context.Response.Body = originalBody;
 
@@ -298,6 +307,9 @@ public class MiddlewareIntegrationTests : IntegrationTestBase
 
         Assert.That(result, Does.Not.Contain("inner@example.com"));
         Assert.That(result, Does.Contain("****"));
+        Assert.That(result, Does.Not.Contain("13911112222"));
+        Assert.That(result, Does.Contain("in****@example.com"));
+        Assert.That(result, Does.Contain("139****2222"));
         return;
 
         async Task Next(HttpContext ctx)

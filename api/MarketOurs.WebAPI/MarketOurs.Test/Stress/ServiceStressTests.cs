@@ -85,10 +85,10 @@ public class ServiceStressTests
         // Arrange
         const int count = 10;
         const int totalRequests = 10000;
-        var posts = new List<PostModel> { new PostModel { Id = "1", Title = "Post 1" } };
+        var posts = new List<PostDto> { new PostDto { Id = "1", Title = "Post 1", CreatedAt = DateTime.UtcNow } };
 
         // Mock DB to return data (this should only be called once if cache works)
-        _mockPostRepo.Setup(r => r.GetHotAsync(count)).ReturnsAsync(posts);
+        _mockPostRepo.Setup(r => r.GetHotDtosAsync(count)).ReturnsAsync(posts);
         _mockLikeManager.Setup(m => m.GetPostLikesAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(0);
 
         // Act
@@ -104,7 +104,7 @@ public class ServiceStressTests
 
         // Assert
         // We expect only 1 call to the repository because of MemoryCache
-        _mockPostRepo.Verify(r => r.GetHotAsync(count), Times.Once);
+        _mockPostRepo.Verify(r => r.GetHotDtosAsync(count), Times.Once);
 
         await TestContext.Out.WriteLineAsync(
             $"Processed {totalRequests} requests in {stopwatch.ElapsedMilliseconds}ms");

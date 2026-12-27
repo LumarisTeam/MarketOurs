@@ -233,11 +233,13 @@ export interface CommentCreateDto {
   userId: string;
   postId: string;
   parentCommentId?: string | null;
+  uploadKey?: string;
 }
 
 export interface CommentUpdateDto {
   content: string;
   images?: string[];
+  uploadKey?: string;
 }
 
 /**

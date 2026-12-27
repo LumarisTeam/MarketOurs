@@ -8,6 +8,7 @@ import { fileService } from '@/services/fileService';
 import { compressImages } from '@/services/imageCompression';
 import { extractUserMessage } from '@/services/errorCodes';
 import { toast } from '@/lib/toast';
+import { useDraft } from '@/hooks/useDraft';
 import { ImagePlus, Loader2, Send } from 'lucide-react';
 import { DTO_LIMITS, optionalMax, requiredMax } from '@/lib/dtoValidation';
 import type { PostTagDto } from '@/types';
@@ -21,10 +22,11 @@ import { arrayMove } from '@dnd-kit/sortable';
 export default function CreatePostPage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { user, isAuthenticated } = useSelector((state: RootState) => state.auth);
+  const { user } = useSelector((state: RootState) => state.auth);
   
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
+  const postReview = useSelector((state: RootState) => state.school.info?.features.postReviewRequired);
+  const [title, setTitle] = useDraft('post-title');
+  const [content, setContent] = useDraft('post-content');
   const [tagId, setTagId] = useState('');
   const [tags, setTags] = useState<PostTagDto[]>([]);
   const [images, setImages] = useState<File[]>([]);
@@ -33,13 +35,6 @@ export default function CreatePostPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  // If not authenticated, redirect to login
-  React.useEffect(() => {
-    if (!isAuthenticated) {
-      navigate('/login');
-    }
-  }, [isAuthenticated, navigate]);
 
   React.useEffect(() => {
     const loadTags = async () => {
@@ -52,7 +47,7 @@ export default function CreatePostPage() {
     };
 
     void loadTags();
-  }, []);
+  }, [t]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -140,7 +135,9 @@ export default function CreatePostPage() {
         tagId: tagId || null,
       });
 
-      toast.success(t("post.created"));
+      setTitle('');
+      setContent('');
+      toast.success(t(postReview ? "school.post_pending" : "post.created"));
       navigate('/');
     } catch (err: unknown) {
       setError(extractUserMessage(err, t('post.error_create_failed')));

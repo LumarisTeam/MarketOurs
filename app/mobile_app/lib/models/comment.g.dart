@@ -76,6 +76,7 @@ CommentCreateDto _$CommentCreateDtoFromJson(Map<String, dynamic> json) =>
       userId: json['userId'] as String,
       postId: json['postId'] as String,
       parentCommentId: json['parentCommentId'] as String?,
+      uploadKey: json['uploadKey'] as String?,
     );
 
 Map<String, dynamic> _$CommentCreateDtoToJson(CommentCreateDto instance) =>
@@ -85,6 +86,7 @@ Map<String, dynamic> _$CommentCreateDtoToJson(CommentCreateDto instance) =>
       'userId': instance.userId,
       'postId': instance.postId,
       'parentCommentId': instance.parentCommentId,
+      'uploadKey': ?instance.uploadKey,
     };
 
 CommentUpdateDto _$CommentUpdateDtoFromJson(Map<String, dynamic> json) =>
@@ -95,7 +97,12 @@ CommentUpdateDto _$CommentUpdateDtoFromJson(Map<String, dynamic> json) =>
               ?.map((e) => e as String)
               .toList() ??
           [],
+      uploadKey: json['uploadKey'] as String?,
     );
 
 Map<String, dynamic> _$CommentUpdateDtoToJson(CommentUpdateDto instance) =>
-    <String, dynamic>{'content': instance.content, 'images': instance.images};
+    <String, dynamic>{
+      'content': instance.content,
+      'images': instance.images,
+      'uploadKey': ?instance.uploadKey,
+    };

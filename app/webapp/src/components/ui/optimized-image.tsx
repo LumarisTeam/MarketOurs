@@ -1,3 +1,4 @@
+import { useImageSource } from "@/hooks/useImageSource"
 import { cn } from "@/lib/utils"
 
 /**
@@ -24,6 +25,7 @@ export function OptimizedImage({
   decoding?: "async" | "sync" | "auto"
   fetchPriority?: "high" | "low" | "auto"
 }) {
+  const resolvedSrc = useImageSource(src)
   const resolvedFetchPriority =
     fetchPriority ?? (loading === "lazy" ? "low" : undefined)
 
@@ -38,7 +40,7 @@ export function OptimizedImage({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       loading={loading}
       decoding={decoding}

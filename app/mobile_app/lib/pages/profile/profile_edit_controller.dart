@@ -90,7 +90,7 @@ class ProfileEditController extends Notifier<ProfileEditState> {
         );
         final response = await ref
             .read(_profileFileServiceProvider)
-            .uploadAvatar(ImageCompressionService.toXFile(compressedAvatar));
+            .uploadImage(ImageCompressionService.toXFile(compressedAvatar));
         final uploadedUrl = response.data;
         if (uploadedUrl == null || uploadedUrl.isEmpty) {
           throw const ProfileAvatarUploadException();
@@ -101,7 +101,12 @@ class ProfileEditController extends Notifier<ProfileEditState> {
       await ref
           .read(authControllerProvider.notifier)
           .updateProfile(
-            UserUpdateDto(name: name.trim(), info: info.trim(), avatar: avatar),
+            UserUpdateDto(
+              name: name.trim(),
+              info: info.trim(),
+              // 附件只能引用一次；未更换头像时不重复提交。
+              avatar: avatar == (initialUser.avatar ?? '') ? null : avatar,
+            ),
           );
     } finally {
       if (compressedAvatar != null) {

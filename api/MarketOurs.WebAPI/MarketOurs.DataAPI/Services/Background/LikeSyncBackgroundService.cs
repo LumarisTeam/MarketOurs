@@ -22,7 +22,7 @@ public class LikeSyncBackgroundService(
         {
             try
             {
-                using var scope = serviceProvider.CreateScope();
+                using var scope = serviceProvider.CreateSchoolScope(message.SchoolId);
                 var userRepo = scope.ServiceProvider.GetRequiredService<IUserRepo>();
                 var postRepo = scope.ServiceProvider.GetRequiredService<IPostRepo>();
                 var commentRepo = scope.ServiceProvider.GetRequiredService<ICommentRepo>();
@@ -46,10 +46,10 @@ public class LikeSyncBackgroundService(
                             await postRepo.SetDislikesAsync(user, message.TargetId);
                             break;
                         case ActionType.Unlike:
-                            await postRepo.DeleteLikesAsync(message.TargetId, user.Id);
+                            await postRepo.DeleteLikesAsync(message.TargetId, message.UserId);
                             break;
                         case ActionType.Undislike:
-                            await postRepo.DeleteDislikesAsync(message.TargetId, user.Id);
+                            await postRepo.DeleteDislikesAsync(message.TargetId, message.UserId);
                             break;
                         default:
                             throw new ArgumentOutOfRangeException();
@@ -66,10 +66,10 @@ public class LikeSyncBackgroundService(
                             await commentRepo.SetDislikesAsync(user, message.TargetId);
                             break;
                         case ActionType.Unlike:
-                            await commentRepo.DeleteLikesAsync(message.TargetId, user.Id);
+                            await commentRepo.DeleteLikesAsync(message.TargetId, message.UserId);
                             break;
                         case ActionType.Undislike:
-                            await commentRepo.DeleteDislikesAsync(message.TargetId, user.Id);
+                            await commentRepo.DeleteDislikesAsync(message.TargetId, message.UserId);
                             break;
                         default:
                             throw new ArgumentOutOfRangeException();

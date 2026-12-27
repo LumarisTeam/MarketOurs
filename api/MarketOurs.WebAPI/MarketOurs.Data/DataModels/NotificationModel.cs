@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using MarketOurs.Data.Schools;
 
 namespace MarketOurs.Data.DataModels;
 
@@ -38,7 +39,7 @@ public enum NotificationType
 /// 通知实体模型，对应数据库中的 notifications 表
 /// </summary>
 [Table("notifications")]
-public class NotificationModel : DataModel
+public class NotificationModel : DataModel, ISchoolOwned
 {
     /// <summary>
     /// 主键 ID
@@ -49,17 +50,21 @@ public class NotificationModel : DataModel
     public string Id { get; set; } = Guid.NewGuid().ToString();
 
     /// <summary>
-    /// 接收通知的用户 ID
+    /// 所属学校 ID，由当前学校上下文写入且不可更改
+    /// </summary>
+    [Required] [MaxLength(64)] public string SchoolId { get; set; } = "";
+
+    /// <summary>
+    /// 接收通知的用户 ID（校内成员 ID）
     /// </summary>
     [Required]
     [MaxLength(64)]
     public string UserId { get; set; } = "";
     
     /// <summary>
-    /// 接收通知的用户实体
+    /// 接收通知的校内成员
     /// </summary>
-    [ForeignKey("UserId")]
-    public UserModel User { get; set; } = null!;
+    public SchoolMemberModel Member { get; set; } = null!;
 
     /// <summary>
     /// 通知标题

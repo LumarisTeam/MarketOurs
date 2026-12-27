@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
+using MarketOurs.Data.Schools;
 using MarketOurs.DataAPI.Configs;
+using MarketOurs.DataAPI.Exceptions;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
@@ -8,17 +10,64 @@ using StackExchange.Redis;
 namespace MarketOurs.DataAPI.Services;
 
 /// <summary>
-/// 管理上传密钥（Upload Key）的生命周期。
-/// 上传密钥用于将临时上传的文件与后续操作（如创建帖子）关联起来，
-/// 确保操作失败或超时时能够清理孤立的文件。
+/// 管理临时上传文件的生命周期。
+/// <list type="bullet">
+/// <item>上传密钥（带 TTL）只记录“这个密钥上传过哪些 URL”，供创建/更新时合并。</item>
+/// <item>过期索引 <see cref="SchoolKeys.UploadPending"/>（无 TTL）按 URL 记录未发布文件的清理时间，
+/// 因此密钥自身过期后文件仍能被找到并清理。</item>
+/// </list>
+/// 发布方先 <see cref="ClaimAsync"/>、写库、再 <see cref="CompleteAsync"/>；清理方用
+/// <see cref="TakeExpiredAsync"/> 取走到期项。两者都是单个 Lua 脚本，同一 URL 只会有一方成功。
+/// 按 URL 认领，因此不提交 UploadKey 的旧客户端同样受保护。
+/// 这里只证明“文件由本服务的上传接口产生且未发布”，不是附件归属表（T13）。
 /// </summary>
 public class UploadKeyService(
     IDistributedCache distributedCache,
     IEnumerable<IConnectionMultiplexer> redisEnumerable,
-    ILogger<UploadKeyService> logger)
+    ILogger<UploadKeyService> logger,
+    ISchoolContextAccessor? school = null)
 {
+    private SchoolKeys Keys => SchoolKeys.For(school);
     private readonly IConnectionMultiplexer? _redis = redisEnumerable.FirstOrDefault();
     private static readonly TimeSpan DefaultTtl = TimeSpan.FromMinutes(30);
+
+    /// <summary>认领后等待数据库提交的宽限期；进程在此期间崩溃时由清理任务核对引用后处理。</summary>
+    private static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(30);
+
+    /// <summary>清理方占用时长；清理中断或存储删除失败时到期重试。</summary>
+    private static readonly TimeSpan CleanupLease = TimeSpan.FromMinutes(10);
+
+    /// <summary>已清理标记的保留时长，也是存储删除失败的最长重试时间。</summary>
+    private static readonly TimeSpan CleanedRetention = TimeSpan.FromHours(24);
+
+    // KEYS: pending, cleaned; ARGV: leaseUntil, url...
+    // 任一 URL 正在或已经被清理则整体拒绝且不做任何修改。
+    private const string ClaimScript = """
+        for i = 2, #ARGV do
+            if redis.call('ZSCORE', KEYS[2], ARGV[i]) then return 0 end
+        end
+        for i = 2, #ARGV do
+            redis.call('ZADD', KEYS[1], 'XX', ARGV[1], ARGV[i])
+        end
+        return 1
+        """;
+
+    // KEYS: pending, cleaned; ARGV: now, leaseUntil, abandonBefore, limit
+    private const string TakeExpiredScript = """
+        local taken = {}
+        for _, url in ipairs(redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, ARGV[4])) do
+            local since = redis.call('ZSCORE', KEYS[2], url)
+            if since and tonumber(since) < tonumber(ARGV[3]) then
+                redis.call('ZREM', KEYS[1], url)
+            else
+                redis.call('ZADD', KEYS[2], 'NX', ARGV[1], url)
+                redis.call('ZADD', KEYS[1], ARGV[2], url)
+                taken[#taken + 1] = url
+            end
+        end
+        redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', '(' .. ARGV[3])
+        return taken
+        """;
 
     private sealed record UploadKeyEntry(List<string> Urls, DateTime CreatedAt);
 
@@ -37,16 +86,12 @@ public class UploadKeyService(
         var entry = new UploadKeyEntry([], DateTime.UtcNow);
         var json = JsonSerializer.Serialize(entry);
 
-        var redisSw = Stopwatch.StartNew();
-        var cacheKey = CacheKeys.UploadKey(key);
-        await distributedCache.SetStringAsync(cacheKey, json, new DistributedCacheEntryOptions
+        await distributedCache.SetStringAsync(Keys.UploadKey(key), json, new DistributedCacheEntryOptions
         {
             AbsoluteExpirationRelativeToNow = effectiveTtl
         });
-        var redisMs = redisSw.ElapsedMilliseconds;
 
-        logger.LogInformation("[Perf] GenerateUploadKey Redis SET 耗时: {RedisMs}ms, 总耗时: {TotalMs}ms, key={Key}",
-            redisMs, sw.ElapsedMilliseconds, key);
+        logger.LogInformation("[Perf] GenerateUploadKey 总耗时: {TotalMs}ms", sw.ElapsedMilliseconds);
         return (key, (int)effectiveTtl.TotalSeconds);
     }
 
@@ -59,25 +104,30 @@ public class UploadKeyService(
     }
 
     /// <summary>
-    /// 将多个文件 URL 关联到指定的上传密钥。
-    /// 批量写入避免并行上传后多个 TrackFileAsync 读写同一个缓存项时互相覆盖。
+    /// 将多个文件 URL 关联到指定的上传密钥，并登记到过期索引。
     /// </summary>
     public async Task TrackFilesAsync(string key, IEnumerable<string> urls)
     {
         var sw = Stopwatch.StartNew();
 
-        var cacheKey = CacheKeys.UploadKey(key);
-        var urlList = urls.Where(url => !string.IsNullOrWhiteSpace(url)).ToList();
+        var urlList = Normalize(urls);
         if (urlList.Count == 0) return;
 
-        var getSw = Stopwatch.StartNew();
+        // 先登记过期索引：即使后续步骤失败，文件也能被清理。
+        if (_redis != null)
+        {
+            var expiresAt = DateTimeOffset.UtcNow.Add(DefaultTtl).ToUnixTimeMilliseconds();
+            await _redis.GetDatabase().SortedSetAddAsync(Keys.UploadPending(),
+                urlList.Select(url => new SortedSetEntry(url, expiresAt)).ToArray());
+        }
+
+        var cacheKey = Keys.UploadKey(key);
         var json = await distributedCache.GetStringAsync(cacheKey);
-        var getMs = getSw.ElapsedMilliseconds;
 
         UploadKeyEntry entry;
         if (string.IsNullOrWhiteSpace(json))
         {
-            logger.LogWarning("Upload key {Key} not found or expired when tracking {Count} files", key, urlList.Count);
+            logger.LogWarning("Upload key not found or expired when tracking {Count} files", urlList.Count);
             entry = new UploadKeyEntry([], DateTime.UtcNow);
         }
         else
@@ -86,91 +136,128 @@ public class UploadKeyService(
         }
 
         entry.Urls.AddRange(urlList);
-        var updatedJson = JsonSerializer.Serialize(entry);
 
-        var setSw = Stopwatch.StartNew();
-        await distributedCache.SetStringAsync(cacheKey, updatedJson, new DistributedCacheEntryOptions
+        await distributedCache.SetStringAsync(cacheKey, JsonSerializer.Serialize(entry), new DistributedCacheEntryOptions
         {
             AbsoluteExpirationRelativeToNow = DefaultTtl
         });
-        var setMs = setSw.ElapsedMilliseconds;
 
-        logger.LogInformation("[Perf] TrackFilesAsync Redis GET={GetMs}ms SET={SetMs}ms 总={TotalMs}ms count={Count}",
-            getMs, setMs, sw.ElapsedMilliseconds, urlList.Count);
+        logger.LogInformation("[Perf] TrackFilesAsync 总={TotalMs}ms count={Count}",
+            sw.ElapsedMilliseconds, urlList.Count);
     }
 
     /// <summary>
-    /// 获取上传密钥关联的文件列表，并删除该密钥（确认操作）
+    /// 读取上传密钥关联的文件列表。密钥不存在、已过期或缓存不可用时返回空列表。
     /// </summary>
-    /// <returns>关联的文件 URL 列表，若密钥不存在或已过期则返回空列表</returns>
-    public async Task<List<string>> GetAndRemoveFilesAsync(string key)
+    public async Task<List<string>> GetTrackedFilesAsync(string? key)
     {
-        var cacheKey = CacheKeys.UploadKey(key);
-        var json = await distributedCache.GetStringAsync(cacheKey);
-
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            logger.LogWarning("Upload key {Key} not found or already expired", key);
-            return [];
-        }
-
-        await distributedCache.RemoveAsync(cacheKey);
-
-        var entry = JsonSerializer.Deserialize<UploadKeyEntry>(json);
-        var urls = entry?.Urls ?? [];
-        logger.LogInformation("Confirmed upload key {Key} with {Count} files", key, urls.Count);
-        return urls;
-    }
-
-    /// <summary>
-    /// 删除上传密钥并清理其关联的所有文件
-    /// </summary>
-    public async Task DeleteFilesByKeyAsync(string key, IStorageService storageService)
-    {
-        var urls = await GetAndRemoveFilesAsync(key);
-        if (urls.Count == 0) return;
+        if (string.IsNullOrWhiteSpace(key)) return [];
 
         try
         {
-            var deleted = await storageService.DeleteFilesAsync(urls);
-            logger.LogInformation("Cleaned up {Deleted}/{Total} files for expired upload key {Key}",
-                deleted, urls.Count, key);
+            var json = await distributedCache.GetStringAsync(Keys.UploadKey(key));
+            if (!string.IsNullOrWhiteSpace(json))
+                return JsonSerializer.Deserialize<UploadKeyEntry>(json)?.Urls ?? [];
+
+            logger.LogWarning("Upload key not found or already expired");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsCacheFailure(ex))
         {
-            logger.LogError(ex, "Failed to clean up files for upload key {Key}", key);
+            logger.LogWarning(ex, "Failed to read upload key");
+        }
+
+        return [];
+    }
+
+    /// <summary>
+    /// 在写库之前认领即将发布的图片，使清理任务在宽限期内不会触碰它们。
+    /// </summary>
+    /// <exception cref="BusinessException">图片已过期并被清理，继续发布只会得到失效图片。</exception>
+    public async Task ClaimAsync(IEnumerable<string> urls)
+    {
+        var urlList = Normalize(urls);
+        if (_redis == null || urlList.Count == 0) return;
+
+        RedisResult? result;
+        try
+        {
+            var leaseUntil = DateTimeOffset.UtcNow.Add(ClaimLease).ToUnixTimeMilliseconds();
+            result = await _redis.GetDatabase().ScriptEvaluateAsync(ClaimScript,
+                [Keys.UploadPending(), Keys.UploadCleaned()],
+                [leaseUntil, .. urlList.Select(url => (RedisValue)url)]);
+        }
+        catch (Exception ex) when (IsCacheFailure(ex))
+        {
+            // 清理同样依赖 Redis，且删除前会核对数据库引用，因此 Redis 故障不阻断发布。
+            logger.LogWarning(ex, "Failed to claim {Count} uploaded files", urlList.Count);
+            return;
+        }
+
+        if (result is { IsNull: false } && (int)result == 0)
+            throw new BusinessException(ErrorCode.ResourceExpired, "图片已过期，请重新上传");
+    }
+
+    /// <summary>
+    /// 写库成功后确认发布：移出过期索引并删除上传密钥。失败只记录日志，由清理任务核对引用兜底。
+    /// </summary>
+    public async Task CompleteAsync(string? key, IEnumerable<string> urls)
+    {
+        try
+        {
+            await RemoveFromPendingAsync(Normalize(urls));
+            if (!string.IsNullOrWhiteSpace(key)) await distributedCache.RemoveAsync(Keys.UploadKey(key));
+        }
+        catch (Exception ex) when (IsCacheFailure(ex))
+        {
+            logger.LogWarning(ex, "Failed to confirm published uploads");
         }
     }
 
     /// <summary>
-    /// 获取所有已过期的上传密钥（通过 Redis KEYS 扫描）
-    /// 注意：此方法需要 IConnectionMultiplexer 来执行 SCAN 操作
+    /// 原子取走一批已到期且未被认领的文件。取走后任何认领都会被拒绝，直到
+    /// <see cref="KeepAsync"/> 或 <see cref="RetryLaterAsync"/>。
     /// </summary>
-    /// <returns>过期的密钥 ID 列表</returns>
-    public async Task<List<string>> GetActiveKeysAsync()
+    public async Task<List<string>> TakeExpiredAsync(int limit = 100)
     {
         if (_redis == null) return [];
 
-        var result = new List<string>();
-        var pattern = CacheKeys.UploadKeyPattern();
-
-        // 使用 SCAN 而非 KEYS，避免阻塞 Redis
-        var endpoints = _redis.GetEndPoints();
-        foreach (var endpoint in endpoints)
-        {
-            var server = _redis.GetServer(endpoint);
-            if (!server.IsConnected) continue;
-
-            await foreach (var redisKey in server.KeysAsync(pattern: pattern))
-            {
-                // 去掉前缀，只保留 key ID
-                var fullKey = redisKey.ToString();
-                var prefix = "upload_key:";
-                var id = fullKey[(fullKey.IndexOf(prefix, StringComparison.Ordinal) + prefix.Length)..];
-                result.Add(id);
-            }
-        }
-
-        return result;
+        var now = DateTimeOffset.UtcNow;
+        var result = await _redis.GetDatabase().ScriptEvaluateAsync(TakeExpiredScript,
+            [Keys.UploadPending(), Keys.UploadCleaned()],
+            [
+                now.ToUnixTimeMilliseconds(), now.Add(CleanupLease).ToUnixTimeMilliseconds(),
+                now.Subtract(CleanedRetention).ToUnixTimeMilliseconds(), limit
+            ]);
+        return ((string[]?)result)?.ToList() ?? [];
     }
+
+    /// <summary>文件已物理删除：移出索引，保留“已清理”标记以拒绝迟到的发布。</summary>
+    public Task MarkDeletedAsync(string url) => RemoveFromPendingAsync([url]);
+
+    /// <summary>文件仍被数据库引用：永久移出清理范围。</summary>
+    public async Task KeepAsync(string url)
+    {
+        if (_redis == null) return;
+        await _redis.GetDatabase().SortedSetRemoveAsync(Keys.UploadCleaned(), url);
+        await RemoveFromPendingAsync([url]);
+    }
+
+    /// <summary>尚未触碰文件就失败（例如无法核对引用）：解除占用，稍后重试。</summary>
+    public async Task RetryLaterAsync(string url)
+    {
+        if (_redis == null) return;
+        await _redis.GetDatabase().SortedSetRemoveAsync(Keys.UploadCleaned(), url);
+    }
+
+    private async Task RemoveFromPendingAsync(List<string> urls)
+    {
+        if (_redis == null || urls.Count == 0) return;
+        await _redis.GetDatabase().SortedSetRemoveAsync(Keys.UploadPending(),
+            urls.Select(url => (RedisValue)url).ToArray());
+    }
+
+    private static List<string> Normalize(IEnumerable<string> urls) =>
+        urls.Where(url => !string.IsNullOrWhiteSpace(url)).Distinct(StringComparer.Ordinal).ToList();
+
+    private static bool IsCacheFailure(Exception ex) => ex is RedisException or TimeoutException;
 }

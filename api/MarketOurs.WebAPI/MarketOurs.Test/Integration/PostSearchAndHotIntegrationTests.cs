@@ -1,4 +1,5 @@
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Configs;
@@ -37,6 +38,7 @@ public class PostSearchAndHotIntegrationTests : IntegrationTestBase
             .Options;
         services.AddSingleton<IDbContextFactory<MarketContext>>(new TestDbContextFactory(options));
         services.AddScoped<IUserRepo, UserRepo>();
+        services.AddSingleton(new HotListConfig { MaxPostAge = TimeSpan.FromDays(30) });
         services.AddScoped<IPostRepo, PostRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
         services.AddScoped<IPostTagRepo, PostTagRepo>();
@@ -59,6 +61,7 @@ public class PostSearchAndHotIntegrationTests : IntegrationTestBase
         var mockEmail = new Mock<IEmailService>();
         services.AddSingleton(mockEmail.Object);
 
+        services.AddOfflineLegacyTestDependencies();
         _serviceProvider = services.BuildServiceProvider();
         _postService = _serviceProvider.GetRequiredService<IPostService>();
         _postRepo = _serviceProvider.GetRequiredService<IPostRepo>();
@@ -76,8 +79,8 @@ public class PostSearchAndHotIntegrationTests : IntegrationTestBase
     [TearDown]
     public async Task TearDown()
     {
-        await _serviceProvider.DisposeAsync();
-        _redis.Dispose();
+        if (_serviceProvider != null) await _serviceProvider.DisposeAsync();
+        _redis?.Dispose();
     }
 
     private async Task<UserModel> SeedUserAsync(string email = "author@test.com")
@@ -245,7 +248,7 @@ public class PostSearchAndHotIntegrationTests : IntegrationTestBase
         }
 
         var cache = _serviceProvider.GetRequiredService<IDistributedCache>();
-        var distKey = CacheKeys.HotPostsDist(10);
+        var distKey = SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).HotPostsDist(10);
         await cache.RemoveAsync(distKey); // Ensure cache miss
 
         var result = await _postService.GetHotAsync(10);
@@ -286,7 +289,7 @@ public class PostSearchAndHotIntegrationTests : IntegrationTestBase
         await Task.Delay(500);
 
         var db = _redis.GetDatabase();
-        var redisCount = (int)(await db.StringGetAsync(CacheKeys.PostWatch(post.Id)));
+        var redisCount = (int)(await db.StringGetAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostWatch(post.Id)));
         Assert.That(redisCount, Is.EqualTo(10), "Redis watch counter should be 10");
 
         var updatedPost = await _postRepo.GetByIdAsync(post.Id);
@@ -309,13 +312,13 @@ public class PostSearchAndHotIntegrationTests : IntegrationTestBase
         await Task.Delay(500);
 
         var db = _redis.GetDatabase();
-        var redisCount = (int)(await db.StringGetAsync(CacheKeys.PostWatch(post.Id)));
+        var redisCount = (int)(await db.StringGetAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostWatch(post.Id)));
         Assert.That(redisCount, Is.EqualTo(totalIncrements),
             "Redis atomic increment should give exact count");
     }
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

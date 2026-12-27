@@ -1,19 +1,8 @@
 import { apiClient, BASE_URL } from './apiClient';
-import { getAccessToken } from './authSession';
-import type {
-  LoginRequest,
-  TokenDto,
-  UserCreateDto,
-  UserDto,
-  RefreshRequest,
-  VerifyCodeRequest,
-  VerifyRegistrationRequest,
-  ForgotPasswordRequest,
-  ResetPasswordRequest,
-  SendCodeRequest,
-  LoginByCodeRequest,
-  UnbindThirdPartyRequest,
-} from '../types';
+import type { AuthOutcome } from './schoolService';
+import type { TokenDto } from '../types';
+import { schoolSlug } from '../multischool/runtime';
+import { beginOAuth, takeOAuthVerifier } from '../multischool/oauth';
 
 export type CaptchaScene = 'register' | 'login' | 'password_reset';
 
@@ -28,61 +17,46 @@ export interface CaptchaChallenge {
   height?: number;
 }
 
+type Flow = { flowId: string };
+type CodeProof = { flowId: string; account: string; code: string };
+const deviceType = 'Web';
+
 export const authService = {
-  login: (data: LoginRequest) => apiClient.post<TokenDto>('/Auth/login', data),
+  login: (data: { account: string; password: string }) => apiClient.post<AuthOutcome>('/Auth/login', { ...data, deviceType }),
 
-  sendLoginCode: (data: SendCodeRequest) => apiClient.post<void>('/Auth/send-login-code', data),
+  sendLoginCode: (data: { account: string; captchaToken: string }) => apiClient.post<Flow>('/Auth/send-login-code', data),
 
-  loginByCode: (data: LoginByCodeRequest) => apiClient.post<TokenDto>('/Auth/login-by-code', data),
+  loginByCode: (data: CodeProof) => apiClient.post<AuthOutcome>('/Auth/login-by-code', { ...data, deviceType }),
 
-  register: (data: UserCreateDto) => apiClient.post<string>('/Auth/register', data),
+  register: (data: { account: string; password: string; name: string; captchaToken: string }) => apiClient.post<Flow>('/Auth/register', data),
 
-  sendRegistrationCode: (regToken: string, captchaToken?: string) =>
-    apiClient.post<void>('/Auth/send-registration-code', { regToken, captchaToken }),
+  verifyRegistration: (data: CodeProof) => apiClient.post<AuthOutcome>('/Auth/register/verify', { ...data, deviceType }),
 
-  verifyRegistration: (data: VerifyRegistrationRequest) => apiClient.post<UserDto>('/Auth/verify-registration', data),
-
-  refresh: (data: RefreshRequest) => apiClient.post<TokenDto>('/Auth/refresh', data),
-
-  logout: (deviceType: string = 'Web') => apiClient.post<void>(`/Auth/logout?deviceType=${deviceType}`),
-
-  getInfo: () => apiClient.get<UserDto>('/Auth/info'),
-
-  verifyEmail: (code: string) => apiClient.get<void>(`/Auth/verify-email?code=${code}`),
-
-  verifyPhone: (code: string) => apiClient.post<void>(`/Auth/verify-phone?code=${code}`),
-
-  forgotPassword: (data: ForgotPasswordRequest) => apiClient.post<void>('/Auth/forgot-password', data),
-
-  resetPassword: (data: ResetPasswordRequest) => apiClient.post<void>('/Auth/reset-password', data),
-
-  resendVerification: (data: ForgotPasswordRequest) => apiClient.post<void>('/Auth/resend-verification', data),
-
-  sendEmailCode: (purpose: 'verification' | 'unbind-third-party' | 'third-party-unbind' = 'verification') =>
-    apiClient.post<void>(`/Auth/send-email-code?purpose=${encodeURIComponent(purpose)}`),
-
-  sendPhoneCode: () => apiClient.post<void>('/Auth/send-phone-code'),
-
-  verifyEmailCode: (data: VerifyCodeRequest) => apiClient.post<void>('/Auth/verify-email-code', data),
-
-  unbindThirdParty: (data: UnbindThirdPartyRequest) => apiClient.post<void>('/Auth/unbind-third-party', data),
-
-  getExternalProviders: () => apiClient.get<string[]>('/Auth/external-providers'),
-
-  getExternalLoginUrl: (provider: string, returnUrl: string, purpose: 'login' | 'bind' = 'login') => {
-    let url = `${BASE_URL}/Auth/external-login?provider=${provider}&returnUrl=${encodeURIComponent(returnUrl)}&purpose=${purpose}`;
-    if (purpose === 'bind') {
-      const token = getAccessToken();
-      if (token) {
-        url += `&access_token=${encodeURIComponent(token)}`;
-      }
-    }
-    return url;
+  /** 第三方登录回跳只带一次性兑换码。 */
+  exchange: async (code: string) => {
+    // 只有发起登录的这个标签页持有校验值；没有时不发出兑换请求。
+    const codeVerifier = takeOAuthVerifier(schoolSlug!);
+    if (!codeVerifier) throw new Error('missing OAuth verifier');
+    return apiClient.post<AuthOutcome>('/Auth/exchange', { code, codeVerifier, deviceType });
   },
 
+  getExternalProviders: () => apiClient.get<string[]>('/v2/auth/external-providers', { auth: false }),
+
+  getExternalLoginUrl: async (provider: string, returnUrl: string) =>
+    `${BASE_URL}/v2/s/${schoolSlug}/Auth/external-login?${new URLSearchParams({ provider, returnUrl, deviceType, codeChallenge: await beginOAuth(schoolSlug!) })}`,
+
+  // 平台账号：学校停用或成员被冻结时仍可使用
+  accountLogin: (data: { account: string; password: string }) => apiClient.post<TokenDto>('/v2/account/login', { ...data, deviceType }, { auth: false }),
+
+  platformLogin: (data: { account: string; password: string }) => apiClient.post<TokenDto>('/v2/platform/auth/login', { ...data, deviceType }, { auth: false }),
+
+  forgotPassword: (data: { account: string; captchaToken: string }) => apiClient.post<Flow>('/v2/account/password/forgot', data, { auth: false }),
+
+  resetPassword: (data: CodeProof & { newPassword: string }) => apiClient.post<void>('/v2/account/password/reset', data, { auth: false }),
+
   getCaptchaChallenge: (scene: CaptchaScene, channel: 'email' | 'sms', signal?: AbortSignal) =>
-    apiClient.get<CaptchaChallenge>(`/Auth/captcha-challenge?${new URLSearchParams({ scene, channel })}`, { signal }),
+    apiClient.get<CaptchaChallenge>(`/v2/auth/captcha-challenge?${new URLSearchParams({ scene, channel })}`, { signal, auth: false }),
 
   verifyCaptcha: (data: { token: string; x: number; scene: CaptchaScene; channel: 'email' | 'sms' }) =>
-    apiClient.post<string>('/Auth/verify-captcha', data),
+    apiClient.post<string>('/v2/auth/verify-captcha', data, { auth: false }),
 };

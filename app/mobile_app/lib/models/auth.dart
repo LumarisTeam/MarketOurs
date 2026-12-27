@@ -64,8 +64,14 @@ class ResetPasswordRequest {
   final String? account;
   final String token;
   final String newPassword;
+  final String? flowId;
 
-  ResetPasswordRequest({required this.token, required this.newPassword, this.account});
+  ResetPasswordRequest({
+    required this.token,
+    required this.newPassword,
+    this.account,
+    this.flowId,
+  });
 
   factory ResetPasswordRequest.fromJson(Map<String, dynamic> json) =>
       _$ResetPasswordRequestFromJson(json);
@@ -83,24 +89,6 @@ class VerifyCodeRequest {
       _$VerifyCodeRequestFromJson(json);
 
   Map<String, dynamic> toJson() => _$VerifyCodeRequestToJson(this);
-}
-
-@JsonSerializable()
-class UnbindThirdPartyRequest {
-  final String provider;
-  final String channel;
-  final String code;
-
-  UnbindThirdPartyRequest({
-    required this.provider,
-    required this.channel,
-    required this.code,
-  });
-
-  factory UnbindThirdPartyRequest.fromJson(Map<String, dynamic> json) =>
-      _$UnbindThirdPartyRequestFromJson(json);
-
-  Map<String, dynamic> toJson() => _$UnbindThirdPartyRequestToJson(this);
 }
 
 @JsonSerializable()
@@ -137,10 +125,12 @@ class LoginByCodeRequest {
   final String account;
   final String code;
   final String? deviceType;
+  final String? flowId;
   LoginByCodeRequest({
     required this.account,
     required this.code,
     this.deviceType,
+    this.flowId,
   });
 
   factory LoginByCodeRequest.fromJson(Map<String, dynamic> json) =>

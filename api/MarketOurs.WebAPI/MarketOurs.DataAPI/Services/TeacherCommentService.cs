@@ -1,4 +1,5 @@
 using MarketOurs.Data.DataModels;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Repos;
@@ -50,8 +51,12 @@ public interface ITeacherCommentService
 public class TeacherCommentService(
     ITeacherCommentRepo repository,
     ILogger<TeacherCommentService> logger,
-    ReviewMessageQueue? reviewQueue = null) : ITeacherCommentService
+    ReviewMessageQueue? reviewQueue = null,
+    ISchoolContextAccessor? school = null) : ITeacherCommentService
 {
+    // 供异步消息标记归属；没有学校上下文时为空，消费者会隔离该消息。
+    private string SchoolId => school?.Current?.SchoolId ?? "";
+
     public async Task<TeacherCommentItem> CreateAsync(string userId, CreateTeacherCommentRequest request)
     {
         Validate(request.TeacherName, request.CourseName, request.Comment, request.Star);
@@ -64,13 +69,14 @@ public class TeacherCommentService(
             Comment = request.Comment?.Trim(),
             Star = request.Star,
             IsReview = false,
+            RequestReview = true,
             CreatedOn = DateTime.UtcNow
         };
 
         await repository.CreateAsync(model);
         if (reviewQueue != null)
         {
-            await reviewQueue.EnqueueAsync(new ReviewMessage(model.Key, ReviewType.TeacherComment));
+            await reviewQueue.EnqueueAsync(new ReviewMessage(model.Key, ReviewType.TeacherComment, SchoolId));
         }
 
         logger.LogInformation("教师评价已提交，Key: {Key}, 教师: {TeacherName}, 用户: {UserId}",
@@ -99,11 +105,12 @@ public class TeacherCommentService(
         model.Star = request.Star;
         // 作者修改需重新审核；管理员修改视为已通过
         model.IsReview = isAdmin;
+        model.RequestReview = !isAdmin;
 
         await repository.UpdateAsync(model);
         if (reviewQueue != null && !isAdmin)
         {
-            await reviewQueue.EnqueueAsync(new ReviewMessage(model.Key, ReviewType.TeacherComment));
+            await reviewQueue.EnqueueAsync(new ReviewMessage(model.Key, ReviewType.TeacherComment, SchoolId));
         }
 
         logger.LogInformation("评价已修改，Key: {Key}, 教师: {TeacherName}, 用户: {UserId}, 是否管理员: {IsAdmin}",
@@ -187,6 +194,7 @@ public class TeacherCommentService(
         model.IsReview = request.IsReview;
         model.ReviewedOn = DateTime.UtcNow;
         model.ReviewedBy = adminId;
+        model.ReviewNote = request.ReviewNote;
 
         // Note: ReviewNote 暂仅记录日志，未来可扩展为独立字段或审计表
         logger.LogInformation("评价已人工审核，Key: {Key}, 是否通过: {IsReview}, 审核人: {AdminId}, 备注: {Note}",

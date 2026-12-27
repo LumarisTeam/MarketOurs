@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using MarketOurs.DataAPI.Repos;
 using MarketOurs.DataAPI.Services.Background;
 using MarketOurs.Data.DataModels;
+using MarketOurs.Data.Schools;
 
 namespace MarketOurs.DataAPI.Services;
 
@@ -98,8 +99,14 @@ public class LikeManager(
     IPostRepo postRepo,
     ICommentRepo commentRepo,
     ILockService lockService,
-    ILogger<LikeManager> logger) : ILikeManager
+    ILogger<LikeManager> logger,
+    ISchoolContextAccessor? school = null,
+    ISchoolOutbox? outbox = null) : ILikeManager
 {
+    private SchoolKeys Keys => SchoolKeys.For(school);
+
+    // 供异步消息标记归属；没有学校上下文时为空，消费者会隔离该消息。
+    private string SchoolId => school?.Current?.SchoolId ?? "";
     private readonly IConnectionMultiplexer? _redis = redisEnumerable.FirstOrDefault();
     private static readonly TimeSpan CacheTtl = TimeSpan.FromDays(7);
 
@@ -138,8 +145,8 @@ public class LikeManager(
                 postId => postId,
                 postId => new
                 {
-                    Liked = db.SetContainsAsync(CacheKeys.PostLikes(postId), userId),
-                    Disliked = db.SetContainsAsync(CacheKeys.PostDislikes(postId), userId)
+                    Liked = db.SetContainsAsync(Keys.PostLikes(postId), userId),
+                    Disliked = db.SetContainsAsync(Keys.PostDislikes(postId), userId)
                 });
 
             await Task.WhenAll(tasks.Values.SelectMany(x => new Task[] { x.Liked, x.Disliked }));
@@ -171,54 +178,133 @@ public class LikeManager(
 
     /// <summary>
     /// Lua 脚本：原子化点赞/点踩切换
-    /// KEYS[1] = primaryKey, KEYS[2] = oppositeKey
+    /// KEYS[1] = primaryKey, KEYS[2] = oppositeKey, KEYS[3/4] = 对应空状态标记
     /// ARGV[1] = userId, ARGV[2] = expirySeconds
     /// 返回: [isMember (1=已添加, 0=已移除), primaryCount, oppositeCount, oppositeRemoved (1=已从对方列表移除)]
     /// </summary>
+    // 空 Redis Set 不存在；用独立的、仅在已知为空时存在的标记来区分冷缓存。
+    private static string EmptyKey(string key) => key + ":known-empty";
+
     private const string ToggleScript = """
+        -- like-toggle
+        local function update_after_change(key, empty_key, count)
+            if count == 0 then
+                redis.call('SET', empty_key, '1', 'EX', ARGV[2])
+            else
+                redis.call('DEL', empty_key)
+                redis.call('EXPIRE', key, ARGV[2])
+            end
+        end
         local is_member = redis.call('SISMEMBER', KEYS[1], ARGV[1])
         if is_member == 1 then
             redis.call('SREM', KEYS[1], ARGV[1])
-            return {0, redis.call('SCARD', KEYS[1]), redis.call('SCARD', KEYS[2]), 0}
+            local count = redis.call('SCARD', KEYS[1])
+            update_after_change(KEYS[1], KEYS[3], count)
+            return {0, count, redis.call('SCARD', KEYS[2]), 0}
         else
             local opposite_removed = redis.call('SREM', KEYS[2], ARGV[1])
             redis.call('SADD', KEYS[1], ARGV[1])
-            redis.call('EXPIRE', KEYS[1], ARGV[2])
-            return {1, redis.call('SCARD', KEYS[1]), redis.call('SCARD', KEYS[2]), opposite_removed}
+            local count = redis.call('SCARD', KEYS[1])
+            local opposite_count = redis.call('SCARD', KEYS[2])
+            update_after_change(KEYS[1], KEYS[3], count)
+            if opposite_removed == 1 then
+                update_after_change(KEYS[2], KEYS[4], opposite_count)
+            end
+            return {1, count, opposite_count, opposite_removed}
         end
         """;
 
+    private const string CacheTouchScript = """
+        -- like-touch
+        if redis.call('EXISTS', KEYS[1]) == 1 then
+            redis.call('EXPIRE', KEYS[1], ARGV[1])
+            return 1
+        end
+        if redis.call('EXISTS', KEYS[2]) == 1 then
+            redis.call('EXPIRE', KEYS[2], ARGV[1])
+            return 1
+        end
+        return 0
+        """;
+
+    private const string CacheInitializeScript = """
+        -- like-initialize
+        -- 在 DB 查询期间可能已有另一个调用发布/修改缓存，不得回填过时结果。
+        if redis.call('EXISTS', KEYS[1]) == 1 or redis.call('EXISTS', KEYS[2]) == 1 then
+            return 0
+        end
+        if #ARGV == 1 then
+            redis.call('SET', KEYS[2], '1', 'EX', ARGV[1])
+        else
+            -- 分批 unpack，避免大量成员超出 Lua 参数栈，一次脚本内仍为原子操作。
+            for i = 2, #ARGV, 500 do
+                redis.call('SADD', KEYS[1], unpack(ARGV, i, math.min(i + 499, #ARGV)))
+            end
+            redis.call('EXPIRE', KEYS[1], ARGV[1])
+        end
+        return 1
+        """;
+
+    private const string CacheCountScript = """
+        -- like-count
+        if redis.call('EXISTS', KEYS[1]) == 1 then
+            return redis.call('SCARD', KEYS[1])
+        end
+        if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
+        return -1
+        """;
+
+    private const string CacheMemberScript = """
+        -- like-member
+        if redis.call('EXISTS', KEYS[1]) == 1 then
+            redis.call('EXPIRE', KEYS[1], ARGV[2])
+            return redis.call('SISMEMBER', KEYS[1], ARGV[1])
+        end
+        if redis.call('EXISTS', KEYS[2]) == 1 then
+            redis.call('EXPIRE', KEYS[2], ARGV[2])
+            return 0
+        end
+        return -1
+        """;
+
+    private static async Task<int> ReadCachedCountAsync(IDatabase db, string key) =>
+        (int)await db.ScriptEvaluateAsync(CacheCountScript, [key, EmptyKey(key)], []);
+
+    private static async Task<int> ReadCachedMemberAsync(IDatabase db, string key, string userId) =>
+        (int)await db.ScriptEvaluateAsync(CacheMemberScript, [key, EmptyKey(key)],
+            [userId, (int)CacheTtl.TotalSeconds]);
+
     /// <inheritdoc/>
     public async Task<int> GetPostLikesAsync(string postId, int fallbackCount) =>
-        await GetCountAsync(CacheKeys.PostLikes(postId), fallbackCount);
+        await GetCountAsync(Keys.PostLikes(postId), fallbackCount);
 
     /// <inheritdoc/>
     public async Task<int> GetPostDislikesAsync(string postId, int fallbackCount) =>
-        await GetCountAsync(CacheKeys.PostDislikes(postId), fallbackCount);
+        await GetCountAsync(Keys.PostDislikes(postId), fallbackCount);
 
     /// <inheritdoc/>
     public async Task<int> GetCommentLikesAsync(string commentId, int fallbackCount) =>
-        await GetCountAsync(CacheKeys.CommentLikes(commentId), fallbackCount);
+        await GetCountAsync(Keys.CommentLikes(commentId), fallbackCount);
 
     /// <inheritdoc/>
     public async Task<int> GetCommentDislikesAsync(string commentId, int fallbackCount) =>
-        await GetCountAsync(CacheKeys.CommentDislikes(commentId), fallbackCount);
+        await GetCountAsync(Keys.CommentDislikes(commentId), fallbackCount);
 
     /// <inheritdoc/>
     public async Task<bool> IsPostLikedAsync(string postId, string userId) =>
-        await IsMemberAsync(CacheKeys.PostLikes(postId), userId, () => postRepo.GetLikeUsersAsync(postId));
+        await IsMemberAsync(Keys.PostLikes(postId), userId, () => postRepo.GetLikeUsersAsync(postId));
 
     /// <inheritdoc/>
     public async Task<bool> IsPostDislikedAsync(string postId, string userId) =>
-        await IsMemberAsync(CacheKeys.PostDislikes(postId), userId, () => postRepo.GetDislikeUsersAsync(postId));
+        await IsMemberAsync(Keys.PostDislikes(postId), userId, () => postRepo.GetDislikeUsersAsync(postId));
 
     /// <inheritdoc/>
     public async Task<bool> IsCommentLikedAsync(string commentId, string userId) =>
-        await IsMemberAsync(CacheKeys.CommentLikes(commentId), userId, () => commentRepo.GetLikeUsersAsync(commentId));
+        await IsMemberAsync(Keys.CommentLikes(commentId), userId, () => commentRepo.GetLikeUsersAsync(commentId));
 
     /// <inheritdoc/>
     public async Task<bool> IsCommentDislikedAsync(string commentId, string userId) =>
-        await IsMemberAsync(CacheKeys.CommentDislikes(commentId), userId, () => commentRepo.GetDislikeUsersAsync(commentId));
+        await IsMemberAsync(Keys.CommentDislikes(commentId), userId, () => commentRepo.GetDislikeUsersAsync(commentId));
 
     /// <inheritdoc/>
     public async Task<LikeToggleResult> SetPostLikeAsync(string postId, string userId) =>
@@ -250,14 +336,8 @@ public class LikeManager(
         try
         {
             var db = _redis.GetDatabase();
-            // 将存在性检查与计数合并为单次 pipeline 往返（StackExchange.Redis 会自动批量发送）
-            var existsTask = db.KeyExistsAsync(key);
-            var lengthTask = db.SetLengthAsync(key);
-            await Task.WhenAll(existsTask, lengthTask);
-            if (existsTask.Result)
-            {
-                return (int)lengthTask.Result;
-            }
+            var count = await ReadCachedCountAsync(db, key);
+            if (count >= 0) return count;
         }
         catch (Exception ex)
         {
@@ -282,14 +362,14 @@ public class LikeManager(
             var db = _redis.GetDatabase();
             var tasks = ids.ToDictionary(
                 id => id,
-                id => db.SetLengthAsync(keyFactory(id)));
+                id => ReadCachedCountAsync(db, keyFactory(id)));
 
             await Task.WhenAll(tasks.Values);
 
             foreach (var (id, task) in tasks)
             {
-                var length = (int)task.Result;
-                if (length > 0 || !fallbackCounts.TryGetValue(id, out var fallback) || fallback == 0)
+                var length = task.Result;
+                if (length >= 0)
                 {
                     result[id] = length;
                 }
@@ -310,20 +390,12 @@ public class LikeManager(
             try
             {
                 var db = _redis.GetDatabase();
-                // 缓存命中的常见路径：将存在性检查、成员判断、TTL 续期合并为单次 pipeline 往返
-                var existsTask = db.KeyExistsAsync(key);
-                var memberTask = db.SetContainsAsync(key, userId);
-                var expireTask = db.KeyExpireAsync(key, CacheTtl);
-                await Task.WhenAll(existsTask, memberTask, expireTask);
+                var member = await ReadCachedMemberAsync(db, key, userId);
+                if (member >= 0) return member == 1;
 
-                if (existsTask.Result)
-                {
-                    return memberTask.Result;
-                }
-
-                // 缓存未命中：从 DB 回填后再判断
                 await EnsureCacheAsync(db, key, dbFetcher);
-                return await db.SetContainsAsync(key, userId);
+                member = await ReadCachedMemberAsync(db, key, userId);
+                if (member >= 0) return member == 1;
             }
             catch (Exception ex)
             {
@@ -343,13 +415,14 @@ public class LikeManager(
         Func<Task<List<UserModel>?>> primaryDbFetcher,
         Func<Task<List<UserModel>?>> oppositeDbFetcher)
     {
-        var lockKey = $"lock:like:{targetId}:{userId}";
+        var lockKey = Keys.LikeLock(targetId, userId);
         var lockValue = Guid.NewGuid().ToString();
 
         if (!await lockService.AcquireAsync(lockKey, lockValue, TimeSpan.FromSeconds(5)))
         {
             logger.LogWarning("Failed to acquire lock for user {UserId} on {Target} {TargetId}", userId, target, targetId);
-            throw new ResourceAccessException(ErrorCode.LikeTooFrequent, "操作过于频繁，请稍后再试");
+            throw new ResourceAccessException(ErrorCode.LikeTooFrequent, "操作过于频繁，请稍后再试",
+                resourceName: null, resourceId: null, httpStatusCode: 429);
         }
 
         try
@@ -357,19 +430,19 @@ public class LikeManager(
             var isLike = action == ActionType.Like;
 
             var primaryKey = target == TargetType.Post
-                ? (isLike ? CacheKeys.PostLikes(targetId) : CacheKeys.PostDislikes(targetId))
-                : (isLike ? CacheKeys.CommentLikes(targetId) : CacheKeys.CommentDislikes(targetId));
+                ? (isLike ? Keys.PostLikes(targetId) : Keys.PostDislikes(targetId))
+                : (isLike ? Keys.CommentLikes(targetId) : Keys.CommentDislikes(targetId));
 
             var oppositeKey = target == TargetType.Post
-                ? (isLike ? CacheKeys.PostDislikes(targetId) : CacheKeys.PostLikes(targetId))
-                : (isLike ? CacheKeys.CommentDislikes(targetId) : CacheKeys.CommentLikes(targetId));
+                ? (isLike ? Keys.PostDislikes(targetId) : Keys.PostLikes(targetId))
+                : (isLike ? Keys.CommentDislikes(targetId) : Keys.CommentLikes(targetId));
 
             var cancelAction = isLike ? ActionType.Unlike : ActionType.Undislike;
             var oppositeCancelAction = isLike ? ActionType.Undislike : ActionType.Unlike;
 
             if (_redis == null)
             {
-                await queue.EnqueueAsync(new LikeMessage(target, action, targetId, userId));
+                await PersistAsync(new LikeMessage(target, action, targetId, userId, SchoolId));
                 return new LikeToggleResult(isLike, !isLike, 0, 0);
             }
 
@@ -383,7 +456,7 @@ public class LikeManager(
             var expirySeconds = (int)CacheTtl.TotalSeconds;
             var result = await db.ScriptEvaluateAsync(
                 ToggleScript,
-                new RedisKey[] { primaryKey, oppositeKey },
+                new RedisKey[] { primaryKey, oppositeKey, EmptyKey(primaryKey), EmptyKey(oppositeKey) },
                 new RedisValue[] { userId, expirySeconds }
             );
 
@@ -393,18 +466,28 @@ public class LikeManager(
             var oppositeCount = (int)values[2];
             var oppositeRemoved = (int)values[3] == 1;
 
-            // Step 3: 根据原子操作结果入队正确的消息
-            if (isMember)
+            // Step 3: 根据原子操作结果保存正确的变更；保存被拒绝（停校、撤权、数据库故障）时撤回刚才的集合变更。
+            try
             {
-                // 切换为 ON：添加到 primary，如果之前存在 opposite 则需要先取消
-                if (oppositeRemoved)
-                    await queue.EnqueueAsync(new LikeMessage(target, oppositeCancelAction, targetId, userId));
-                await queue.EnqueueAsync(new LikeMessage(target, action, targetId, userId));
+                if (isMember)
+                {
+                    // 切换为 ON：添加到 primary，如果之前存在 opposite 则需要先取消
+                    if (oppositeRemoved)
+                        await PersistAsync(new LikeMessage(target, oppositeCancelAction, targetId, userId, SchoolId));
+                    await PersistAsync(new LikeMessage(target, action, targetId, userId, SchoolId));
+                }
+                else
+                {
+                    // 切换为 OFF：从 primary 移除
+                    await PersistAsync(new LikeMessage(target, cancelAction, targetId, userId, SchoolId));
+                }
             }
-            else
+            catch (Exception ex) when (outbox != null)
             {
-                // 切换为 OFF：从 primary 移除
-                await queue.EnqueueAsync(new LikeMessage(target, cancelAction, targetId, userId));
+                await UndoAsync(db, primaryKey, oppositeKey, userId, isMember, oppositeRemoved);
+                throw ex as CustomException ?? (ex is SchoolOperationException refused
+                    ? SchoolFailureMapper.ToException(refused)
+                    : new BusinessException(ErrorCode.DatabaseOperationFailed, "点赞保存失败，请稍后重试", 503, null, ex));
             }
 
             var likeCount = isLike ? primaryCount : oppositeCount;
@@ -417,7 +500,7 @@ public class LikeManager(
                 DislikeCount: dislikeCount
             );
         }
-        catch (Exception ex) when (ex is not ResourceAccessException)
+        catch (Exception ex) when (ex is not CustomException)
         {
             // Redis 操作失败时，记录日志并回退到仅 DB 模式
             // 注意：不再盲目入队 action，避免在 toggle-off 路径中产生重复点赞
@@ -425,7 +508,7 @@ public class LikeManager(
 
             // DB 层的 SetLikesAsync/DeleteLikesAsync 有幂等性保护，所以仅入队原始 action 是安全的
             // 如果 Redis 全部不可用，依赖 DB 层做去重
-            await queue.EnqueueAsync(new LikeMessage(target, action, targetId, userId));
+            await PersistAsync(new LikeMessage(target, action, targetId, userId, SchoolId));
 
             return new LikeToggleResult(
                 IsLiked: action == ActionType.Like,
@@ -440,33 +523,78 @@ public class LikeManager(
         }
     }
 
-    /// <summary>
-    /// 确保 Redis 中存在指定 key 的缓存数据，如不存在则从 DB 回填。
-    /// 同时刷新已有 key 的过期时间，防止 key 永久存在。
-    /// </summary>
-    private async Task EnsureCacheAsync(IDatabase db, string key, Func<Task<List<UserModel>?>> dbFetcher)
+    /// <summary>有持久事件时与请求身份同事务保存，进程重启不丢失；否则沿用进程内队列。</summary>
+    private async Task PersistAsync(LikeMessage message)
+    {
+        if (outbox != null) await outbox.RecordReactionAsync(message);
+        else await queue.EnqueueAsync(message);
+    }
+
+    private async Task UndoAsync(IDatabase db, string primaryKey, string oppositeKey, string userId, bool added, bool oppositeRemoved)
     {
         try
         {
-            if (await db.KeyExistsAsync(key))
-            {
-                // 刷新已有 key 的 TTL，防止无过期时间的 key 永久残留
-                await db.KeyExpireAsync(key, CacheTtl);
-                return;
-            }
+            // 仍持有该成员对该目标的锁，其他成员的变更不受影响。
+            await ApplyMembershipAsync(db, primaryKey, userId, !added);
+            if (oppositeRemoved) await ApplyMembershipAsync(db, oppositeKey, userId, true);
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            logger.LogError(ex, "Failed to undo a refused reaction for key {Key}", primaryKey);
+        }
+    }
 
-            var users = await dbFetcher();
-            if (users is { Count: > 0 })
-            {
-                var redisValues = users.Select(u => (RedisValue)u.Id).ToArray();
-                await db.SetAddAsync(key, redisValues);
-                await db.KeyExpireAsync(key, CacheTtl);
-            }
+    private const string ApplyMembershipScript = """
+        -- like-apply：仅在集合已加载时写入最终状态，冷缓存留给数据库回填
+        if redis.call('EXISTS', KEYS[1]) == 0 and redis.call('EXISTS', KEYS[2]) == 0 then return 0 end
+        if ARGV[2] == '1' then redis.call('SADD', KEYS[1], ARGV[1]) else redis.call('SREM', KEYS[1], ARGV[1]) end
+        if redis.call('SCARD', KEYS[1]) == 0 then
+            redis.call('SET', KEYS[2], '1', 'EX', ARGV[3])
+        else
+            redis.call('DEL', KEYS[2])
+            redis.call('EXPIRE', KEYS[1], ARGV[3])
+        end
+        return 1
+        """;
+
+    /// <summary>把成员的最终状态写入已加载的集合。事件消费后调用，使 Redis 中断或重建后与数据库重新一致。</summary>
+    internal static Task ApplyMembershipAsync(IDatabase db, string key, string userId, bool member) =>
+        db.ScriptEvaluateAsync(ApplyMembershipScript, [key, EmptyKey(key)], [userId, member ? "1" : "0", (int)CacheTtl.TotalSeconds]);
+
+    /// <summary>
+    /// 确保 Redis 中存在指定 key 的缓存数据，如不存在则从 DB 回填。
+    /// 同时刷新已有 key 的过期时间，防止 key 永久存在。
+    /// 冷缓存只能由权威的 DB 结果初始化：空列表是可信空集合；null 或异常表示状态未知，
+    /// 此时抛出 503 终止调用方，不得在未知集合上继续切换。Redis 自身的异常原样抛出，由调用方降级。
+    /// </summary>
+    private async Task EnsureCacheAsync(IDatabase db, string key, Func<Task<List<UserModel>?>> dbFetcher)
+    {
+        var ttl = (int)CacheTtl.TotalSeconds;
+        RedisKey[] keys = [key, EmptyKey(key)];
+        if ((int)await db.ScriptEvaluateAsync(CacheTouchScript, keys, [ttl]) == 1)
+            return;
+
+        List<UserModel>? users;
+        try
+        {
+            users = await dbFetcher();
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to ensure Redis cache for key {Key}", key);
-            // 缓存回填失败不阻断流程，后续原子操作会在空集合上执行
+            logger.LogWarning(ex, "Database cold read failed for key {Key}", key);
+            throw ColdReadUnavailable(ex);
         }
+
+        if (users is null)
+        {
+            logger.LogWarning("Database cold read returned no authoritative result for key {Key}", key);
+            throw ColdReadUnavailable();
+        }
+
+        RedisValue[] args = [ttl, .. users.Select(u => (RedisValue)u.Id)];
+        await db.ScriptEvaluateAsync(CacheInitializeScript, keys, args);
     }
+
+    private static BusinessException ColdReadUnavailable(Exception? inner = null) =>
+        new(ErrorCode.DatabaseOperationFailed, "点赞状态暂时不可用，请稍后重试", 503, null, inner);
 }

@@ -10,6 +10,7 @@ import '../../components/slider_captcha.dart';
 import '../../services/auth_service.dart' show CaptchaScene;
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
+import '../school/join_school_screen.dart';
 import 'auth_scaffold.dart';
 
 class RegisterVerifyScreen extends ConsumerStatefulWidget {
@@ -30,6 +31,7 @@ class RegisterVerifyScreen extends ConsumerStatefulWidget {
 class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
   final _formKey = GlobalKey<FormState>();
   final _codeController = TextEditingController();
+  late String _flowId = widget.registrationToken;
   Timer? _countdownTimer;
   int _countdown = 60;
   bool _isCodeValid = false;
@@ -76,12 +78,9 @@ class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
 
     setState(() => _isResending = true);
     try {
-      await ref
+      _flowId = await ref
           .read(authControllerProvider.notifier)
-          .sendRegistrationCode(
-            widget.registrationToken,
-            captchaToken: captchaToken,
-          );
+          .resendRegistrationCode(captchaToken);
       if (mounted) {
         setState(() {
           _isResending = false;
@@ -130,21 +129,25 @@ class _RegisterVerifyScreenState extends ConsumerState<RegisterVerifyScreen> {
     }
 
     try {
-      await ref
-          .read(authControllerProvider.notifier)
-          .verifyRegistration(
-            registrationToken: widget.registrationToken,
-            code: _codeController.text.trim(),
-          );
+      final notifier = ref.read(authControllerProvider.notifier);
+      final success = await notifier.verifyRegistration(
+        flowId: _flowId,
+        account: widget.account ?? '',
+        code: _codeController.text.trim(),
+      );
 
       if (!mounted) return;
+      if (!success) {
+        if (openPendingEnrollment(context, notifier)) return;
+        throw StateError('Registration was not completed');
+      }
 
       await McFeedback.showSuccess(
         context,
         message: AppLocalizations.of(context).registerComplete,
       );
       if (!mounted) return;
-      context.go(AppRoutePaths.login);
+      context.go(AppRoutePaths.home);
     } catch (_) {
       if (!mounted) return;
       final errorMessage = ref

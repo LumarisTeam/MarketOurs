@@ -2,6 +2,7 @@ using System.Security.Claims;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Services;
+using MarketOurs.WebAPI.Schools;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,6 +13,7 @@ namespace MarketOurs.WebAPI.Controllers;
 /// </summary>
 [ApiController]
 [Route("[controller]")]
+[LegacyPublicFields]
 public class PostController(IPostService postService) : ControllerBase
 {
     /// <summary>
@@ -54,6 +56,7 @@ public class PostController(IPostService postService) : ControllerBase
     /// <param name="count">获取数量，默认为 10</param>
     /// <returns>热门帖子列表</returns>
     [HttpGet("hot")]
+    [RequireSchoolFeature(SchoolFeature.HotList)]
     [AllowAnonymous]
     public async Task<ApiResponse<List<PostDto>>> GetHot([FromQuery] int count = 10)
     {

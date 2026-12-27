@@ -45,7 +45,12 @@ public static class CacheKeys
 
     // 上传密钥 tracking (Redis) - Key 为 GUID, Value 为 JSON { urls: [...], createdAt: "..." }
     public static string UploadKey(string key) => $"upload_key:{key}";
-    public static string UploadKeyPattern() => "upload_key:*";
+
+    // 未发布上传的过期索引 (Redis ZSET，无 TTL) - member 为 URL，score 为可清理时间 (Unix ms)
+    public static string UploadPending() => "upload_pending";
+
+    // 正在清理或已清理的上传 (Redis ZSET) - member 为 URL，score 为开始清理时间 (Unix ms)
+    public static string UploadCleaned() => "upload_cleaned";
 
     #endregion
 

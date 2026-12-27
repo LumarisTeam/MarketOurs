@@ -1,3 +1,4 @@
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.DataAPI.Repos;
 using MarketOurs.DataAPI.Services.Background;
@@ -68,8 +69,8 @@ public class LikeSyncErrorRecoveryTests
             .Callback(() => secondMessageProcessed = true)
             .Returns(Task.CompletedTask);
 
-        await _queue.EnqueueAsync(new LikeMessage(TargetType.Post, ActionType.Like, failPostId, userId));
-        await _queue.EnqueueAsync(new LikeMessage(TargetType.Post, ActionType.Like, successPostId, userId));
+        await _queue.EnqueueAsync(new LikeMessage(TargetType.Post, ActionType.Like, failPostId, userId, XauatSchool.Id));
+        await _queue.EnqueueAsync(new LikeMessage(TargetType.Post, ActionType.Like, successPostId, userId, XauatSchool.Id));
 
         using var cts = new CancellationTokenSource();
         
@@ -104,13 +105,13 @@ public class LikeSyncErrorRecoveryTests
         _mockUserRepo.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync((UserModel?)null);
 
         var postId = "post1";
-        await _queue.EnqueueAsync(new LikeMessage(TargetType.Post, ActionType.Like, postId, userId));
+        await _queue.EnqueueAsync(new LikeMessage(TargetType.Post, ActionType.Like, postId, userId, XauatSchool.Id));
 
         // 后续有一条正常消息
         var validUserId = "valid_user";
         var validUser = new UserModel { Id = validUserId };
         _mockUserRepo.Setup(r => r.GetByIdAsync(validUserId)).ReturnsAsync(validUser);
-        await _queue.EnqueueAsync(new LikeMessage(TargetType.Post, ActionType.Like, "post2", validUserId));
+        await _queue.EnqueueAsync(new LikeMessage(TargetType.Post, ActionType.Like, "post2", validUserId, XauatSchool.Id));
 
         using var cts = new CancellationTokenSource();
         

@@ -1,3 +1,4 @@
+using MarketOurs.WebAPI.Schools;
 using System.Security.Claims;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Exceptions;
@@ -13,6 +14,7 @@ namespace MarketOurs.WebAPI.Controllers;
 [ApiController]
 [Route("[controller]")]
 [Authorize]
+[LegacyPublicFields]
 public class CommentController(ICommentService commentService, ILogger<CommentController> logger) : ControllerBase
 {
     /// <summary>

@@ -1,4 +1,5 @@
 using MarketOurs.Data.DataModels;
+using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Repos;
 using MarketOurs.DataAPI.Services;
@@ -93,14 +94,14 @@ public class CacheScenariosTests
     {
         // Arrange
         int dbCallCount = 0;
-        var hotPostsFromDb = new List<PostModel>
+        var hotPostsFromDb = new List<PostDto>
         {
-            new() { Id = "hot-1", Title = "Hot Post 1" },
-            new() { Id = "hot-2", Title = "Hot Post 2" }
+            new() { Id = "hot-1", Title = "Hot Post 1", CreatedAt = DateTime.UtcNow },
+            new() { Id = "hot-2", Title = "Hot Post 2", CreatedAt = DateTime.UtcNow }
         };
 
         // 模拟数据库延迟，放大并发查询落到DB的几率
-        _mockPostRepo.Setup(r => r.GetHotAsync(It.IsAny<int>()))
+        _mockPostRepo.Setup(r => r.GetHotDtosAsync(It.IsAny<int>()))
             .Returns(async () =>
             {
                 Interlocked.Increment(ref dbCallCount);
@@ -141,12 +142,12 @@ public class CacheScenariosTests
     {
         // Arrange
         int dbCallCount = 0;
-        var hotPostsFromDb = new List<PostModel>
+        var hotPostsFromDb = new List<PostDto>
         {
-            new() { Id = "hot-1", Title = "Hot Post 1" }
+            new() { Id = "hot-1", Title = "Hot Post 1", CreatedAt = DateTime.UtcNow }
         };
 
-        _mockPostRepo.Setup(r => r.GetHotAsync(It.IsAny<int>()))
+        _mockPostRepo.Setup(r => r.GetHotDtosAsync(It.IsAny<int>()))
             .Returns(async () =>
             {
                 Interlocked.Increment(ref dbCallCount);

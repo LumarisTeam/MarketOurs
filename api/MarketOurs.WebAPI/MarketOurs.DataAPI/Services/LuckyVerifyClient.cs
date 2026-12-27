@@ -60,6 +60,17 @@ public sealed class LuckyVerifyClient(
     private static readonly TimeSpan BindingLifetime = TimeSpan.FromHours(1);
     private static readonly TimeSpan ProofLifetime = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan LockLifetime = TimeSpan.FromSeconds(30);
+    // Outlives the 15-second provider timeout. Fixed, and never released early.
+    private static readonly TimeSpan RecoveryGateLifetime = TimeSpan.FromSeconds(20);
+
+    // Atomic, so an invalid proof never takes the gate and a gated request keeps its proof.
+    // 0 = invalid proof, 1 = accepted (proof consumed, gate taken), 2 = gated.
+    private const string AcceptRecoveryScript = """
+        if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+        if not redis.call('SET', KEYS[2], '1', 'NX', 'PX', ARGV[1]) then return 2 end
+        redis.call('DEL', KEYS[1])
+        return 1
+        """;
 
     public bool UsesEmailCode(string scene, string? account) =>
         account?.Contains('@') == true && options.Scenes.Contains(scene);
@@ -106,33 +117,64 @@ public sealed class LuckyVerifyClient(
     public async Task SendEmailCodeAsync(string scene, string email, string? proof, string binding)
     {
         RequireCaptcha(proof);
+        await SendEmailCodeCoreAsync(scene, email, proof!, binding, proofConsumed: false);
+    }
+
+    /// <summary>Accept an anonymous recovery request before the account is looked up. Consumes the
+    /// local one-time proof and takes a fixed-lifetime per-account gate, so every public outcome
+    /// is the same for known and unknown accounts. No provider request or binding is made.</summary>
+    public async Task AcceptAnonymousRecoveryAsync(string scene, string email, string? proof)
+    {
+        RequireCaptcha(proof);
+        var result = (int)await GetDatabase().ScriptEvaluateAsync(AcceptRecoveryScript,
+            [
+                CacheKeys.LuckyVerifyProof(scene, proof!),
+                CacheKeys.LuckyVerifyBinding(scene, NormalizeEmail(email)) + ":recovery-gate"
+            ],
+            [(long)RecoveryGateLifetime.TotalMilliseconds]);
+        if (result == 0) throw InvalidProof();
+        if (result != 1) throw Busy();
+    }
+
+    /// <summary>Send an OTP for a request already accepted by <see cref="AcceptAnonymousRecoveryAsync"/>,
+    /// whose proof is spent locally but still required upstream. Any failure here can only occur for a
+    /// real recipient, so the caller must not expose it.</summary>
+    public Task SendAcceptedRecoveryCodeAsync(string scene, string email, string proof, string binding) =>
+        SendEmailCodeCoreAsync(scene, email, proof, binding, proofConsumed: true);
+
+    private async Task SendEmailCodeCoreAsync(
+        string scene, string email, string proof, string binding, bool proofConsumed)
+    {
         var db = GetDatabase();
         var key = CacheKeys.LuckyVerifyBinding(scene, NormalizeEmail(email));
         var lease = await AcquireBindingLockAsync(db, key);
-        RedisValue previousBinding = RedisValue.Null;
         try
         {
             // Require a MarketOurs-verified proof before using the upstream send quota.
-            if (!await db.KeyDeleteAsync(CacheKeys.LuckyVerifyProof(scene, proof!)))
-                throw new BusinessException(ErrorCode.VerificationCodeInvalid, "滑块验证已过期，请重新验证");
+            if (!proofConsumed && !await db.KeyDeleteAsync(CacheKeys.LuckyVerifyProof(scene, proof)))
+                throw InvalidProof();
 
             // Clear the old binding before the provider may replace its OTP.
-            previousBinding = await db.StringGetDeleteAsync(key);
-            var response = await PostAsync<SentResponse>(
-                "/api/server/email/send", new { appId = options.AppId, scene, email, proof },
-                authenticated: true, invalidError: "invalid_proof");
-            if (response == null)
-                throw new BusinessException(ErrorCode.VerificationCodeInvalid, "滑块验证已过期，请重新验证");
-            if (!response.Sent)
-                throw Unavailable();
+            var previousBinding = await db.StringGetDeleteAsync(key);
+            try
+            {
+                var response = await PostAsync<SentResponse>(
+                    "/api/server/email/send", new { appId = options.AppId, scene, email, proof },
+                    authenticated: true, invalidError: "invalid_proof");
+                if (response == null)
+                    throw new BusinessException(ErrorCode.VerificationCodeInvalid, "滑块验证已过期，请重新验证");
+                if (!response.Sent)
+                    throw Unavailable();
+            }
+            catch (BusinessException ex)
+            {
+                // 400/429 responses occur before the upstream OTP is changed.
+                if (ex.HttpStatusCode is 400 or 429 && previousBinding.HasValue)
+                    await db.StringSetAsync(key, previousBinding, BindingLifetime);
+                throw;
+            }
+
             await db.StringSetAsync(key, binding, BindingLifetime);
-        }
-        catch (BusinessException ex) when (ex.HttpStatusCode is 400 or 429)
-        {
-            // These responses occur before the upstream OTP is changed.
-            if (previousBinding.HasValue)
-                await db.StringSetAsync(key, previousBinding, BindingLifetime);
-            throw;
         }
         finally
         {
@@ -177,7 +219,7 @@ public sealed class LuckyVerifyClient(
     {
         var lease = Guid.NewGuid().ToString("N");
         if (!await db.LockTakeAsync(key + ":lock", lease, LockLifetime))
-            throw new BusinessException(ErrorCode.TooManyRequests, "验证请求正在处理，请稍后重试", 429, null);
+            throw Busy();
         return lease;
     }
 
@@ -213,6 +255,12 @@ public sealed class LuckyVerifyClient(
     }
 
     private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+
+    private static BusinessException InvalidProof() =>
+        new(ErrorCode.VerificationCodeInvalid, "滑块验证已过期，请重新验证");
+
+    private static BusinessException Busy() =>
+        new(ErrorCode.TooManyRequests, "验证请求正在处理，请稍后重试", 429, null);
 
     private static BusinessException Unavailable() =>
         new(ErrorCode.ExternalServiceFailed, "验证服务暂时不可用，请稍后重试", 503, null);

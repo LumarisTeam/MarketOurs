@@ -69,6 +69,7 @@ class UserCreateDto {
   final String name;
   final String? avatar;
   final String? role;
+  final String? captchaToken;
 
   UserCreateDto({
     required this.account,
@@ -76,6 +77,7 @@ class UserCreateDto {
     required this.name,
     this.avatar,
     this.role,
+    this.captchaToken,
   });
 
   factory UserCreateDto.fromJson(Map<String, dynamic> json) =>

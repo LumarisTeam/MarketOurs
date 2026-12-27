@@ -55,7 +55,7 @@ public class NotificationController(INotificationService notificationService) : 
     [HttpPost("{id}/read")]
     public async Task<ApiResponse> MarkAsRead(string id)
     {
-        await notificationService.MarkAsReadAsync(id);
+        await notificationService.MarkAsReadAsync(this.GetRequiredUserId(), id);
         return ApiResponse.Success("操作成功");
     }
 

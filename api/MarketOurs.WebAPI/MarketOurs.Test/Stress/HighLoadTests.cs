@@ -86,8 +86,8 @@ public class HighLoadTests
     {
         // Arrange
         const int totalRequests = 100000;
-        var posts = new List<PostModel> { new PostModel { Id = "hot", Title = "Hot Post" } };
-        _mockPostRepo.Setup(r => r.GetHotAsync(It.IsAny<int>())).ReturnsAsync(posts);
+        var posts = new List<PostDto> { new PostDto { Id = "hot", Title = "Hot Post", CreatedAt = DateTime.UtcNow } };
+        _mockPostRepo.Setup(r => r.GetHotDtosAsync(It.IsAny<int>())).ReturnsAsync(posts);
         _mockLikeManager.Setup(m => m.GetPostLikesAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(100);
 
         // Pre-warm cache
@@ -110,7 +110,7 @@ public class HighLoadTests
         await TestContext.Out.WriteLineAsync($"RPS: {rps:F2}");
 
         Assert.That(rps, Is.GreaterThan(10000), "Throughput dropped below 10,000 RPS!");
-        _mockPostRepo.Verify(r => r.GetHotAsync(It.IsAny<int>()), Times.Once); // Only hit DB once
+        _mockPostRepo.Verify(r => r.GetHotDtosAsync(It.IsAny<int>()), Times.Once); // Only hit DB once
     }
 
     [Test]
@@ -188,8 +188,9 @@ public class HighLoadTests
     {
         // Arrange: service allocates PostDto objects under high load — verify GC can reclaim them
         const int batchSize = 10000;
-        var posts = new List<PostModel> { new PostModel { Id = "mem-test", Title = "Mem Test" } };
-        _mockPostRepo.Setup(r => r.GetAllAsync(It.IsAny<int>(), It.IsAny<int>())).ReturnsAsync(posts);
+        var posts = new List<PostDto> { new PostDto { Id = "mem-test", Title = "Mem Test", CreatedAt = DateTime.UtcNow } };
+        _mockPostRepo.Setup(r => r.GetAllDtosAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>())).ReturnsAsync(posts);
+        _mockPostRepo.Setup(r => r.CountAsync(It.IsAny<string?>())).ReturnsAsync(posts.Count);
         _mockLikeManager.Setup(m => m.GetPostLikesAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(0);
         _mockLikeManager.Setup(m => m.GetPostDislikesAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(0);
         _mockLikeManager.Setup(m => m.GetPostLikesAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(0);
@@ -235,9 +236,10 @@ public class HighLoadTests
     {
         // Arrange: simulate realistic mixed workload — hot cache reads + writes + cache invalidations
         const int totalOps = 5000;
-        var post = new PostModel { Id = "mixed", Title = "Mixed Load" };
-        _mockPostRepo.Setup(r => r.GetHotAsync(It.IsAny<int>())).ReturnsAsync([post]);
-        _mockPostRepo.Setup(r => r.GetByIdAsync("mixed")).ReturnsAsync(post);
+        var post = new PostModel { Id = "mixed", Title = "Mixed Load", IsReview = true };
+        var hotDto = new PostDto { Id = post.Id, Title = post.Title, CreatedAt = post.CreatedAt };
+        _mockPostRepo.Setup(r => r.GetHotDtosAsync(It.IsAny<int>())).ReturnsAsync([hotDto]);
+        _mockPostRepo.Setup(r => r.GetReviewedByIdAsync("mixed")).ReturnsAsync(post);
         _mockLikeManager.Setup(m => m.GetPostLikesAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(5);
         _mockLikeManager.Setup(m => m.GetPostDislikesAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(1);
 

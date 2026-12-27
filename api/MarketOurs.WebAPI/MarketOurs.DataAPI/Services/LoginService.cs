@@ -1,8 +1,12 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using MarketOurs.Data;
+using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
+using MarketOurs.Data.Schools;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Exceptions;
+using MarketOurs.DataAPI.Services.Accounts;
 using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
 
@@ -41,7 +45,7 @@ public interface ILoginService
     /// <param name="deviceType">设备类型</param>
     /// <returns>登录成功的 Token</returns>
     public Task<TokenDto> LoginWithOAuthAsync(string provider, string providerId, string account, string name,
-        string avatar, string deviceType);
+        string avatar, string deviceType, bool emailVerified = false);
 
     /// <summary>
     /// 绑定第三方平台账号
@@ -59,6 +63,16 @@ public interface ILoginService
     /// <param name="id">用户 ID</param>
     /// <param name="deviceType">设备类型</param>
     public Task<bool> Logout(string id, string deviceType);
+
+    /// <summary>
+    /// 撤销整条会话，包括其刷新令牌
+    /// </summary>
+    public Task LogoutSessionAsync(string sessionId);
+
+    /// <summary>
+    /// 账号在 xauat 的成员 ID；没有时返回空
+    /// </summary>
+    public Task<string?> FindMemberIdAsync(string accountId);
 
     /// <summary>
     /// 验证当前请求持有的 Token 是否合法且在有效期内 (与 Redis 状态一致)
@@ -107,9 +121,13 @@ public class LoginService(
     SmsConfig smsConfig,
     ILogger<LoginService> logger,
     LuckyVerifyClient? luckyVerify = null,
-    ICaptchaService? captchaService = null) : ILoginService
+    ICaptchaService? captchaService = null,
+    ISessionService? sessions = null,
+    ISchoolEnrollmentStore? enrollments = null,
+    IAccountStore? accounts = null) : ILoginService
 {
     private readonly IConnectionMultiplexer? _redis = redisEnumerable.FirstOrDefault();
+    private LegacyCodeStore Codes => new(_redis ?? throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用"));
 
     public async Task<TokenDto> Login(string account, string password, string deviceType)
     {
@@ -124,28 +142,37 @@ public class LoginService(
 
     /// <inheritdoc/>
     public async Task<TokenDto> LoginWithOAuthAsync(string provider, string providerId, string account, string name,
-        string avatar, string deviceType)
+        string avatar, string deviceType, bool emailVerified = false)
     {
+        var email = account.Contains('@') ? account : null;
+        if (enrollments != null)
+        {
+            var ns = ExternalIdentityModel.NamespaceOf(provider)
+                     ?? throw new BusinessException(ErrorCode.UnsupportedOAuthPlatform, "不支持的第三方平台");
+            var match = await enrollments.MatchAsync(new IdentityProof { ExternalNamespace = ns, ExternalSubject = providerId }, email);
+            if (match.ContactBelongsToExistingAccount) throw NotLinked();
+            var accountId = match.AccountId ?? await EnrollAsync(new IdentityProof
+            {
+                ExternalNamespace = ns, ExternalSubject = providerId, VerifiedEmail = emailVerified ? email : null
+            }, name, Guid.NewGuid().ToString("N"), avatar, Guid.NewGuid().ToString("N"));
+            return await sessions!.IssueSchoolAsync(accountId, XauatSchool.Id, deviceType);
+        }
+
         // 1. 优先通过第三方 ID 查找
         var user = await userService.GetByThirdPartyIdAsync(provider, providerId);
 
-        // 2. 如果没找到，尝试通过邮箱匹配已有账户，或自动注册新账户
+        // 2. 邮箱相同不能证明是同一人：须先登录原账号再显式绑定
         if (user == null)
         {
-            user = await userService.GetByAccountAsync(account);
-            if (user == null)
+            if (await userService.GetByAccountAsync(account) != null) throw NotLinked();
+            user = await userService.CreateAsync(new UserCreateDto
             {
-                // 自动注册新用户
-                var randomPassword = Guid.NewGuid().ToString("N");
-                user = await userService.CreateAsync(new UserCreateDto
-                {
-                    Account = account,
-                    Password = randomPassword,
-                    Name = name,
-                    Role = "User",
-                    Avatar = avatar
-                });
-            }
+                Account = account,
+                Password = Guid.NewGuid().ToString("N"),
+                Name = name,
+                Role = "User",
+                Avatar = avatar
+            });
 
             // 绑定第三方 ID
             await BindThirdPartyAsync(user.Id, provider, providerId);
@@ -165,11 +192,25 @@ public class LoginService(
         return await GenerateTokenForUser(user, deviceType);
     }
 
+    private static AuthException NotLinked() =>
+        new(ErrorCode.OAuthAccountNotLinked, "该邮箱已有账号，请先登录原账号再绑定第三方平台", 409);
+
+    /// <summary>旧入口的首次入校：固定 xauat，与新版入口共用同一准入、建号与审计事务。</summary>
+    private async Task<string> EnrollAsync(IdentityProof proof, string name, string password, string avatar, string requestId) =>
+        (await enrollments!.EnrollAsync(new EnrollmentCommand(XauatSchool.Id, requestId, proof,
+            new NewAccountProfile(name, password.StringToHash(), avatar)))).AccountId;
+
     /// <inheritdoc/>
     public async Task<bool> BindThirdPartyAsync(string userId, string provider, string providerId)
     {
         var userDto = await userService.GetByIdAsync(userId);
         if (userDto == null) return false;
+        if (accounts != null)
+        {
+            await accounts.BindIdentityAsync(userDto.AccountId, ExternalIdentityModel.NamespaceOf(provider)
+                ?? throw new BusinessException(ErrorCode.UnsupportedOAuthPlatform, "不支持的第三方平台"), providerId, null);
+            return true;
+        }
 
         // 检查该第三方 ID 是否已被其他账户绑定
         var existingUser = await userService.GetByThirdPartyIdAsync(provider, providerId);
@@ -211,6 +252,14 @@ public class LoginService(
     public async Task<bool> UnbindThirdPartyAsync(string userId, string provider, string channel, string code)
     {
         await userService.VerifyCurrentUserCodeAsync(userId, code, channel);
+        if (accounts != null)
+        {
+            var user = await userService.GetByIdAsync(userId) ?? throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
+            await accounts.UnbindIdentityAsync(user.AccountId, ExternalIdentityModel.NamespaceOf(provider)
+                ?? throw new BusinessException(ErrorCode.UnsupportedOAuthPlatform, "不支持的第三方平台"), null);
+            return true;
+        }
+
         await userService.ClearThirdPartyBindingAsync(userId, provider);
         return true;
     }
@@ -223,6 +272,9 @@ public class LoginService(
     /// <returns></returns>
     private async Task<TokenDto> GenerateTokenForUser(UserDto user, string deviceType)
     {
+        if (sessions != null)
+            return await sessions.IssueSchoolAsync(user.AccountId, XauatSchool.Id, deviceType, accountVersion: user.SessionVersion);
+
         // 无论如何，每次登录都签发一个具有完整有效期的新 Token
         var token = await jwtService.GetAccessToken(user, deviceType.GetDeviceTypeEnum());
 
@@ -269,6 +321,20 @@ public class LoginService(
         var db = _redis?.GetDatabase();
 
         if (db == null) throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis服务未找到");
+        if (sessions != null)
+        {
+            if (token.Contains('.')) return await sessions.RefreshAsync(token, deviceType, SessionKind.School, XauatSchool.Id);
+
+            // 升级前签发的刷新令牌：令牌自带设备后缀，且只记录账号。原子取出后仅换发 xauat 会话，最多成功一次。
+            if (!token.EndsWith("_" + deviceType.GetDeviceTypeEnum(), StringComparison.Ordinal))
+                throw new AuthException(ErrorCode.RefreshTokenInvalid, "刷新令牌无效或已过期");
+            var legacy = await db.StringGetDeleteAsync(CacheKeys.UserRefreshToken(token));
+            // 升级时所有账号的代次为 1，此类令牌只在升级前签发：代次变化说明此后已改密、认领或停用，令牌随之作废。
+            if (!legacy.HasValue || (accounts != null && (await accounts.FindByIdAsync(legacy.ToString()))?.SessionVersion != 1))
+                throw new AuthException(ErrorCode.RefreshTokenInvalid, "刷新令牌无效或已过期");
+            return await sessions.IssueSchoolAsync(legacy.ToString(), XauatSchool.Id, deviceType, accountVersion: accounts == null ? null : 1);
+        }
+
         var idRedis = await db.StringGetAsync(CacheKeys.UserRefreshToken(token));
         if (!idRedis.HasValue) throw new AuthException(ErrorCode.RefreshTokenInvalid, "刷新令牌无效或已过期");
 
@@ -295,6 +361,14 @@ public class LoginService(
 
         return await db.KeyDeleteAsync(key);
     }
+
+    /// <inheritdoc/>
+    public Task LogoutSessionAsync(string sessionId) => sessions == null
+        ? throw new BusinessException(ErrorCode.CacheUnavailable, "会话服务不可用", 503, null)
+        : sessions.RevokeAsync(sessionId);
+
+    /// <inheritdoc/>
+    public async Task<string?> FindMemberIdAsync(string accountId) => await userService.GetMemberIdAsync(accountId);
 
     /// <inheritdoc/>
     public async Task<bool> ValidateToken(string userId, string token, string deviceType)
@@ -371,7 +445,9 @@ public class LoginService(
         var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
 
         // 3. 存储验证码到 Redis (与 Token 关联)，有效期 15 分钟
-        await db.StringSetAsync(CacheKeys.RegistrationCode(regToken), code, TimeSpan.FromMinutes(15));
+        if (enrollments != null)
+            await Codes.IssueAsync(LegacyCodeStore.Register, regToken, new LegacyCode("", SchoolDigests.NormalizeContact(request.Account)), code, TimeSpan.FromMinutes(15));
+        else await db.StringSetAsync(CacheKeys.RegistrationCode(regToken), code, TimeSpan.FromMinutes(15));
 
         // 4. 发送验证码
 
@@ -431,12 +507,28 @@ public class LoginService(
 
         var valid = luckyVerify?.UsesEmailCode(VerificationScenes.Register, request.Account) == true
             ? await luckyVerify.VerifyEmailCodeAsync(VerificationScenes.Register, request.Account, code, regToken)
-            : await db.StringGetAsync(CacheKeys.RegistrationCode(regToken)) == code;
+            : enrollments != null
+                ? await Codes.ConsumeAsync(LegacyCodeStore.Register, regToken, code, keep: true) != null
+                : await db.StringGetAsync(CacheKeys.RegistrationCode(regToken)) == code;
         if (!valid)
             throw new AuthException(ErrorCode.VerificationCodeInvalid, "验证码无效或已过期");
 
-        // 创建用户并激活
-        var user = await userService.CreateAsync(request);
+        // 创建用户并激活。注册令牌即请求号，重复提交返回同一账号。
+        UserDto user;
+        if (enrollments != null)
+        {
+            var isEmail = request.Account.Contains('@');
+            var accountId = await EnrollAsync(new IdentityProof
+            {
+                VerifiedEmail = isEmail ? request.Account : null, VerifiedPhone = isEmail ? null : request.Account
+            }, request.Name, request.Password, request.Avatar, regToken);
+            user = await userService.GetByAccountAsync(request.Account)
+                   ?? throw new BusinessException(ErrorCode.DataProcessingFailed, $"账号 {accountId} 建立后不可用");
+        }
+        else
+        {
+            user = await userService.CreateAsync(request);
+        }
 
         // 4. 清理 Redis
         await db.KeyDeleteAsync(CacheKeys.PreRegisterData(regToken));
@@ -449,6 +541,7 @@ public class LoginService(
     /// <inheritdoc/>
     public async Task<bool> SendLoginCodeAsync(string account, string? captchaToken = null)
     {
+        account = SchoolDigests.NormalizeContact(account);
         if (_redis == null) throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用");
         var db = _redis.GetDatabase();
 
@@ -463,7 +556,12 @@ public class LoginService(
         var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
 
         // 2. 存储验证码到 Redis，有效期 5 分钟
-        await db.StringSetAsync(CacheKeys.LoginCode(account), code, TimeSpan.FromMinutes(5));
+        if (enrollments != null)
+        {
+            await Codes.ThrottleAsync(LegacyCodeStore.Login, account, (5, TimeSpan.FromMinutes(10)));
+            await Codes.IssueAsync(LegacyCodeStore.Login, account, new LegacyCode("", account), code, TimeSpan.FromMinutes(5));
+        }
+        else await db.StringSetAsync(CacheKeys.LoginCode(account), code, TimeSpan.FromMinutes(5));
 
         // 3. 发送验证码
         if (isEmail)
@@ -506,16 +604,28 @@ public class LoginService(
     /// <inheritdoc/>
     public async Task<TokenDto> LoginByCodeAsync(string account, string code, string deviceType)
     {
+        account = SchoolDigests.NormalizeContact(account);
         if (_redis == null) throw new BusinessException(ErrorCode.CacheOperationFailed, "Redis 服务不可用");
         var db = _redis.GetDatabase();
 
         // 1. 验证验证码
         var valid = luckyVerify?.UsesEmailCode(VerificationScenes.Login, account) == true
             ? await luckyVerify.VerifyEmailCodeAsync(VerificationScenes.Login, account, code, account)
-            : await db.StringGetAsync(CacheKeys.LoginCode(account)) == code;
+            : enrollments != null
+                ? await Codes.ConsumeAsync(LegacyCodeStore.Login, account, code) != null
+                : await db.StringGetAsync(CacheKeys.LoginCode(account)) == code;
         if (!valid)
         {
             throw new AuthException(ErrorCode.VerificationCodeInvalid, "验证码无效或已过期");
+        }
+
+        if (enrollments != null)
+        {
+            var proof = account.Contains('@') ? new IdentityProof { VerifiedEmail = account } : new IdentityProof { VerifiedPhone = account };
+            var match = await enrollments.MatchAsync(proof);
+            var accountId = match.AccountId ?? await EnrollAsync(proof, account.Split('@')[0], Guid.NewGuid().ToString("N"), "",
+                Guid.NewGuid().ToString("N"));
+            return await sessions!.IssueSchoolAsync(accountId, XauatSchool.Id, deviceType);
         }
 
         // 2. 获取用户，如果不存在则注册

@@ -1,3 +1,4 @@
+import { OptimizedImage } from "@/components/ui/optimized-image";
 import { Link, useParams } from "react-router";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
@@ -100,7 +101,8 @@ export default function PublicProfilePage() {
         const [userResponse, postsResponse, commentsResponse] = await Promise.all([
           userService.getPublicProfile(id),
           postService.getUserPosts(id, 1, RECENT_POST_FETCH_SIZE),
-          teacherCommentService.getByUser(id),
+          // 评价可能未开放或对游客不可见，不影响资料与帖子。
+          teacherCommentService.getByUser(id).catch(() => ({ data: [] })),
         ]);
 
         if (cancelled) {
@@ -326,7 +328,7 @@ export default function PublicProfilePage() {
           <div className="-mt-16 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <div className="flex flex-col gap-5 md:flex-row md:items-end">
               <div className="h-32 w-32 overflow-hidden rounded-[2rem] border-4 border-background bg-muted shadow-2xl">
-                <img src={profileAvatar} alt={profile.name} className="h-full w-full object-cover" />
+                <OptimizedImage src={profileAvatar} alt={profile.name} className="h-full w-full object-cover" />
               </div>
 
               <div className="space-y-3">

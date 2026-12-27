@@ -143,6 +143,12 @@ public class CommentCreateDto
     /// </summary>
     [MaxLength(64, ErrorMessage = "父评论ID长度不能超过64位")]
     public string? ParentCommentId { get; set; }
+
+    /// <summary>
+    /// 可选的上传密钥，与发帖一致：关联本次上传的图片，发布成功后自动确认。旧客户端可不传。
+    /// </summary>
+    [MaxLength(64, ErrorMessage = "上传密钥长度不能超过64位")]
+    public string? UploadKey { get; set; }
 }
 
 /// <summary>
@@ -160,6 +166,12 @@ public class CommentUpdateDto
     /// 图片列表
     /// </summary>
     public List<string> Images { get; set; } = [];
+
+    /// <summary>
+    /// 可选的上传密钥，与发帖一致：关联本次上传的图片，发布成功后自动确认。旧客户端可不传。
+    /// </summary>
+    [MaxLength(64, ErrorMessage = "上传密钥长度不能超过64位")]
+    public string? UploadKey { get; set; }
 }
 
 public class UpdateCommentReviewRequest

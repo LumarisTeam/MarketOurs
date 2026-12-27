@@ -108,7 +108,7 @@ cd MarketOurs.WebAPI
 dotnet run
 ```
 
-应用启动时将自动检测并执行任何挂起的数据库迁移操作，并根据环境配置自动初始化管理员用户数据。
+应用只会在空数据库上自动建表并初始化管理员；已有数据库存在挂起迁移时拒绝启动，须使用 `school-migrate` 逐步升级，见 [M1 隔离说明](../../docs/multi-school/m1-isolation.md)。
 
 ### 图片上传存储
 

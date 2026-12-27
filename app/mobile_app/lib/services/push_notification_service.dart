@@ -10,6 +10,8 @@ import 'package:jpush_flutter/jpush_interface.dart';
 
 import '../models/api_response.dart';
 import '../router/app_router.dart';
+import '../school/school_link.dart';
+import '../school/school_scope.dart';
 import 'api_service.dart';
 import 'app_logger.dart';
 
@@ -32,7 +34,6 @@ class PushNotificationService {
   static const String channelName = 'LightHub Notifications';
   static const String channelDescription =
       'For comment replies, trending updates, and system notifications';
-  static const String _tokenEndpoint = '/User/push-token';
 
   final Dio _api = ApiService().dio;
   final FlutterLocalNotificationsPlugin _localNotifications =
@@ -94,25 +95,8 @@ class PushNotificationService {
     }
   }
 
-  Future<void> clearRegisteredToken() async {
-    if (!isSupported) return;
-
-    try {
-      await _updateTokenOnBackend('');
-      _registeredToken = null;
-      AppLogger.info(
-        'PushNotificationService',
-        'Cleared registered push token on logout',
-      );
-    } catch (error, stackTrace) {
-      AppLogger.error(
-        'PushNotificationService',
-        'Failed to clear registered push token',
-        error: error,
-        stackTrace: stackTrace,
-      );
-    }
-  }
+  /// 设备绑定随会话失效；下次登录后须重新绑定。
+  void forgetRegisteredToken() => _registeredToken = null;
 
   Future<void> dispose() async {}
 
@@ -261,9 +245,9 @@ class PushNotificationService {
   }
 
   Future<void> _updateTokenOnBackend(String token) async {
-    final response = await _api.post(
-      _tokenEndpoint,
-      data: {'provider': token.isEmpty ? null : provider, 'token': token},
+    final response = await _api.put(
+      '/v2/s/${SchoolScope.instance.slug}/Notification/device',
+      data: {'provider': provider, 'token': token},
     );
     final apiRes = ApiResponse<Object?>.fromJson(
       response.data as Map<String, dynamic>,
@@ -335,15 +319,9 @@ class PushNotificationService {
     _router?.go(AppRoutePaths.notifications);
   }
 
-  void _navigateFromData(Map<String, dynamic> data) {
-    final targetId = data['targetId']?.toString().trim();
-    if (targetId != null && targetId.isNotEmpty) {
-      _router?.go(buildPostDetailLocation(targetId));
-      return;
-    }
-
-    _router?.go(AppRoutePaths.notifications);
-  }
+  /// 先回到通知所属学校，再由路由按该校会话重新鉴权。
+  void _navigateFromData(Map<String, dynamic> data) =>
+      _router?.go(SchoolLink.fromPush(data).landing);
 
   Map<String, dynamic> _extractPayloadData(Map<dynamic, dynamic> message) {
     final extras = message['extras'];

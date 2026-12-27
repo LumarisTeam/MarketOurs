@@ -1,4 +1,5 @@
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Configs;
@@ -33,6 +34,7 @@ public class EmailVerificationIntegrationTests : IntegrationTestBase
             .Options;
         services.AddSingleton<IDbContextFactory<MarketContext>>(new TestDbContextFactory(options));
         services.AddScoped<IUserRepo, UserRepo>();
+        services.AddSingleton(new HotListConfig { MaxPostAge = TimeSpan.FromDays(30) });
         services.AddScoped<IPostRepo, PostRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
 
@@ -58,6 +60,7 @@ public class EmailVerificationIntegrationTests : IntegrationTestBase
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddScoped<IUserService, UserService>();
 
+        services.AddOfflineLegacyTestDependencies();
         _serviceProvider = services.BuildServiceProvider();
         _userService = _serviceProvider.GetRequiredService<IUserService>();
         _userRepo = _serviceProvider.GetRequiredService<IUserRepo>();
@@ -72,8 +75,8 @@ public class EmailVerificationIntegrationTests : IntegrationTestBase
     [TearDown]
     public async Task TearDown()
     {
-        await _serviceProvider.DisposeAsync();
-        _redis.Dispose();
+        if (_serviceProvider != null) await _serviceProvider.DisposeAsync();
+        _redis?.Dispose();
     }
 
     [Test]
@@ -94,10 +97,11 @@ public class EmailVerificationIntegrationTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task VerifyEmail_InvalidToken_ReturnsFalse()
+    public void VerifyEmail_InvalidToken_ThrowsInvalidToken()
     {
-        var result = await _userService.VerifyEmailAsync("INVALID-TOKEN-XYZ");
-        Assert.That(result, Is.False);
+        var error = Assert.ThrowsAsync<MarketOurs.DataAPI.Exceptions.AuthException>(() =>
+            _userService.VerifyEmailAsync("INVALID-TOKEN-XYZ"));
+        Assert.That(error!.ErrorCode, Is.EqualTo(MarketOurs.DataAPI.Exceptions.ErrorCode.InvalidToken));
     }
 
     [Test]
@@ -114,8 +118,9 @@ public class EmailVerificationIntegrationTests : IntegrationTestBase
         Assert.That(first, Is.True);
 
         // Second use with the same token should fail (key deleted from Redis)
-        var second = await _userService.VerifyEmailAsync(token);
-        Assert.That(second, Is.False);
+        var error = Assert.ThrowsAsync<MarketOurs.DataAPI.Exceptions.AuthException>(() =>
+            _userService.VerifyEmailAsync(token));
+        Assert.That(error!.ErrorCode, Is.EqualTo(MarketOurs.DataAPI.Exceptions.ErrorCode.InvalidToken));
     }
 
     [Test]
@@ -144,7 +149,7 @@ public class EmailVerificationIntegrationTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task SendVerificationEmail_UserWithoutEmail_ReturnsFalse()
+    public async Task SendVerificationEmail_UserWithoutEmail_ThrowsBusinessError()
     {
         // Phone-only user (no email)
         var user = new UserModel
@@ -157,15 +162,19 @@ public class EmailVerificationIntegrationTests : IntegrationTestBase
         };
         await _userRepo.CreateAsync(user);
 
-        var result = await _userService.SendVerificationEmailAsync(user.Id);
-        Assert.That(result, Is.False, "Cannot send verification to user with no email");
+        var error = Assert.ThrowsAsync<MarketOurs.DataAPI.Exceptions.BusinessException>(() =>
+            _userService.SendVerificationEmailAsync(user.Id));
+        Assert.That(error!.ErrorCode, Is.EqualTo(MarketOurs.DataAPI.Exceptions.ErrorCode.ParameterEmpty));
+        Assert.That(_capturedEmailToken, Is.Empty, "Cannot send verification to user with no email");
     }
 
     [Test]
-    public async Task SendVerificationEmail_NonExistentUser_ReturnsFalse()
+    public void SendVerificationEmail_NonExistentUser_ThrowsUserNotFound()
     {
-        var result = await _userService.SendVerificationEmailAsync("non-existent-user-id-xxx");
-        Assert.That(result, Is.False);
+        var error = Assert.ThrowsAsync<MarketOurs.DataAPI.Exceptions.ResourceAccessException>(() =>
+            _userService.SendVerificationEmailAsync("non-existent-user-id-xxx"));
+        Assert.That(error!.ErrorCode, Is.EqualTo(MarketOurs.DataAPI.Exceptions.ErrorCode.UserNotFound));
+        Assert.That(_capturedEmailToken, Is.Empty);
     }
 
     [Test]
@@ -186,6 +195,6 @@ public class EmailVerificationIntegrationTests : IntegrationTestBase
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

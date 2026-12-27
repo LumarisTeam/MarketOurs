@@ -3,8 +3,8 @@ import { LogOut } from "lucide-react"
 import { Sun, Moon } from "lucide"
 import { MorphIcon } from "morphicons/react"
 import { useTheme } from "@/components/theme-provider"
-import { useDispatch, useSelector } from "react-redux"
-import { logout } from "@/stores/authSlice"
+import { useSelector } from "react-redux"
+import { endSession } from "@/services/authSession"
 import type { RootState } from "@/stores"
 import { useTranslation } from "react-i18next"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -24,12 +24,8 @@ interface AdminLayoutProps {
 export function AdminLayout({ children }: AdminLayoutProps) {
   const { t } = useTranslation()
   const { theme, setTheme } = useTheme()
-  const dispatch = useDispatch()
   const user = useSelector((state: RootState) => state.auth.user)
-
-  const handleLogout = () => {
-    dispatch(logout())
-  }
+  const school = useSelector((state: RootState) => state.school.info?.name)
 
   const userInitials = user?.name
     ? user.name.slice(0, 2).toUpperCase()
@@ -69,7 +65,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               {user?.name}
             </span>
             <span className="text-[10px] text-muted-foreground leading-tight">
-              {t("admin.topbar.admin")}
+              {school} · {user?.role === "Admin" ? t("admin.topbar.admin") : t("school.moderator")}
             </span>
           </div>
 
@@ -83,7 +79,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           <Button
             variant="ghost"
             size="icon"
-            onClick={handleLogout}
+            onClick={endSession}
             className="rounded-xl text-muted-foreground hover:text-destructive ml-0.5"
             title={t("nav.logout")}
           >

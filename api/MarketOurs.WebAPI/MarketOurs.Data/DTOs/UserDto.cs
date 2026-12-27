@@ -13,6 +13,18 @@ public class UserDto
     public string Id { get; set; } = string.Empty;
 
     /// <summary>
+    /// 平台账号 ID，仅供服务端内部使用；Id 对旧客户端始终表示校内成员
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string AccountId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 读取时的账号代次，仅供服务端签发会话时核对
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int SessionVersion { get; set; }
+
+    /// <summary>
     /// 电子邮箱
     /// </summary>
     public string Email { get; set; } = string.Empty;
@@ -193,14 +205,21 @@ public class UserUpdateDto
     /// </summary>
     [MaxLength(128, ErrorMessage = "邮箱长度不能超过128位")]
     [EmailAddress(ErrorMessage = "邮箱格式不正确")]
-    public string? Email { get; set; }
+    public string? Email { get; set => field = IgnoreMasked(value); }
 
     /// <summary>
     /// 手机号码
     /// </summary>
     [MaxLength(32, ErrorMessage = "手机号长度不能超过32位")]
     [Phone(ErrorMessage = "手机号格式不正确")]
-    public string? Phone { get; set; }
+    public string? Phone { get; set => field = IgnoreMasked(value); }
+
+    /// <summary>
+    /// GET /User/profile 返回的联系方式已脱敏（含 "****"）。客户端把它原样提交回来时
+    /// 视为未修改，绝不能把脱敏值写入数据库。
+    /// </summary>
+    private static string? IgnoreMasked(string? value) =>
+        value?.Contains("****", StringComparison.Ordinal) == true ? null : value;
 
     /// <summary>
     /// 头像地址

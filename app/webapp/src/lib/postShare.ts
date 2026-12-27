@@ -1,5 +1,7 @@
 import type { PostDto } from "../types";
 import i18n from "./i18n";
+import { schoolSlug } from "../multischool/runtime";
+import { LEGACY_SLUG, schoolPath } from "../multischool/scope";
 
 type ShareOutcome = "shared" | "copied" | "cancelled";
 
@@ -10,7 +12,7 @@ type SharePayload = {
 };
 
 export function buildPostShareUrl(postId: string, origin = window.location.origin) {
-  return new URL(`/post/${postId}`, origin).toString();
+  return new URL(schoolPath(schoolSlug ?? LEGACY_SLUG, `/post/${postId}`), origin).toString();
 }
 
 export function buildPostSharePayload(post: PostDto, origin = window.location.origin): SharePayload {

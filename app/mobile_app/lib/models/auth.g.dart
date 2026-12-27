@@ -61,6 +61,7 @@ ResetPasswordRequest _$ResetPasswordRequestFromJson(
   token: json['token'] as String,
   newPassword: json['newPassword'] as String,
   account: json['account'] as String?,
+  flowId: json['flowId'] as String?,
 );
 
 Map<String, dynamic> _$ResetPasswordRequestToJson(
@@ -69,6 +70,7 @@ Map<String, dynamic> _$ResetPasswordRequestToJson(
   'account': instance.account,
   'token': instance.token,
   'newPassword': instance.newPassword,
+  'flowId': instance.flowId,
 };
 
 VerifyCodeRequest _$VerifyCodeRequestFromJson(Map<String, dynamic> json) =>
@@ -76,22 +78,6 @@ VerifyCodeRequest _$VerifyCodeRequestFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$VerifyCodeRequestToJson(VerifyCodeRequest instance) =>
     <String, dynamic>{'code': instance.code};
-
-UnbindThirdPartyRequest _$UnbindThirdPartyRequestFromJson(
-  Map<String, dynamic> json,
-) => UnbindThirdPartyRequest(
-  provider: json['provider'] as String,
-  channel: json['channel'] as String,
-  code: json['code'] as String,
-);
-
-Map<String, dynamic> _$UnbindThirdPartyRequestToJson(
-  UnbindThirdPartyRequest instance,
-) => <String, dynamic>{
-  'provider': instance.provider,
-  'channel': instance.channel,
-  'code': instance.code,
-};
 
 VerifyRegistrationRequest _$VerifyRegistrationRequestFromJson(
   Map<String, dynamic> json,
@@ -124,6 +110,7 @@ LoginByCodeRequest _$LoginByCodeRequestFromJson(Map<String, dynamic> json) =>
       account: json['account'] as String,
       code: json['code'] as String,
       deviceType: json['deviceType'] as String?,
+      flowId: json['flowId'] as String?,
     );
 
 Map<String, dynamic> _$LoginByCodeRequestToJson(LoginByCodeRequest instance) =>
@@ -131,4 +118,5 @@ Map<String, dynamic> _$LoginByCodeRequestToJson(LoginByCodeRequest instance) =>
       'account': instance.account,
       'code': instance.code,
       'deviceType': instance.deviceType,
+      'flowId': instance.flowId,
     };

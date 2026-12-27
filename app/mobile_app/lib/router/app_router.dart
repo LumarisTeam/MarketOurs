@@ -24,11 +24,23 @@ import '../pages/settings/permissions_screen.dart';
 import '../pages/legal/terms_screen.dart';
 import '../pages/legal/privacy_screen.dart';
 import '../pages/main_shell.dart';
+import '../pages/school/account_center_screen.dart';
+import '../pages/school/join_school_screen.dart';
+import '../pages/school/open_school_screen.dart';
+import '../pages/school/scan_screen.dart';
+import '../pages/school/school_picker_screen.dart';
 import '../providers/auth_provider.dart';
 import '../providers/notification_provider.dart';
+import '../school/school_link.dart';
+import '../school/school_scope.dart';
 
 abstract final class AppRoutePaths {
   static const splash = '/splash';
+  static const schools = '/schools';
+  static const openSchool = openSchoolPath;
+  static const join = '/join';
+  static const scan = '/scan';
+  static const account = '/account';
   static const login = '/login';
   static const loginVerify = '/login/verify';
   static const register = '/register';
@@ -90,10 +102,21 @@ String buildPublicProfileLocation(String userId) {
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
+  // 切校后重建路由时使用指定的落地地址，不再读取系统启动时的旧深链。
+  final pendingLocation = SchoolScope.instance.takePendingLocation();
+  final isRebuilt = SchoolScope.instance.revision > 0;
   return GoRouter(
-    initialLocation: AppRoutePaths.splash,
+    initialLocation: pendingLocation ?? AppRoutePaths.splash,
+    overridePlatformDefaultLocation: isRebuilt,
     refreshListenable: _RouterRefreshNotifier(ref),
     redirect: (context, state) {
+      // 系统深链带有协议与主机，或明确写出学校；都先归到所属学校。
+      if (state.uri.hasScheme || state.uri.path.startsWith('/s/')) {
+        final link = SchoolLink.parse(state.uri);
+        if (link != null) return link.landing;
+        if (state.uri.path.startsWith('/s/')) return AppRoutePaths.schools;
+      }
+
       final authAsync = ref.read(authControllerProvider);
       final path = state.uri.path;
       final isOAuthRoute = path == AppRoutePaths.oauthWebView;
@@ -141,6 +164,30 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutePaths.splash,
         name: AppRouteNames.splash,
         builder: (context, state) => const AuthLoadingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutePaths.schools,
+        builder: (context, state) => const SchoolPickerScreen(),
+      ),
+      GoRoute(
+        path: AppRoutePaths.openSchool,
+        builder: (context, state) => OpenSchoolScreen(
+          slug: state.uri.queryParameters['slug'] ?? legacySchoolSlug,
+          location: state.uri.queryParameters['to'] ?? AppRoutePaths.home,
+          isSupported: !state.uri.queryParameters.containsKey('unsupported'),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutePaths.join,
+        builder: (context, state) => const JoinSchoolScreen(),
+      ),
+      GoRoute(
+        path: AppRoutePaths.scan,
+        builder: (context, state) => const ScanScreen(),
+      ),
+      GoRoute(
+        path: AppRoutePaths.account,
+        builder: (context, state) => const AccountCenterScreen(),
       ),
       GoRoute(
         path: AppRoutePaths.login,
@@ -327,11 +374,20 @@ const _authRoutes = {
   AppRoutePaths.forgotPassword,
   AppRoutePaths.resetPassword,
   AppRoutePaths.oauthWebView,
+  AppRoutePaths.join,
 };
 
 bool _isPublicRoute(String path) {
   // Legal pages are publicly accessible.
   if (path == AppRoutePaths.terms || path == AppRoutePaths.privacy) return true;
+  if (const {
+    AppRoutePaths.schools,
+    AppRoutePaths.openSchool,
+    AppRoutePaths.scan,
+    AppRoutePaths.account,
+  }.contains(path)) {
+    return true;
+  }
   if (path == AppRoutePaths.teacherComments ||
       path == AppRoutePaths.courseComments) {
     return true;

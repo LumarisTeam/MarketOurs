@@ -1,5 +1,6 @@
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DTOs;
 using MarketOurs.Data.DataModels;
 using MarketOurs.DataAPI.Repos;
@@ -42,6 +43,7 @@ public class FullWorkflowIntegrationTests : IntegrationTestBase
             .Options;
         services.AddSingleton<IDbContextFactory<MarketContext>>(new TestDbContextFactory(options));
         services.AddScoped<IUserRepo, UserRepo>();
+        services.AddSingleton(new HotListConfig { MaxPostAge = TimeSpan.FromDays(30) });
         services.AddScoped<IPostRepo, PostRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
 
@@ -90,6 +92,7 @@ public class FullWorkflowIntegrationTests : IntegrationTestBase
         services.AddSingleton<ILoggerFactory, NullLoggerFactory>();
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
 
+        services.AddOfflineLegacyTestDependencies();
         _serviceProvider = services.BuildServiceProvider();
         _likeManager = _serviceProvider.GetRequiredService<ILikeManager>();
         _backgroundService = _serviceProvider.GetRequiredService<LikeSyncBackgroundService>();
@@ -112,10 +115,13 @@ public class FullWorkflowIntegrationTests : IntegrationTestBase
     [TearDown]
     public async Task TearDown()
     {
-        await _backgroundService.StopAsync(CancellationToken.None);
-        _backgroundService.Dispose();
-        await _serviceProvider.DisposeAsync();
-        _redis.Dispose();
+        if (_backgroundService != null)
+        {
+            await _backgroundService.StopAsync(CancellationToken.None);
+            _backgroundService.Dispose();
+        }
+        if (_serviceProvider != null) await _serviceProvider.DisposeAsync();
+        _redis?.Dispose();
     }
 
     [Test]
@@ -133,7 +139,7 @@ public class FullWorkflowIntegrationTests : IntegrationTestBase
 
         // 3. Verify Redis state immediately
         var db = _redis.GetDatabase();
-        var redisLikes = await db.SetLengthAsync(CacheKeys.PostLikes(post.Id));
+        var redisLikes = await db.SetLengthAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostLikes(post.Id));
         Assert.That(redisLikes, Is.EqualTo(1));
 
         // 4. Wait for Background Service to process the queue
@@ -233,7 +239,7 @@ public class FullWorkflowIntegrationTests : IntegrationTestBase
 
         // Verify Redis updated
         var db = _redis.GetDatabase();
-        var redisLikes = await db.SetLengthAsync(CacheKeys.PostLikes(createdPost.Id));
+        var redisLikes = await db.SetLengthAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostLikes(createdPost.Id));
         Assert.That(redisLikes, Is.EqualTo(1), "Redis should show 1 like.");
 
         // Wait for LikeSyncBackgroundService to persist
@@ -253,6 +259,6 @@ public class FullWorkflowIntegrationTests : IntegrationTestBase
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

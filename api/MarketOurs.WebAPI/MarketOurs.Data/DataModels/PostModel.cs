@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using MarketOurs.Data.Schools;
 
 namespace MarketOurs.Data.DataModels;
 
@@ -7,12 +8,17 @@ namespace MarketOurs.Data.DataModels;
 /// 帖子实体模型，对应数据库中的 posts 表
 /// </summary>
 [Table("posts")]
-public class PostModel : DataModel
+public class PostModel : DataModel, ISchoolOwned
 {
     /// <summary>
     /// 主键 ID
     /// </summary>
     [Key] [Required] [MaxLength(64)] public string Id { get; set; } = "";
+
+    /// <summary>
+    /// 所属学校 ID，由当前学校上下文写入且不可更改
+    /// </summary>
+    [Required] [MaxLength(64)] public string SchoolId { get; set; } = "";
 
     /// <summary>
     /// 标题
@@ -45,9 +51,21 @@ public class PostModel : DataModel
     [MaxLength(64)] public string UserId { get; set; } = "";
 
     /// <summary>
-    /// 发布者用户实体
+    /// 发布者的校内成员身份（UserId 即成员 ID）
     /// </summary>
-    public UserModel User { get; set; } = null!;
+    public SchoolMemberModel Member { get; set; } = null!;
+
+    /// <summary>
+    /// 作者的校内资料视图（Id 为成员 ID），不映射到数据库，也不含账号凭据
+    /// </summary>
+    [NotMapped]
+    public UserModel User
+    {
+        get => _author ??= Member?.ToProfileView()!;
+        set => _author = value;
+    }
+
+    private UserModel? _author;
 
     /// <summary>
     /// 可选帖子标签 ID
@@ -67,12 +85,12 @@ public class PostModel : DataModel
     /// <summary>
     /// 点赞的用户列表
     /// </summary>
-    public List<UserModel> LikeUsers { get; set; } = [];
+    public List<SchoolMemberModel> LikeUsers { get; set; } = [];
 
     /// <summary>
     /// 点踩的用户列表
     /// </summary>
-    public List<UserModel> DislikeUsers { get; set; } = [];
+    public List<SchoolMemberModel> DislikeUsers { get; set; } = [];
 
     /// <summary>
     /// 点赞总数 (持久化缓存)
@@ -121,6 +139,12 @@ public class PostModel : DataModel
     /// </summary>
     [MaxLength(64)]
     public string? ReviewedBy { get; set; }
+
+    /// <summary>不落库：本次保存须在同一事务内写入待审事件。</summary>
+    [NotMapped] public bool RequestReview { get; set; }
+
+    /// <summary>不落库：本次保存是审核员的人工决定。</summary>
+    [NotMapped] public bool ManualReview { get; set; }
 
     /// <summary>
     /// 更新实体属性

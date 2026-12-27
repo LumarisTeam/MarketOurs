@@ -2,7 +2,8 @@ using System.Threading.Channels;
 
 namespace MarketOurs.DataAPI.Services.Background;
 
-public record ReviewMessage(string TargetId, ReviewType Type);
+/// <param name="SchoolId">所属学校；缺失的消息会被消费者隔离，不会归入默认学校</param>
+public record ReviewMessage(string TargetId, ReviewType Type, string SchoolId = "");
 
 public enum ReviewType
 {

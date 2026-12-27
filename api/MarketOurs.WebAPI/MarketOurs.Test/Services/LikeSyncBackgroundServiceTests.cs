@@ -1,3 +1,4 @@
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.DataAPI.Repos;
 using MarketOurs.DataAPI.Services.Background;
@@ -58,7 +59,7 @@ public class LikeSyncBackgroundServiceTests
         var user = new UserModel { Id = userId };
         _mockUserRepo.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
 
-        var message = new LikeMessage(TargetType.Post, ActionType.Like, postId, userId);
+        var message = new LikeMessage(TargetType.Post, ActionType.Like, postId, userId, XauatSchool.Id);
         await _queue.EnqueueAsync(message);
 
         using var cts = new CancellationTokenSource();
@@ -83,7 +84,7 @@ public class LikeSyncBackgroundServiceTests
         var user = new UserModel { Id = userId };
         _mockUserRepo.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
 
-        var message = new LikeMessage(TargetType.Post, ActionType.Unlike, postId, userId);
+        var message = new LikeMessage(TargetType.Post, ActionType.Unlike, postId, userId, XauatSchool.Id);
         await _queue.EnqueueAsync(message);
 
         using var cts = new CancellationTokenSource();
@@ -107,7 +108,7 @@ public class LikeSyncBackgroundServiceTests
         var user = new UserModel { Id = userId };
         _mockUserRepo.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
 
-        var message = new LikeMessage(TargetType.Comment, ActionType.Dislike, commentId, userId);
+        var message = new LikeMessage(TargetType.Comment, ActionType.Dislike, commentId, userId, XauatSchool.Id);
         await _queue.EnqueueAsync(message);
 
         using var cts = new CancellationTokenSource();

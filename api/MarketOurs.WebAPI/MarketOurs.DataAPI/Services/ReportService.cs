@@ -1,4 +1,5 @@
 using MarketOurs.Data.DataModels;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Repos;
@@ -15,8 +16,11 @@ public interface IReportService
 
 public class ReportService(
     IReportRepo reportRepo, IUserRepo userRepo, IPostRepo postRepo, ICommentRepo commentRepo,
-    NotificationMessageQueue notificationQueue) : IReportService
+    NotificationMessageQueue notificationQueue, ISchoolContextAccessor? school = null, ISchoolOutbox? outbox = null) : IReportService
 {
+    // 供异步消息标记归属；没有学校上下文时为空，消费者会隔离该消息。
+    private string SchoolId => school?.Current?.SchoolId ?? "";
+
     public async Task<ReportDto> CreateAsync(string reporterUserId, CreateReportRequest request)
     {
         if (request.Reason == ReportReason.Other && string.IsNullOrWhiteSpace(request.Description))
@@ -58,7 +62,9 @@ public class ReportService(
         report.Status = request.Status; report.ReviewedByUserId = reviewerUserId;
         report.ReviewedAt = DateTime.UtcNow; report.ResolutionNote = request.ResolutionNote?.Trim();
         await reportRepo.UpdateAsync(report);
-        notificationQueue.Enqueue(new NotificationMessage {
+        // 启用持久事件时，结果通知已与状态变更同事务保存。
+        if (outbox == null) notificationQueue.Enqueue(new NotificationMessage {
+            SchoolId = SchoolId,
             UserId = report.ReporterUserId, Type = NotificationType.System, TargetId = report.TargetId,
             Title = "举报处理结果", Content = request.Status == ReportStatus.Resolved ? "您提交的举报已处理。" : "您提交的举报已驳回。"
         });
@@ -74,6 +80,6 @@ public class ReportService(
     };
     private async Task<(string, string)> GetPostAsync(string id) { var post = await postRepo.GetReviewedByIdAsync(id) ?? throw new ResourceAccessException(ErrorCode.PostNotFound, "帖子不存在"); return (post.UserId, post.Title); }
     private async Task<(string, string)> GetCommentAsync(string id) { var comment = await commentRepo.GetReviewedByIdAsync(id) ?? throw new ResourceAccessException(ErrorCode.CommentNotFound, "评论不存在"); return (comment.UserId, comment.Content.Length > 120 ? comment.Content[..120] : comment.Content); }
-    private async Task<(string, string)> GetUserAsync(string id) { var user = await userRepo.GetByIdAsync(id) ?? throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在"); if (!user.IsActive) throw new BusinessException(ErrorCode.ReportTargetNotAllowed, "该账号不可举报"); return (user.Id, user.Name); }
+    private async Task<(string, string)> GetUserAsync(string id) { var user = await userRepo.GetByIdAsync(id) ?? throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在"); if (!user.IsActive) throw new BusinessException(ErrorCode.ReportTargetNotAllowed, "该账号不可举报"); return (id, user.Name); }
     private static ReportDto ToDto(ReportModel x) => new() { Id = x.Id, TargetType = x.TargetType, TargetId = x.TargetId, TargetSummary = x.TargetSummary, ReporterUserId = x.ReporterUserId, ReporterName = x.ReporterName, Reason = x.Reason, Description = x.Description, Status = x.Status, ReviewedByUserId = x.ReviewedByUserId, ResolutionNote = x.ResolutionNote, ReviewedAt = x.ReviewedAt, CreatedAt = x.CreatedAt };
 }

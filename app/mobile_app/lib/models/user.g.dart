@@ -73,6 +73,7 @@ UserCreateDto _$UserCreateDtoFromJson(Map<String, dynamic> json) =>
       name: json['name'] as String,
       avatar: json['avatar'] as String?,
       role: json['role'] as String?,
+      captchaToken: json['captchaToken'] as String?,
     );
 
 Map<String, dynamic> _$UserCreateDtoToJson(UserCreateDto instance) =>
@@ -82,6 +83,7 @@ Map<String, dynamic> _$UserCreateDtoToJson(UserCreateDto instance) =>
       'name': instance.name,
       'avatar': instance.avatar,
       'role': instance.role,
+      'captchaToken': instance.captchaToken,
     };
 
 UserUpdateDto _$UserUpdateDtoFromJson(Map<String, dynamic> json) =>

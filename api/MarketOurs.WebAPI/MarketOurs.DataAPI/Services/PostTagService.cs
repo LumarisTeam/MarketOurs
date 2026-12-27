@@ -1,5 +1,7 @@
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
+using MarketOurs.Data.Schools;
+using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Repos;
 using Microsoft.Extensions.Caching.Memory;
@@ -18,10 +20,10 @@ public interface IPostTagService
     void InvalidateCache();
 }
 
-public class PostTagService(IPostTagRepo postTagRepo, IMemoryCache memoryCache) : IPostTagService
+public class PostTagService(IPostTagRepo postTagRepo, IMemoryCache memoryCache, ISchoolContextAccessor? school = null) : IPostTagService
 {
-    private const string ActiveCacheKey = "post_tags_active";
-    private const string AllCacheKey = "post_tags_all";
+    private string ActiveCacheKey => SchoolKeys.For(school).TagsActive();
+    private string AllCacheKey => SchoolKeys.For(school).TagsAll();
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
 
     public async Task<List<PostTagDto>> GetActiveAsync()

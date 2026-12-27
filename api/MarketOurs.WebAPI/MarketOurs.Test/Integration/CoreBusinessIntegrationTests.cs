@@ -1,4 +1,6 @@
+using MarketOurs.DataAPI.Configs;
 using MarketOurs.Data;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Repos;
@@ -34,6 +36,7 @@ public class CoreBusinessIntegrationTests : IntegrationTestBase
             .Options;
         services.AddSingleton<IDbContextFactory<MarketContext>>(new TestDbContextFactory(options));
         services.AddScoped<IUserRepo, UserRepo>();
+        services.AddSingleton(new HotListConfig { MaxPostAge = TimeSpan.FromDays(30) });
         services.AddScoped<IPostRepo, PostRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
 
@@ -59,6 +62,7 @@ public class CoreBusinessIntegrationTests : IntegrationTestBase
         services.AddSingleton<ILoggerFactory, NullLoggerFactory>();
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
 
+        services.AddOfflineLegacyTestDependencies();
         _serviceProvider = services.BuildServiceProvider();
         _postService = _serviceProvider.GetRequiredService<IPostService>();
         _commentService = _serviceProvider.GetRequiredService<ICommentService>();
@@ -76,8 +80,8 @@ public class CoreBusinessIntegrationTests : IntegrationTestBase
     [TearDown]
     public async Task TearDown()
     {
-        await _serviceProvider.DisposeAsync();
-        _redis.Dispose();
+        if (_serviceProvider != null) await _serviceProvider.DisposeAsync();
+        _redis?.Dispose();
     }
 
     [Test]
@@ -91,11 +95,13 @@ public class CoreBusinessIntegrationTests : IntegrationTestBase
         var createDto = new PostCreateDto { Title = "Real Title", Content = "Real Content", UserId = user.Id };
         var postDto = await _postService.CreateAsync(createDto);
         Assert.That(postDto.Id, Is.Not.Null);
+        await _postService.UpdateReviewAsync(postDto.Id, true, user.Id);
 
         // 3. Update Post
         var updateDto = new PostUpdateDto { Title = "Updated Title", Content = "Updated Content" };
         var updatedDto = await _postService.UpdateAsync(postDto.Id, updateDto);
         Assert.That(updatedDto!.Title, Is.EqualTo("Updated Title"));
+        await _postService.UpdateReviewAsync(postDto.Id, true, user.Id);
 
         // 4. Get All and verify
         var allPosts = await _postService.GetAllAsync(new PaginationParams());
@@ -114,18 +120,20 @@ public class CoreBusinessIntegrationTests : IntegrationTestBase
         // 1. Setup User and Post
         var user = new UserModel { Name = "User", Email = "u@test.com", Password = "p" };
         await _userRepo.CreateAsync(user);
-        var post = new PostModel { Title = "T", Content = "C", UserId = user.Id };
+        var post = new PostModel { Title = "T", Content = "C", UserId = user.Id, IsReview = true };
         await _postRepo.CreateAsync(post);
 
         // 2. Create Root Comment
         var rootDto = new CommentCreateDto { PostId = post.Id, UserId = user.Id, Content = "Root Comment" };
         var rootResult = await _commentService.CreateAsync(rootDto);
         Assert.That(rootResult.Id, Is.Not.Null);
+        await _commentService.UpdateReviewAsync(rootResult.Id, true, user.Id);
 
         // 3. Create Reply
         var replyDto = new CommentCreateDto { PostId = post.Id, UserId = user.Id, Content = "Reply", ParentCommentId = rootResult.Id };
         var replyResult = await _commentService.CreateAsync(replyDto);
         Assert.That(replyResult.ParentCommentId, Is.EqualTo(rootResult.Id));
+        await _commentService.UpdateReviewAsync(replyResult.Id, true, user.Id);
 
         // 4. Verify in DB via GetAll (hierarchical fetch if supported by service)
         var allComments = await _commentService.GetAllAsync(new PaginationParams());
@@ -147,24 +155,23 @@ public class CoreBusinessIntegrationTests : IntegrationTestBase
         // 1. Setup Post
         var user = new UserModel { Name = "U", Email = "u@t.com", Password = "p" };
         await _userRepo.CreateAsync(user);
-        var post = new PostModel { Title = "T", Content = "C", UserId = user.Id };
+        var post = new PostModel { Title = "T", Content = "C", UserId = user.Id, IsReview = true };
         await _postRepo.CreateAsync(post);
 
-        // 2. Act: GetByIdAsync usually increments watch count in this project's logic
-        await _postService.GetByIdAsync(post.Id);
-        await _postService.GetByIdAsync(post.Id);
+        // The current service has an explicit watch increment entry point.
+        await _postService.IncrementWatchAsync(post.Id);
+        await _postService.IncrementWatchAsync(post.Id);
 
         // 3. Assert: Verify watch count in Redis via service GetAll (which aggregates from Redis)
         var all = await _postService.GetAllAsync(new PaginationParams());
         var p = all.Items.First(x => x.Id == post.Id);
         
-        // Note: The actual increment logic depends on PostService implementation. 
-        // Based on PostServiceTests, it reads from Redis.
-        Assert.That(p.Watch, Is.GreaterThanOrEqualTo(0));
+        Assert.That(p.Watch, Is.EqualTo(2));
+        Assert.That((long)await _redis.GetDatabase().StringGetAsync(SchoolKeys.For(MarketOurs.Data.Schools.XauatSchool.Id).PostWatch(post.Id)), Is.EqualTo(2));
     }
 
     private class TestDbContextFactory(DbContextOptions<MarketContext> options) : IDbContextFactory<MarketContext>
     {
-        public MarketContext CreateDbContext() => new MarketContext(options);
+        public MarketContext CreateDbContext() => new MarketContext(options).Bind(SchoolContext.LegacyXauat);
     }
 }

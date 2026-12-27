@@ -1,5 +1,7 @@
+using MarketOurs.DataAPI.Services.Accounts;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.Data.DataModels;
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Repos;
@@ -79,8 +81,16 @@ public class CommentService(
     ILogger<CommentService> logger,
     IIpLocationService ipLocationService,
     IHttpContextAccessor httpContextAccessor,
-    ReviewMessageQueue? reviewQueue = null) : ICommentService
+    ReviewMessageQueue? reviewQueue = null,
+    UploadKeyService? uploadKeyService = null,
+    ISchoolContextAccessor? school = null,
+    ISchoolFeatureReader? features = null,
+    ISchoolOutbox? outbox = null) : ICommentService
 {
+    // 供异步消息标记归属；没有学校上下文时为空，消费者会隔离该消息。
+    private string SchoolId => school?.Current?.SchoolId ?? "";
+    private SchoolKeys Keys => SchoolKeys.For(school);
+    private const int MaxCommentImages = 3;
     private static readonly TimeSpan LocalCacheTtl = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan DistCacheTtl = TimeSpan.FromMinutes(10);
 
@@ -118,13 +128,20 @@ public class CommentService(
 
     public async Task<CommentDto?> GetByIdAsync(string id)
     {
-        var memKey = CacheKeys.CommentMem(id);
+        if (school != null)
+        {
+            // 评论没有可廉价复核的版本，直接读取数据库，撤审与停校在所有实例立即生效。
+            var current = await commentRepo.GetByIdAsync(id);
+            return current == null ? null : await FillDynamicData(MapToDto(current));
+        }
+
+        var memKey = Keys.CommentMem(id);
         if (memoryCache.TryGetValue<CommentDto>(memKey, out var memDto) && memDto != null)
         {
             return await FillDynamicData(memDto);
         }
 
-        var distKey = CacheKeys.CommentDist(id);
+        var distKey = Keys.CommentDist(id);
         CommentDto? dto = null;
 
         try
@@ -189,6 +206,11 @@ public class CommentService(
             {
                 throw new ResourceAccessException(ErrorCode.ParentCommentNotFound, "要回复的评论不存在");
             }
+
+            if (parentComment.PostId != createDto.PostId)
+            {
+                throw new ResourceAccessException(ErrorCode.ParentCommentNotFound, "要回复的评论不属于该帖子");
+            }
         }
 
         // 获取客户端 IP 属地（必须在创建实体时立即获取，不能在异步审核后获取）
@@ -205,10 +227,11 @@ public class CommentService(
             logger.LogWarning(ex, "Failed to get IP location for comment creation");
         }
 
+        var reviewRequired = features == null || (await features.GetAsync()).PostReviewRequired;
         var comment = new CommentModel
         {
             Content = createDto.Content.Trim(),
-            Images = NormalizeImages(createDto.Images),
+            Images = await ClaimImagesAsync(createDto.UploadKey, NormalizeImages(createDto.Images), []),
             UserId = createDto.UserId,
             PostId = createDto.PostId,
             ParentCommentId = createDto.ParentCommentId,
@@ -217,20 +240,22 @@ public class CommentService(
             Likes = 0,
             Dislikes = 0,
             IpLocation = ipLocation,
-            IsReview = false
+            IsReview = !reviewRequired,
+            RequestReview = reviewRequired
         };
 
         await commentRepo.CreateAsync(comment);
-        if (reviewQueue != null)
+        await CompleteImagesAsync(createDto.UploadKey, comment.Images);
+        if (reviewQueue != null && reviewRequired)
         {
-            await reviewQueue.EnqueueAsync(new ReviewMessage(comment.Id, ReviewType.Comment));
+            await reviewQueue.EnqueueAsync(new ReviewMessage(comment.Id, ReviewType.Comment, SchoolId));
         }
 
         // 清除该贴子的评论列表缓存（如果有）
         InvalidateCommentListCache(comment.PostId);
 
-        // 推送通知逻辑
-        try
+        // 推送通知逻辑。启用持久事件时改为在评论公开的同一事务内产生，未过审的内容不会提前发给他人。
+        if (outbox == null) try
         {
             var commenter = user;
             if (string.IsNullOrEmpty(comment.ParentCommentId))
@@ -240,6 +265,7 @@ public class CommentService(
                 {
                     notificationQueue.Enqueue(new NotificationMessage
                     {
+                        SchoolId = SchoolId,
                         UserId = post.UserId,
                         Title = "你的帖子收到了新评论",
                         Content =
@@ -258,6 +284,7 @@ public class CommentService(
                 {
                     notificationQueue.Enqueue(new NotificationMessage
                     {
+                        SchoolId = SchoolId,
                         UserId = parentComment.UserId,
                         Title = "你的评论收到了回复",
                         Content =
@@ -274,7 +301,8 @@ public class CommentService(
             logger.LogWarning(ex, "Failed to enqueue notification for comment creation");
         }
 
-        comment.User = user;
+        // 作者卡片使用校内成员 ID，与 comment.UserId 一致。
+        comment.User = new UserModel { Id = comment.UserId, Name = user.Name, Avatar = user.Avatar };
         return MapToDto(comment);
     }
 
@@ -289,14 +317,17 @@ public class CommentService(
         if (comment == null) throw new ResourceAccessException(ErrorCode.CommentNotFound, "评论不存在");
 
         comment.Content = updateDto.Content.Trim();
-        comment.Images = NormalizeImages(updateDto.Images);
+        comment.Images = await ClaimImagesAsync(updateDto.UploadKey, NormalizeImages(updateDto.Images), comment.Images);
         comment.UpdatedAt = DateTime.UtcNow;
-        comment.IsReview = isAdmin;
+        var reviewRequired = !isAdmin && (features == null || (await features.GetAsync()).PostReviewRequired);
+        comment.IsReview = !reviewRequired;
+        comment.RequestReview = reviewRequired;
 
         await commentRepo.UpdateAsync(comment);
-        if (reviewQueue != null && !isAdmin)
+        await CompleteImagesAsync(updateDto.UploadKey, comment.Images);
+        if (reviewQueue != null && reviewRequired)
         {
-            await reviewQueue.EnqueueAsync(new ReviewMessage(comment.Id, ReviewType.Comment));
+            await reviewQueue.EnqueueAsync(new ReviewMessage(comment.Id, ReviewType.Comment, SchoolId));
         }
 
         InvalidateCache(id, comment.PostId);
@@ -318,6 +349,7 @@ public class CommentService(
         var comment = await commentRepo.GetByIdAsync(id);
         if (comment == null) throw new ResourceAccessException(ErrorCode.CommentNotFound, "评论不存在");
 
+        comment.ManualReview = true;
         comment.IsReview = isReview;
         comment.UpdatedAt = DateTime.UtcNow;
         comment.ReviewedOn = DateTime.UtcNow;
@@ -348,15 +380,15 @@ public class CommentService(
 
     private void InvalidateCache(string id, string postId)
     {
-        memoryCache.Remove(CacheKeys.CommentMem(id));
-        _ = distributedCache.RemoveAsync(CacheKeys.CommentDist(id));
+        memoryCache.Remove(Keys.CommentMem(id));
+        _ = distributedCache.RemoveAsync(Keys.CommentDist(id));
         InvalidateCommentListCache(postId);
     }
 
     private void InvalidateCommentListCache(string postId)
     {
         // 如果有针对贴子的评论列表缓存，在此清除
-        memoryCache.Remove(CacheKeys.PostComments(postId));
+        memoryCache.Remove(Keys.PostComments(postId));
     }
 
     public static CommentDto MapToDto(CommentModel comment)
@@ -388,6 +420,28 @@ public class CommentService(
             PostId = comment.PostId,
             ParentCommentId = comment.ParentCommentId
         };
+    }
+
+    /// <summary>
+    /// 合并上传密钥关联的文件并在写库前认领新增图片，返回最终图片列表。
+    /// 不提交密钥的旧客户端按图片 URL 认领，同样不会被清理。
+    /// </summary>
+    private async Task<List<string>> ClaimImagesAsync(string? uploadKey, List<string> images, List<string> published)
+    {
+        if (uploadKeyService == null || (string.IsNullOrWhiteSpace(uploadKey) && images.Count == 0)) return images;
+
+        var merged = images
+            .Concat((await uploadKeyService.GetTrackedFilesAsync(uploadKey)).Except(images, StringComparer.Ordinal)
+                .Take(Math.Max(0, MaxCommentImages - images.Count)))
+            .ToList();
+        await uploadKeyService.ClaimAsync(merged.Except(published, StringComparer.Ordinal));
+        return merged;
+    }
+
+    private async Task CompleteImagesAsync(string? uploadKey, List<string> images)
+    {
+        if (uploadKeyService == null || (string.IsNullOrWhiteSpace(uploadKey) && images.Count == 0)) return;
+        await uploadKeyService.CompleteAsync(uploadKey, images);
     }
 
     private static List<string> NormalizeImages(IEnumerable<string>? images)

@@ -1,3 +1,4 @@
+using MarketOurs.Data.Schools;
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.DTOs;
 using MarketOurs.DataAPI.Repos;
@@ -26,6 +27,7 @@ public class NotificationSyncBackgroundServiceTests
 
         fixture.Queue.Enqueue(new NotificationMessage
         {
+            SchoolId = XauatSchool.Id,
             UserId = "user_1",
             Title = "标题",
             Content = "内容",
@@ -65,6 +67,7 @@ public class NotificationSyncBackgroundServiceTests
 
         fixture.Queue.Enqueue(new NotificationMessage
         {
+            SchoolId = XauatSchool.Id,
             UserId = "user_1",
             Title = "标题",
             Content = "内容",
@@ -97,6 +100,7 @@ public class NotificationSyncBackgroundServiceTests
 
         fixture.Queue.Enqueue(new NotificationMessage
         {
+            SchoolId = XauatSchool.Id,
             UserId = "user_1",
             Title = "系统标题",
             Content = "系统内容",
@@ -132,6 +136,7 @@ public class NotificationSyncBackgroundServiceTests
 
         fixture.Queue.Enqueue(new NotificationMessage
         {
+            SchoolId = XauatSchool.Id,
             UserId = "user_1",
             Title = "🔥 今日校园热榜",
             Content = "热榜内容",
@@ -167,6 +172,7 @@ public class NotificationSyncBackgroundServiceTests
 
         fixture.Queue.Enqueue(new NotificationMessage
         {
+            SchoolId = XauatSchool.Id,
             UserId = "user_1",
             Title = "标题",
             Content = "内容",

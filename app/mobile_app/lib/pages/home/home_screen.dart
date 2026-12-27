@@ -14,10 +14,13 @@ import '../../providers/auth_provider.dart';
 import '../../providers/home_tab_provider.dart';
 import '../../providers/post_feed_provider.dart';
 import '../../router/app_router.dart';
+import '../../school/school_scope.dart';
+import '../../school/school_service.dart';
 import '../../services/error_messages.dart';
 import '../../ui/app_responsive.dart';
 import '../../ui/app_slivers.dart';
 import 'widgets/home_tab_bar.dart';
+import '../school/school_switch_tile.dart';
 
 /// Home page with Zhihu-style top tabs: 最新, 热榜 and one tab per active tag.
 ///
@@ -201,7 +204,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         HomeTab.tag(tagId: entry.key, tagName: entry.value),
     ]..sort((a, b) => (a.tagName ?? '').compareTo(b.tagName ?? ''));
 
-    return [const HomeTab.latest(), const HomeTab.hot(), ...tagTabs];
+    final hotList =
+        ref.watch(currentSchoolProvider).asData?.value.hotList ??
+        SchoolScope.instance.slug == legacySchoolSlug;
+    return [
+      const HomeTab.latest(),
+      if (hotList) const HomeTab.hot(),
+      ...tagTabs,
+    ];
   }
 
   @override
@@ -296,6 +306,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       ),
       slivers: [
+        SliverToBoxAdapter(
+          child: AppResponsiveCenter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                McSpacing.md,
+                McSpacing.sm,
+                McSpacing.md,
+                0,
+              ),
+              child: const SchoolSwitchTile(),
+            ),
+          ),
+        ),
         if (!selected.isHot)
           SliverToBoxAdapter(
             child: AppResponsiveCenter(

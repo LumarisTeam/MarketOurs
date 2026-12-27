@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +14,8 @@ import '../../components/post_tag_selector.dart';
 import '../../models/post.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/post_feed_provider.dart';
+import '../../school/school_drafts.dart';
+import '../../school/school_strings.dart';
 import '../../services/error_messages.dart';
 import '../../router/app_router.dart';
 import '../../services/file_service.dart';
@@ -42,6 +46,16 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
   void initState() {
     super.initState();
     _loadTags();
+    unawaited(_restoreDraft());
+  }
+
+  /// 文字草稿按学校与成员保存，发布或登出后删除。
+  Future<void> _restoreDraft() async {
+    final user = ref.read(authControllerProvider).asData?.value.user;
+    if (user == null) return;
+    final drafts = SchoolDrafts(user.id);
+    await drafts.attach('post-title', _titleController);
+    await drafts.attach('post-content', _contentController);
   }
 
   @override
@@ -180,9 +194,13 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
         );
       }
 
+      _titleController.clear();
+      _contentController.clear();
       await McFeedback.showSuccess(
         context,
-        message: AppLocalizations.of(context).postCreated,
+        message: post.isReview == false
+            ? SchoolStrings.of(context).postPending
+            : AppLocalizations.of(context).postCreated,
       );
       if (!mounted) return;
       context.pushReplacement(buildPostDetailLocation(post.id));

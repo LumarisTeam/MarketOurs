@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
+import '../school/school_image.dart';
 import 'app_network_image.dart';
 
 class AppAvatar extends StatelessWidget {
@@ -34,7 +35,10 @@ class AppAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final borderRadius = radius ?? (isCircle ? size / 2 : McRadii.md);
     final avatarUrl = url?.trim();
-    final hasImage = avatarUrl != null && avatarUrl.isNotEmpty;
+    final hasImage =
+        avatarUrl != null &&
+        avatarUrl.isNotEmpty &&
+        !isMemberSeededAvatar(avatarUrl);
     final resolvedBg = context.mc.secondary;
 
     Widget? imageWidget;

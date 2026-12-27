@@ -1,9 +1,12 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using MarketOurs.Data.DTOs;
+using MarketOurs.Data.Schools;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Services;
+using MarketOurs.DataAPI.Services.Accounts;
+using MarketOurs.WebAPI.Schools;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -17,7 +20,8 @@ namespace MarketOurs.WebAPI.Controllers;
 [ApiController]
 [Route("[controller]")]
 public class AuthController(ILoginService loginService, IUserService userService, ICaptchaService captchaService,
-    LuckyVerifyClient luckyVerify, ILogger<AuthController> logger, ExternalOAuthConfig? externalOAuthConfig = null)
+    LuckyVerifyClient luckyVerify, ILogger<AuthController> logger, ExternalOAuthConfig? externalOAuthConfig = null,
+    IOAuthStateStore? oauthStates = null, ISessionService? sessions = null)
     : ControllerBase
 {
     /// <summary>
@@ -134,6 +138,12 @@ public class AuthController(ILoginService loginService, IUserService userService
     {
         var userId = this.GetRequiredUserId();
         logger.LogInformation("用户注销: {UserId}, 设备类型: {DeviceType}", userId, deviceType);
+        if (User.FindFirstValue(SessionClaims.SessionId) is { } sessionId)
+        {
+            await loginService.LogoutSessionAsync(sessionId);
+            return ApiResponse.Success("注销成功");
+        }
+
         var result = await loginService.Logout(userId, deviceType);
         if (!result) throw new BusinessException(ErrorCode.OperationFailed, "注销失败");
         return ApiResponse.Success("注销成功");
@@ -165,7 +175,9 @@ public class AuthController(ILoginService loginService, IUserService userService
     [AllowAnonymous]
     public async Task<ApiResponse> VerifyEmail([FromQuery] string token, string code)
     {
-        await userService.VerifyEmailAsync(code);
+        // 带会话时只核对本人的验证码；匿名旧链接按验证码查找，次数限制更严。
+        if (this.GetOptionalUserId() is { } userId) await userService.VerifyCurrentUserCodeAsync(userId, code, "email");
+        else await userService.VerifyEmailAsync(code);
         return ApiResponse.Success("邮箱验证成功，账号已激活");
     }
 
@@ -179,7 +191,8 @@ public class AuthController(ILoginService loginService, IUserService userService
     [AllowAnonymous]
     public async Task<ApiResponse> VerifyPhone([FromQuery] string token, string code)
     {
-        await userService.VerifyPhoneCodeAsync(code);
+        if (this.GetOptionalUserId() is { } userId) await userService.VerifyCurrentUserCodeAsync(userId, code, "phone");
+        else await userService.VerifyPhoneCodeAsync(code);
         return ApiResponse.Success("手机号验证成功，账号已激活");
     }
 
@@ -195,7 +208,7 @@ public class AuthController(ILoginService loginService, IUserService userService
         if (!luckyVerify.UsesEmailCode(VerificationScenes.PasswordReset, request.Account))
             await ValidateCaptchaAsync(request.CaptchaToken);
         await userService.ForgotPasswordAsync(request.Account, request.CaptchaToken);
-        return ApiResponse.Success("重置密码验证码已发送至您的邮箱或手机");
+        return ApiResponse.Success("如果该账号可接收重置验证码，请查收邮件或短信");
     }
 
     /// <summary>
@@ -221,22 +234,24 @@ public class AuthController(ILoginService loginService, IUserService userService
     public async Task<ApiResponse> ResendVerification([FromBody] ForgotPasswordRequest request)
     {
         var user = await userService.GetByAccountAsync(request.Account);
-        if (user == null) throw new ResourceAccessException(ErrorCode.UserNotFound, "用户不存在");
-        if (user.IsActive) throw new BusinessException(ErrorCode.InvalidStatusForOperation, "账号已激活");
-
-        if (!string.IsNullOrEmpty(user.Email) && request.Account.Contains('@'))
+        // Do not disclose account existence, activation state or contact channel.
+        if (user is { IsActive: false })
         {
-            await userService.SendVerificationEmailAsync(user.Id);
-            return ApiResponse.Success("激活邮件已重新发送");
+            try
+            {
+                if (!string.IsNullOrEmpty(user.Email) && request.Account.Contains('@'))
+                    await userService.SendVerificationEmailAsync(user.Id);
+                else if (!string.IsNullOrEmpty(user.Phone))
+                    await userService.SendPhoneVerificationCodeAsync(user.Id);
+            }
+            catch (BusinessException ex) when (ex.HttpStatusCode == 429)
+            {
+                // 只有存在的账号会被限频，对外仍给出相同答复。
+                logger.LogWarning("Verification resend was throttled");
+            }
         }
 
-        if (!string.IsNullOrEmpty(user.Phone))
-        {
-            await userService.SendPhoneVerificationCodeAsync(user.Id);
-            return ApiResponse.Success("激活短信已重新发送");
-        }
-
-        throw new BusinessException(ErrorCode.OperationFailed, "无法发送验证码");
+        return ApiResponse.Success("如果该账号需要激活，请查收验证邮件或短信");
     }
 
     /// <summary>
@@ -341,18 +356,7 @@ public class AuthController(ILoginService loginService, IUserService userService
         return ApiResponse<string>.Success(captchaToken, "验证成功");
     }
 
-    private static bool IsAllowedReturnUrl(string? url)
-    {
-        if (string.IsNullOrWhiteSpace(url)) return false;
-        if (url.StartsWith('/') && !url.StartsWith("//")) return true;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
-        if (string.Equals(uri.Scheme, "marketours", StringComparison.OrdinalIgnoreCase)) return true;
-        if (uri.Scheme is not ("http" or "https")) return false;
-        return uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-               uri.Host.EndsWith(".zeabur.app", StringComparison.OrdinalIgnoreCase) ||
-               uri.Host.EndsWith(".xauat.site", StringComparison.OrdinalIgnoreCase) ||
-               uri.Host.EndsWith(".luckyfishes.site", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsAllowedReturnUrl(string? url) => ExternalAuthFlow.IsAllowedReturnUrl(url);
 
     /// <summary>
     /// 获取当前后端已启用的第三方登录平台列表（按配置顺序返回）
@@ -387,7 +391,7 @@ public class AuthController(ILoginService loginService, IUserService userService
     [AllowAnonymous]
     public async Task<IActionResult> ExternalLogin([FromServices] IAuthenticationSchemeProvider schemeProvider,
         [FromQuery] string provider, [FromQuery] string returnUrl = "/", [FromQuery] string purpose = "login",
-        [FromQuery] string deviceType = "Web")
+        [FromQuery] string deviceType = "Web", [FromQuery] string? codeChallenge = null)
     {
         if (!IsAllowedReturnUrl(returnUrl))
         {
@@ -416,6 +420,18 @@ public class AuthController(ILoginService loginService, IUserService userService
                 $"provider={provider}");
         }
 
+        if (oauthStates != null)
+        {
+            // 旧入口与新版使用同一流程：回跳只带一次性代码，登录或绑定都须由发起方提交校验值完成；令牌不再进入地址。
+            var binding = purpose == OAuthState.Bind;
+            var (accountId, sessionId) = binding ? (User.FindFirstValue("sub"), User.FindFirstValue(SessionClaims.SessionId)) : (null, null);
+            if (binding && (accountId == null || sessionId == null)) throw new AuthException(ErrorCode.Unauthorized, "请先登录");
+            ExternalAuthFlow.RequireChallenge(codeChallenge);
+            await HttpContext.SignOutAsync(ExternalAuthFlow.CookieScheme);
+            var login = await oauthStates.CreateAsync(new OAuthState(XauatSchool.Id, binding ? OAuthState.Bind : OAuthState.Login, scheme.Name, returnUrl, deviceType, accountId, sessionId, codeChallenge));
+            return Challenge(ExternalAuthFlow.Properties(login, scheme.Name, returnUrl), scheme.Name);
+        }
+
         // 发起新一轮第三方认证前清理可能残留的旧 OAuth2 Cookie，防止跨账号或跨平台串号
         await HttpContext.SignOutAsync("OAuth2");
 
@@ -428,6 +444,7 @@ public class AuthController(ILoginService loginService, IUserService userService
             MaxAge = TimeSpan.FromMinutes(15)
         });
 
+        purpose = purpose == OAuthState.Bind ? OAuthState.Bind : OAuthState.Login;
         var redirectUrl = Url.Action(nameof(ExternalLoginCallback), "Auth", new { returnUrl, deviceType });
         var properties = new AuthenticationProperties
         {
@@ -502,6 +519,15 @@ public class AuthController(ILoginService loginService, IUserService userService
                 ? authScheme
                 : "Unknown";
 
+        var emailVerified = ExternalAuthFlow.IsEmailVerified(provider, result.Principal);
+        if (oauthStates != null)
+        {
+            // 新流程全部回到 /v2/auth/external-callback；此地址不再登录或写入绑定。
+            Response.Cookies.Delete("mo_oauth_return");
+            await HttpContext.SignOutAsync("OAuth2");
+            return Redirect(AppendQuery("/", $"error={Uri.EscapeDataString("授权状态无效、已过期或已使用")}&errorCode={ErrorCode.OAuthCodeInvalid}"));
+        }
+
         var providerQuery = $"provider={Uri.EscapeDataString(provider)}";
         var providerId = result.Principal.FindFirstValue(ClaimTypes.NameIdentifier);
         var email = result.Principal.FindFirstValue(ClaimTypes.Email);
@@ -543,7 +569,7 @@ public class AuthController(ILoginService loginService, IUserService userService
 
             var token = await loginService.LoginWithOAuthAsync(provider, providerId, email ?? phone, name ?? "User",
                 avatar,
-                deviceType);
+                deviceType, emailVerified);
 
             return Redirect(AppendQuery(returnUrl,
                 $"accessToken={Uri.EscapeDataString(token.AccessToken)}&refreshToken={Uri.EscapeDataString(token.RefreshToken)}&{providerQuery}"));

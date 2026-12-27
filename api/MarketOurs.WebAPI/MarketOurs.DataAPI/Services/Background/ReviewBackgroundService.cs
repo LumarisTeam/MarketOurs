@@ -2,6 +2,7 @@ using MarketOurs.Data.DataModels;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Repos;
 using MarketOurs.DataAPI.Services;
+using MarketOurs.DataAPI.Services.Accounts;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,7 +27,7 @@ public class ReviewBackgroundService(
         {
             try
             {
-                using var scope = scopeFactory.CreateScope();
+                using var scope = scopeFactory.CreateSchoolScope(message.SchoolId);
                 var reviewService = scope.ServiceProvider.GetRequiredService<IReviewService>();
 
                 string messageStr;
@@ -82,6 +83,13 @@ public class ReviewBackgroundService(
                     }
                     case ReviewType.TeacherComment:
                     {
+                        if (scope.ServiceProvider.GetService<ISchoolFeatureReader>() is { } features &&
+                            !(await features.GetAsync()).TeacherReviews)
+                        {
+                            logger.LogInformation("Teacher reviews are disabled for school {SchoolId}; message skipped", message.SchoolId);
+                            continue;
+                        }
+
                         var teacherCommentRepo = scope.ServiceProvider.GetRequiredService<ITeacherCommentRepo>();
                         var teacherComment = await teacherCommentRepo.GetByKeyAsync(message.TargetId);
                         if (teacherComment == null)
@@ -114,20 +122,16 @@ public class ReviewBackgroundService(
                 {
                     var postRepo = scope.ServiceProvider.GetRequiredService<IPostRepo>();
                     await postRepo.SetReviewStatusAsync(message.TargetId, isApproved, isApproved ? null : reviewResult);
-                    InvalidatePostCaches(targetId);
+                    InvalidatePostCaches(SchoolKeys.For(message.SchoolId), targetId);
 
-                    // 审核不通过时删除帖子关联的图片
-                    if (!isApproved)
-                    {
-                        var storageService = scope.ServiceProvider.GetRequiredService<IStorageService>();
-                        await DeletePostImagesAsync(postRepo, storageService, message.TargetId);
-                    }
+                    // 审核不通过时不物理删除图片：post.Images 是用户提交的 URL，不能证明归属，
+                    // 可能指向他人的附件。未发布的临时上传由 UploadKeyCleanupService 清理。
                 }
                 else if (message.Type == ReviewType.Comment)
                 {
                     var commentRepo = scope.ServiceProvider.GetRequiredService<ICommentRepo>();
                     await commentRepo.SetReviewStatusAsync(message.TargetId, isApproved, isApproved ? null : reviewResult);
-                    InvalidateCommentCaches(targetId, relatedPostId!);
+                    InvalidateCommentCaches(SchoolKeys.For(message.SchoolId), targetId, relatedPostId!);
                 }
                 else
                 {
@@ -140,6 +144,7 @@ public class ReviewBackgroundService(
 
                 notificationQueue.Enqueue(new NotificationMessage()
                 {
+                    SchoolId = message.SchoolId,
                     UserId = userId,
                     Type = NotificationType.Review,
                     Content = isApproved ? $"您的{entityLabel}: {name} 已通过" : reviewResult,
@@ -167,39 +172,22 @@ public class ReviewBackgroundService(
         logger.LogInformation("ReviewBackgroundService is stopping.");
     }
 
-    private async Task DeletePostImagesAsync(IPostRepo postRepo, IStorageService storageService, string postId)
+    private void InvalidatePostCaches(SchoolKeys keys, string postId)
     {
-        try
+        memoryCache.Remove(keys.PostMem(postId));
+        _ = distributedCache.RemoveAsync(keys.PostDist(postId));
+
+        foreach (var i in SchoolKeys.HotSizes)
         {
-            var post = await postRepo.GetByIdAsync(postId);
-            if (post?.Images is { Count: > 0 })
-            {
-                var deleted = await storageService.DeleteFilesAsync(post.Images);
-                logger.LogInformation("Review rejected: deleted {Count} images for post {PostId}", deleted, postId);
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Failed to delete images for rejected post {PostId}", postId);
+            memoryCache.Remove(keys.HotPostsMem(i));
+            _ = distributedCache.RemoveAsync(keys.HotPostsDist(i));
         }
     }
 
-    private void InvalidatePostCaches(string postId)
+    private void InvalidateCommentCaches(SchoolKeys keys, string commentId, string postId)
     {
-        memoryCache.Remove(CacheKeys.PostMem(postId));
-        _ = distributedCache.RemoveAsync(CacheKeys.PostDist(postId));
-
-        for (int i = 5; i <= 20; i += 5)
-        {
-            memoryCache.Remove(CacheKeys.HotPostsMem(i));
-            _ = distributedCache.RemoveAsync(CacheKeys.HotPostsDist(i));
-        }
-    }
-
-    private void InvalidateCommentCaches(string commentId, string postId)
-    {
-        memoryCache.Remove(CacheKeys.CommentMem(commentId));
-        _ = distributedCache.RemoveAsync(CacheKeys.CommentDist(commentId));
-        memoryCache.Remove(CacheKeys.PostComments(postId));
+        memoryCache.Remove(keys.CommentMem(commentId));
+        _ = distributedCache.RemoveAsync(keys.CommentDist(commentId));
+        memoryCache.Remove(keys.PostComments(postId));
     }
 }
