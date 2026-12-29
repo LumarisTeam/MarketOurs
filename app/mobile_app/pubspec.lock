@@ -916,7 +916,7 @@ packages:
       path: "../../../FlutterProjects/luamris_ui"
       relative: true
     source: path
-    version: "0.7.0"
+    version: "0.7.1"
   matcher:
     dependency: transitive
     description:
