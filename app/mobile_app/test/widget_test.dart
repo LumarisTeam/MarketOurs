@@ -121,8 +121,7 @@ void main() {
     final codeField = find.byType(McCodeField);
     expect(codeField, findsOneWidget);
 
-    // Long-pressing a cell opens the Cupertino paste toolbar; Flutter's
-    // GlobalCupertinoLocalizations must be registered so it never throws.
+    // Long-pressing a cell opens the cupertino_ui paste toolbar cleanly.
     final firstCellCenter = tester.getTopLeft(codeField) + const Offset(24, 32);
     await tester.longPressAt(firstCellCenter);
     await tester.pumpAndSettle();

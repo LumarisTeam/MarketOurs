@@ -3,7 +3,7 @@ import 'dart:ui';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
-    as flutter_l10n;
+    show GlobalWidgetsLocalizations;
 import 'package:feedback_sdk/feedback_sdk.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -133,15 +133,9 @@ class MarketOursApp extends ConsumerWidget {
       supportedLocales: supportedLocales,
       localizationsDelegates: [
         AppLocalizations.delegate,
-        // Must include both material_ui/cupertino_ui delegates and Flutter's
-        // built-in delegates: luamris_ui (e.g. McCodeField paste menu) imports
-        // package:flutter/cupertino.dart and looks up Flutter's
-        // CupertinoLocalizations, while app pages import cupertino_ui/material_ui.
         GlobalMaterialLocalizations.delegate,
-        flutter_l10n.GlobalMaterialLocalizations.delegate,
-        flutter_l10n.GlobalWidgetsLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
-        flutter_l10n.GlobalCupertinoLocalizations.delegate,
       ],
       builder: (context, child) {
         return McGlassTheme(
