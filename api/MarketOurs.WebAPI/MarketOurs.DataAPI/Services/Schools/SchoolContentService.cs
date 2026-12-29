@@ -205,6 +205,9 @@ public sealed class SchoolContentService(
     public async Task<SchoolPostDto> CreatePostAsync(SchoolViewer viewer, SchoolPostRequest request, CancellationToken ct)
     {
         SchoolAccess.RequireMember(viewer);
+        var content = (request.Content ?? "").Trim();
+        if (string.IsNullOrEmpty(content) && (request.Images == null || request.Images.Count == 0))
+            throw new BusinessException(ErrorCode.ParameterValidationFailed, "帖子内容和图片不能同时为空", 400, null);
         await using var context = await factory.CreateDbContextAsync(ct);
         await using var write = await context.BeginGuardedWriteAsync(ct);
         var now = DateTime.UtcNow;
@@ -214,7 +217,7 @@ public sealed class SchoolContentService(
             Id = id,
             Images = await attachments.AttachAsync(context, AttachmentService.PostOwner, id, viewer.MemberId!, request.Images, MaxPostImages, ct),
             Title = request.Title.Trim(),
-            Content = request.Content.Trim(),
+            Content = content,
             UserId = viewer.MemberId!,
             TagId = await ResolveTagAsync(context, request.TagId, ct),
             IsReview = !ReviewRequired,
@@ -233,16 +236,21 @@ public sealed class SchoolContentService(
         CancellationToken ct)
     {
         SchoolAccess.RequireMember(viewer);
+        var content = (request.Content ?? "").Trim();
         await using var context = await factory.CreateDbContextAsync(ct);
         var post = await SchoolAccess.VisiblePosts(context, School, viewer).AsTracking().SingleOrDefaultAsync(p => p.Id == id, ct)
                    ?? throw PostNotFound();
         if (post.UserId != viewer.MemberId)
             throw new AuthException(ErrorCode.PostEditDenied, "无权修改他人的帖子", 403);
         await using var write = await context.BeginGuardedWriteAsync(ct);
-        if (request.Images != null)
-            post.Images = await AttachKeepingLegacyAsync(context, AttachmentService.PostOwner, id, viewer, post.Images, request.Images, MaxPostImages, ct);
+        var nextImages = request.Images != null
+            ? await AttachKeepingLegacyAsync(context, AttachmentService.PostOwner, id, viewer, post.Images, request.Images, MaxPostImages, ct)
+            : post.Images;
+        if (string.IsNullOrEmpty(content) && nextImages.Count == 0)
+            throw new BusinessException(ErrorCode.ParameterValidationFailed, "帖子内容和图片不能同时为空", 400, null);
+        post.Images = nextImages;
         post.Title = request.Title.Trim();
-        post.Content = request.Content.Trim();
+        post.Content = content;
         post.TagId = await ResolveTagAsync(context, request.TagId, ct);
         post.IsReview = !ReviewRequired;
         post.ReviewedOn = null;
@@ -317,6 +325,9 @@ public sealed class SchoolContentService(
         CancellationToken ct)
     {
         SchoolAccess.RequireMember(viewer);
+        var content = (request.Content ?? "").Trim();
+        if (string.IsNullOrEmpty(content) && (request.Images == null || request.Images.Count == 0))
+            throw new BusinessException(ErrorCode.ParameterValidationFailed, "评论内容和图片不能同时为空", 400, null);
         await using var context = await factory.CreateDbContextAsync(ct);
         if (!await context.Posts.AnyAsync(p => p.Id == request.PostId && p.IsReview, ct)) throw PostNotFound();
         var parentId = string.IsNullOrWhiteSpace(request.ParentCommentId) ? null : request.ParentCommentId;
@@ -333,7 +344,7 @@ public sealed class SchoolContentService(
             Images = await attachments.AttachAsync(context, AttachmentService.CommentOwner, id, viewer.MemberId!, request.Images, MaxCommentImages, ct),
             PostId = request.PostId,
             ParentCommentId = parentId,
-            Content = request.Content.Trim(),
+            Content = content,
             UserId = viewer.MemberId!,
             IsReview = !ReviewRequired,
             CreatedAt = now,
@@ -352,15 +363,20 @@ public sealed class SchoolContentService(
         SchoolCommentUpdateRequest request, CancellationToken ct)
     {
         SchoolAccess.RequireMember(viewer);
+        var content = (request.Content ?? "").Trim();
         await using var context = await factory.CreateDbContextAsync(ct);
         var comment = await SchoolAccess.VisibleComments(context, School, viewer).AsTracking().SingleOrDefaultAsync(c => c.Id == id, ct)
                       ?? throw CommentNotFound();
         if (comment.UserId != viewer.MemberId)
             throw new AuthException(ErrorCode.CommentEditDenied, "无权修改他人的评论", 403);
         await using var write = await context.BeginGuardedWriteAsync(ct);
-        if (request.Images != null)
-            comment.Images = await AttachKeepingLegacyAsync(context, AttachmentService.CommentOwner, id, viewer, comment.Images, request.Images, MaxCommentImages, ct);
-        comment.Content = request.Content.Trim();
+        var nextImages = request.Images != null
+            ? await AttachKeepingLegacyAsync(context, AttachmentService.CommentOwner, id, viewer, comment.Images, request.Images, MaxCommentImages, ct)
+            : comment.Images;
+        if (string.IsNullOrEmpty(content) && nextImages.Count == 0)
+            throw new BusinessException(ErrorCode.ParameterValidationFailed, "评论内容和图片不能同时为空", 400, null);
+        comment.Images = nextImages;
+        comment.Content = content;
         comment.IsReview = !ReviewRequired;
         comment.ReviewedOn = null;
         comment.ReviewedBy = null;

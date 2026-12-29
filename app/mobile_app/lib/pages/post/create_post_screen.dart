@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -99,10 +100,16 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
     }
   }
 
+  void _dismissKeyboard() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.hide'));
+  }
+
   void _submit() {
     final authState = ref.read(authControllerProvider).asData?.value;
     final user = authState?.user;
     if (user == null) {
+      _dismissKeyboard();
       context.go(AppRoutePaths.login);
       return;
     }
@@ -121,6 +128,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
           tagName: _selectedTag?.name,
         );
 
+    _dismissKeyboard();
     _titleController.clear();
     _contentController.clear();
     context.pop();
@@ -133,7 +141,10 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
       leading: McGlassActionGroup(
         children: [
           IconButton(
-            onPressed: () => context.pop(),
+            onPressed: () {
+              _dismissKeyboard();
+              context.pop();
+            },
             tooltip: AppLocalizations.of(context).close,
             icon: const Icon(CupertinoIcons.xmark),
           ),

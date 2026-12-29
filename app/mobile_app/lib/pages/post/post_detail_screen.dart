@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -878,6 +879,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                 });
               },
               onSubmit: () {
+                FocusManager.instance.primaryFocus?.unfocus();
+                unawaited(
+                  SystemChannels.textInput.invokeMethod<void>('TextInput.hide'),
+                );
                 Navigator.of(context).pop(
                   PostDraft(
                     title: titleController.text.trim(),

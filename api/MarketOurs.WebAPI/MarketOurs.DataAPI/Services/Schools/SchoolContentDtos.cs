@@ -31,7 +31,7 @@ public sealed record SchoolViewer
 public sealed class SchoolPostRequest
 {
     [Required, MaxLength(128)] public string Title { get; set; } = "";
-    [Required, MaxLength(1024)] public string Content { get; set; } = "";
+    [MaxLength(1024)] public string Content { get; set; } = "";
     [MaxLength(64)] public string? TagId { get; set; }
 
     /// <summary>附件 ID 或其 Url。修改时为空表示保留原图，空列表表示全部移除。</summary>
@@ -42,13 +42,13 @@ public sealed class SchoolCommentRequest
 {
     [Required, MaxLength(64)] public string PostId { get; set; } = "";
     [MaxLength(64)] public string? ParentCommentId { get; set; }
-    [Required, MaxLength(512)] public string Content { get; set; } = "";
+    [MaxLength(512)] public string Content { get; set; } = "";
     public List<string>? Images { get; set; }
 }
 
 public sealed class SchoolCommentUpdateRequest
 {
-    [Required, MaxLength(512)] public string Content { get; set; } = "";
+    [MaxLength(512)] public string Content { get; set; } = "";
 
     /// <summary>为空表示保留原图；空列表表示全部移除。</summary>
     public List<string>? Images { get; set; }
