@@ -189,6 +189,57 @@ void main() {
     expect(find.text('举报帖子'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('dragging across menu rows highlights and selects on release', (
+    tester,
+  ) async {
+    var firstRan = 0;
+    var secondRan = 0;
+
+    await tester.pumpWidget(
+      wrapApp(
+        PostContextMenu(
+          post: samplePost,
+          onOpenPost: () {},
+          commentsLoader: (_) async => const <CommentDto>[],
+          actions: [
+            PostContextMenuAction(
+              label: '复制内容',
+              icon: CupertinoIcons.doc_on_doc,
+              onPressed: () => firstRan++,
+            ),
+            PostContextMenuAction(
+              label: '分享',
+              icon: CupertinoIcons.share,
+              onPressed: () => secondRan++,
+            ),
+          ],
+          child: const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('长按滑动选择'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('长按滑动选择'));
+    await tester.pumpAndSettle();
+
+    final firstCenter = tester.getCenter(find.text('复制内容'));
+    final secondCenter = tester.getCenter(find.text('分享'));
+    final gesture = await tester.startGesture(firstCenter);
+    await tester.pump();
+    await gesture.moveTo(secondCenter);
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(firstRan, 0);
+    expect(secondRan, 1);
+    expect(find.text('分享'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _FakeAuthController extends AuthController {

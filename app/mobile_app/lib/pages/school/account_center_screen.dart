@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 import 'package:mobile_app/l10n/app_localizations.dart';
 
+import '../../components/app_skeletons.dart';
 import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import '../../school/school_models.dart';
@@ -115,7 +116,11 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
 
   Future<void> _applyTransfer(SchoolStrings strings) async {
     final target = _target, reason = _reason.text.trim();
-    if (target == null || reason.isEmpty) return;
+    if (target == null) return;
+    if (reason.isEmpty) {
+      await McFeedback.showError(context, message: strings.reasonRequired);
+      return;
+    }
     if (!await _confirm(strings.applyTransfer, strings.transferHint)) return;
     await _run(() async {
       await _service.applyTransfer(
@@ -130,8 +135,12 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
   }
 
   Future<void> _leave(SchoolStrings strings) async {
+    if (_schools.isEmpty) return;
     final reason = _reason.text.trim();
-    if (reason.isEmpty) return;
+    if (reason.isEmpty) {
+      await McFeedback.showError(context, message: strings.reasonRequired);
+      return;
+    }
     if (!await _confirm(strings.leave, strings.leaveHint)) return;
     final left = await _run(() => _service.leave(reason, accountToken: _token));
     if (!left || !mounted) return;
@@ -147,7 +156,10 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
   Future<void> _appeal(SchoolStrings strings) async {
     final statement = _reason.text.trim();
     final slug = _overview?.slug ?? SchoolScope.instance.slug;
-    if (statement.isEmpty) return;
+    if (statement.isEmpty) {
+      await McFeedback.showError(context, message: strings.reasonRequired);
+      return;
+    }
     final sent = await _run(
       () => _service.appealSuspension(
         slug: slug,
@@ -164,41 +176,73 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
   Widget build(BuildContext context) {
     final strings = SchoolStrings.of(context);
     final overview = _overview;
+    final showMemberLoading = overview == null && _hasMemberSession && _busy;
+    final showMemberRetry = overview == null && _hasMemberSession && !_busy;
     return McPageScaffold(
       title: strings.account,
       navigationBarStyle: McNavigationBarStyle.compact,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: McSpacing.md,
-        children: overview != null
-            ? _details(context, strings, overview)
-            : _hasMemberSession
-            ? [
-                if (_busy)
-                  Center(
-                    child: McLoading(
-                      title: AppLocalizations.of(context).postLoading,
-                    ),
-                  )
-                else
-                  McButton.secondary(
-                    expand: true,
-                    onPressed: () => _run(_load),
-                    child: Text(strings.retry),
+      maxContentWidth: McResponsive.readableMaxWidth(context, fallback: 720),
+      onRefresh: overview != null ? () => _run(_load) : null,
+      slivers: [
+        AppSliverSkeletonGate(
+          isLoading: showMemberLoading,
+          skeletonSliverBuilder: (context) => SliverToBoxAdapter(
+            child: McResponsiveCenter(
+              maxWidth: McResponsive.readableMaxWidth(context, fallback: 720),
+              padding: McResponsive.sliverPagePadding(context),
+              child: Semantics(
+                label: AppLocalizations.of(context).postLoading,
+                child: const SectionListSkeleton(
+                  itemCount: 2,
+                  hasLeading: false,
+                  lines: 2,
+                ),
+              ),
+            ),
+          ),
+          sliverBuilder: (context) => showMemberRetry
+              ? McSliverCenter(
+                  child: McEmpty.retry(
+                    title: strings.account,
+                    onRetry: () => _run(_load),
+                    retryLabel: strings.retry,
+                    card: false,
                   ),
-              ]
-            : _login(context, strings),
-      ),
+                )
+              : SliverToBoxAdapter(
+                  child: McResponsiveCenter(
+                    maxWidth: McResponsive.readableMaxWidth(
+                      context,
+                      fallback: 720,
+                    ),
+                    padding: McResponsive.sliverPagePadding(context),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: overview != null
+                          ? _details(context, strings, overview)
+                          : _login(context, strings),
+                    ),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 
   List<Widget> _login(BuildContext context, SchoolStrings strings) {
     final l10n = AppLocalizations.of(context);
     return [
-      Text(strings.accountLoginHint, style: McTextStyles.footnote(context)),
       McFormSection(
+        header: Text(strings.account),
+        footer: Text(strings.accountLoginHint),
+        labelWidth: 72,
         children: [
-          McField.text(controller: _account, label: l10n.authAccount),
+          McField.text(
+            controller: _account,
+            label: l10n.authAccount,
+            placeholder: l10n.authAccount,
+            enabled: !_busy,
+          ),
           PasswordFormField(
             controller: _password,
             label: l10n.authPassword,
@@ -206,6 +250,7 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
           ),
         ],
       ),
+      const SizedBox(height: McSpacing.xl),
       McButton.primary(
         expand: true,
         loading: _busy,
@@ -222,28 +267,53 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
   ) {
     final pending = _transfers.where((item) => item.isPending).firstOrNull;
     final hasSchool = overview.slug != null;
+    final hasOtherSchools = _schools.isNotEmpty;
+    final isSuspended = overview.memberStatus == 'Suspended';
+    final canTransfer = !_busy && hasOtherSchools && _target != null;
+    final canLeave = !_busy && hasOtherSchools && pending == null;
+    final showReasonForm = hasSchool && (hasOtherSchools || isSuspended);
+
     return [
       McSection(
         header: Text(strings.current),
+        footer: hasSchool && !hasOtherSchools
+            ? Text(strings.onlyOneSchoolHint)
+            : null,
         children: [
           McListTile(
+            leading: Icon(
+              CupertinoIcons.building_2_fill,
+              color: hasSchool ? context.mc.primary : context.mc.secondaryLabel,
+            ),
             title: Text(overview.name ?? strings.noSchool),
-            subtitle: hasSchool
-                ? Text(strings.memberStatus(overview.memberStatus))
+            trailing: hasSchool
+                ? _MemberStatusBadge(
+                    status: overview.memberStatus,
+                    label: strings.memberStatus(overview.memberStatus),
+                  )
                 : null,
           ),
         ],
       ),
-      if (_transfers.isNotEmpty)
+      if (_transfers.isNotEmpty) ...[
+        const SizedBox(height: McSpacing.xl),
         McSection(
           header: Text(strings.transfer),
           children: [
             for (final item in _transfers)
               McListTile(
+                leading: Icon(
+                  CupertinoIcons.arrow_right_arrow_left_circle_fill,
+                  color: item.isPending
+                      ? context.mc.warning
+                      : context.mc.primary,
+                ),
                 title: Text(strings.transferStatus(item.status)),
                 subtitle: Text([item.reason, ?item.decisionReason].join(' · ')),
                 trailing: item.isPending
                     ? McButton.ghost(
+                        size: McButtonSize.small,
+                        padding: const EdgeInsets.symmetric(vertical: 6),
                         onPressed: _busy
                             ? null
                             : () => _run(() async {
@@ -259,54 +329,103 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
               ),
           ],
         ),
-      if (hasSchool && pending == null && _schools.isNotEmpty)
+      ],
+      if (hasSchool && pending == null && hasOtherSchools) ...[
+        const SizedBox(height: McSpacing.xl),
         McSection(
           header: Text(strings.targetSchool),
           footer: Text(strings.transferHint),
           children: [
             for (final school in _schools)
               McListTile(
+                leading: Icon(
+                  CupertinoIcons.building_2_fill,
+                  color: _target?.slug == school.slug
+                      ? context.mc.primary
+                      : context.mc.secondaryLabel,
+                ),
                 title: Text(school.name),
+                subtitle: school.region?.isNotEmpty == true
+                    ? Text(school.region!)
+                    : null,
                 selected: _target?.slug == school.slug,
+                trailing: _target?.slug == school.slug
+                    ? Icon(
+                        CupertinoIcons.check_mark_circled_solid,
+                        color: context.mc.primary,
+                        size: 20,
+                      )
+                    : null,
                 onTap: () => setState(() => _target = school),
               ),
           ],
         ),
-      if (hasSchool)
+      ],
+      if (showReasonForm) ...[
+        const SizedBox(height: McSpacing.xl),
         McFormSection(
+          header: Text(strings.reason),
           children: [
             McField.text(
               controller: _reason,
-              label: strings.reason,
+              placeholder: strings.reasonPlaceholder,
+              minLines: 2,
+              maxLines: 4,
               maxLength: 512,
+              enabled: !_busy,
             ),
             if (_target?.joinPolicy == 'Invite')
-              McField.text(controller: _invite, label: strings.inviteCode),
+              McField.text(
+                controller: _invite,
+                label: strings.inviteCode,
+                placeholder: strings.inviteCode,
+                enabled: !_busy,
+              ),
           ],
         ),
-      if (hasSchool && pending == null)
-        McButton.primary(
-          expand: true,
-          onPressed: _busy || _target == null
-              ? null
-              : () => _applyTransfer(strings),
-          child: Text(strings.applyTransfer),
+      ],
+      if (hasSchool) ...[
+        const SizedBox(height: McSpacing.xl),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: McSpacing.sm,
+          children: [
+            if (pending == null)
+              McButton.primary(
+                expand: true,
+                onPressed: canTransfer ? () => _applyTransfer(strings) : null,
+                child: Text(strings.applyTransfer),
+              ),
+            if (isSuspended)
+              McButton.secondary(
+                expand: true,
+                onPressed: _busy ? null : () => _appeal(strings),
+                child: Text(strings.appeal),
+              ),
+            McButton.danger(
+              expand: true,
+              onPressed: canLeave ? () => _leave(strings) : null,
+              child: Text(strings.leave),
+            ),
+          ],
         ),
-      if (overview.memberStatus == 'Suspended')
-        McButton.secondary(
-          expand: true,
-          onPressed: _busy ? null : () => _appeal(strings),
-          child: Text(strings.appeal),
-        ),
-      if (hasSchool)
-        McButton.ghost(
-          expand: true,
-          onPressed: _busy ? null : () => _leave(strings),
-          child: Text(
-            strings.leave,
-            style: TextStyle(color: context.mc.destructive),
-          ),
-        ),
+      ],
     ];
+  }
+}
+
+class _MemberStatusBadge extends StatelessWidget {
+  const _MemberStatusBadge({required this.status, required this.label});
+
+  final String? status;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (status) {
+      'Active' => McBadge.success(child: Text(label)),
+      'Suspended' => McBadge.error(child: Text(label)),
+      _ => McBadge.neutral(child: Text(label)),
+    };
   }
 }

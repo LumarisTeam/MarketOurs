@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
+import '../../components/app_skeletons.dart';
 import '../../router/app_router.dart';
 import '../../school/school_models.dart';
 import '../../school/school_scope.dart';
@@ -42,21 +43,23 @@ class SchoolPickerScreen extends ConsumerWidget {
         spacing: McSpacing.md,
         children: [
           Text(strings.chooseHint, style: McTextStyles.footnote(context)),
-          ...switch (directory) {
-            AsyncData(:final value) when value.isEmpty => [
-              McEmpty.placeholder(
+          AppSkeletonGate(
+            isLoading: directory.isLoading && !directory.hasValue,
+            skeletonBuilder: (_) => const SectionListSkeleton(
+              itemCount: 3,
+              hasLeading: false,
+              lines: 2,
+            ),
+            childBuilder: (_) => switch (directory) {
+              AsyncData(:final value) when value.isEmpty => McEmpty.placeholder(
                 icon: CupertinoIcons.building_2_fill,
                 title: strings.none,
                 card: false,
               ),
-            ],
-            AsyncData(:final value) => [
-              McSection(
+              AsyncData(:final value) => McSection(
                 children: [for (final school in value) _SchoolRow(school)],
               ),
-            ],
-            AsyncError(:final error) => [
-              McEmpty.retry(
+              AsyncError(:final error) => McEmpty.retry(
                 title: extractErrorFromException(error),
                 onRetry: () async {
                   ref.invalidate(schoolDirectoryProvider);
@@ -65,9 +68,9 @@ class SchoolPickerScreen extends ConsumerWidget {
                 retryLabel: strings.retry,
                 card: false,
               ),
-            ],
-            _ => const [Center(child: McLoading())],
-          },
+              _ => const SizedBox.shrink(),
+            },
+          ),
           McSection(
             children: [
               if (canScan)

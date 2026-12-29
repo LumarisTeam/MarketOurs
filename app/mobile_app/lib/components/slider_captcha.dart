@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
+import 'app_skeletons.dart';
 import '../services/auth_service.dart';
 import '../services/error_messages.dart';
 import '../l10n/app_localizations.dart';
@@ -195,18 +196,42 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
           ),
           const SizedBox(height: McSpacing.sm),
         ],
-        if (_loading)
-          const SizedBox(height: 80, child: Center(child: McLoading()))
-        else if (_challenge != null && _bgImage != null && _puzzleImage != null)
-          _CaptchaCanvas(
-            challenge: _challenge!,
-            bgImage: _bgImage!,
-            puzzleImage: _puzzleImage!,
-            offset: _sliderValue,
-            width: width,
+        AppSkeletonGate(
+          isLoading: _loading,
+          skeletonBuilder: (_) => Column(
+            children: [
+              AppMediaSkeleton(
+                width: width,
+                height: 140,
+                borderRadius: BorderRadius.circular(McRadii.md),
+                shimmerDelay: Duration.zero,
+              ),
+              const SizedBox(height: McSpacing.md),
+              AppMediaSkeleton(
+                width: width,
+                height: 44,
+                borderRadius: BorderRadius.circular(McRadii.md),
+                shimmerDelay: Duration.zero,
+              ),
+            ],
           ),
-        const SizedBox(height: McSpacing.md),
-        if (!_loading && _challenge != null) _buildSlider(width),
+          childBuilder: (_) =>
+              _challenge != null && _bgImage != null && _puzzleImage != null
+              ? Column(
+                  children: [
+                    _CaptchaCanvas(
+                      challenge: _challenge!,
+                      bgImage: _bgImage!,
+                      puzzleImage: _puzzleImage!,
+                      offset: _sliderValue,
+                      width: width,
+                    ),
+                    const SizedBox(height: McSpacing.md),
+                    _buildSlider(width),
+                  ],
+                )
+              : const SizedBox.shrink(),
+        ),
         const SizedBox(height: McSpacing.sm),
         if (!_loading)
           Row(

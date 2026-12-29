@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart' show IconButton;
 
 import 'package:mobile_app/l10n/app_localizations.dart';
 
+import '../../components/app_skeletons.dart';
 import '../../models/notification.dart';
 import '../../providers/home_tab_provider.dart';
 import '../../providers/notification_provider.dart';
@@ -201,40 +202,45 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
             ),
           ),
         ),
-        if (_isLoading && visibleNotifications.isEmpty)
-          McSliverCenter(child: McLoading(title: l10n.postLoading))
-        else if (visibleNotifications.isEmpty)
-          McSliverCenter(
-            child: McResponsiveCenter(
-              maxWidth: maxWidth,
-              padding: McResponsive.sliverPagePadding(
-                context,
-                top: 0,
-                bottom: McSpacing.xl,
-              ),
-              child: McEmpty.placeholder(
-                icon: CupertinoIcons.bell_slash,
-                title: categoryLabels[_category]!,
-                description: l10n.notificationEmpty,
-                card: false,
-              ),
-            ),
-          )
-        else if (twoColumns)
-          SliverToBoxAdapter(
-            child: McResponsiveCenter(
-              maxWidth: maxWidth,
-              padding: McResponsive.sliverPagePadding(context, top: 0),
-              child: _buildColumns(visibleNotifications),
-            ),
-          )
-        else
-          AppSliverSection(
-            key: const ValueKey('notification-list-columns-1'),
-            itemCount: visibleNotifications.length,
-            itemBuilder: (context, index) =>
-                _buildTile(visibleNotifications[index]),
+        AppSliverSkeletonGate(
+          isLoading: _isLoading && visibleNotifications.isEmpty,
+          skeletonSliverBuilder: (_) => NotificationListSkeletonSliver(
+            twoColumns: twoColumns,
+            maxWidth: maxWidth,
+            semanticLabel: l10n.postLoading,
           ),
+          sliverBuilder: (context) => visibleNotifications.isEmpty
+              ? McSliverCenter(
+                  child: McResponsiveCenter(
+                    maxWidth: maxWidth,
+                    padding: McResponsive.sliverPagePadding(
+                      context,
+                      top: 0,
+                      bottom: McSpacing.xl,
+                    ),
+                    child: McEmpty.placeholder(
+                      icon: CupertinoIcons.bell_slash,
+                      title: categoryLabels[_category]!,
+                      description: l10n.notificationEmpty,
+                      card: false,
+                    ),
+                  ),
+                )
+              : twoColumns
+              ? SliverToBoxAdapter(
+                  child: McResponsiveCenter(
+                    maxWidth: maxWidth,
+                    padding: McResponsive.sliverPagePadding(context, top: 0),
+                    child: _buildColumns(visibleNotifications),
+                  ),
+                )
+              : AppSliverSection(
+                  key: const ValueKey('notification-list-columns-1'),
+                  itemCount: visibleNotifications.length,
+                  itemBuilder: (context, index) =>
+                      _buildTile(visibleNotifications[index]),
+                ),
+        ),
       ],
     );
   }

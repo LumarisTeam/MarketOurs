@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
 import '../../components/app_avatar.dart';
+import '../../components/app_skeletons.dart';
 import '../../components/auto_sized_page_view.dart';
 import '../../models/user.dart';
 import '../../providers/auth_provider.dart';
@@ -143,45 +144,50 @@ class _FollowingScreenState extends ConsumerState<FollowingScreen> {
   }
 
   Widget _buildListPage(List<UserSimpleDto> list, bool isBlocked) {
-    return Column(
-      children: [
-        if (_isLoading)
-          Padding(
-            padding: const EdgeInsets.only(top: McSpacing.xl),
-            child: Center(
-              child: McLoading(title: AppLocalizations.of(context).postLoading),
+    return AppSkeletonGate(
+      isLoading: _isLoading,
+      skeletonBuilder: (context) => Semantics(
+        label: AppLocalizations.of(context).postLoading,
+        child: const SectionListSkeleton(
+          itemCount: 5,
+          hasLeading: true,
+          leadingSize: 44,
+          leadingIsCircle: true,
+          hasTrailing: true,
+          trailingWidth: 64,
+          trailingHeight: 28,
+          trailingRadius: 14,
+          lines: 1,
+        ),
+      ),
+      childBuilder: (context) => list.isEmpty
+          ? McEmpty.placeholder(
+              icon: isBlocked
+                  ? CupertinoIcons.hand_raised
+                  : CupertinoIcons.person_2,
+              title: isBlocked
+                  ? AppLocalizations.of(context).profileBlockListEmptyDesc
+                  : AppLocalizations.of(context).profileNoFollows,
+              description: isBlocked
+                  ? AppLocalizations.of(context).profileBlockListEmptyDesc
+                  : AppLocalizations.of(context).profileFollowingEmptyDesc,
+              card: false,
+            )
+          : McSection(
+              children: [
+                for (final user in list)
+                  _UserTile(
+                    user: user,
+                    isBlocked: isBlocked,
+                    isLoading: _actionLoadingId == user.id,
+                    onAction: () => isBlocked
+                        ? _handleUnblock(user.id!)
+                        : _handleUnfollow(user.id!),
+                    onTap: () =>
+                        context.push(buildPublicProfileLocation(user.id!)),
+                  ),
+              ],
             ),
-          )
-        else if (list.isEmpty)
-          McEmpty.placeholder(
-            icon: isBlocked
-                ? CupertinoIcons.hand_raised
-                : CupertinoIcons.person_2,
-            title: isBlocked
-                ? AppLocalizations.of(context).profileBlockListEmptyDesc
-                : AppLocalizations.of(context).profileNoFollows,
-            description: isBlocked
-                ? AppLocalizations.of(context).profileBlockListEmptyDesc
-                : AppLocalizations.of(context).profileFollowingEmptyDesc,
-            card: false,
-          )
-        else
-          McSection(
-            children: [
-              for (final user in list)
-                _UserTile(
-                  user: user,
-                  isBlocked: isBlocked,
-                  isLoading: _actionLoadingId == user.id,
-                  onAction: () => isBlocked
-                      ? _handleUnblock(user.id!)
-                      : _handleUnfollow(user.id!),
-                  onTap: () =>
-                      context.push(buildPublicProfileLocation(user.id!)),
-                ),
-            ],
-          ),
-      ],
     );
   }
 

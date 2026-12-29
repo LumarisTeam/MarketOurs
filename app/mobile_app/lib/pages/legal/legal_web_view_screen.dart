@@ -5,6 +5,7 @@ import 'package:luamris_ui/luamris_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../components/app_skeletons.dart';
 import '../../l10n/app_localizations.dart';
 
 /// Renders a legal document hosted on the web inside an in-app WebView.
@@ -168,12 +169,23 @@ class _LegalWebViewScreenState extends State<LegalWebViewScreen> {
               ),
             ),
           ),
-        if (_isLoading && _progress < 20)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Center(child: McLoading(title: l10n.postLoading)),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedSwitcher(
+              duration: McMotion.reduceMotionOf(context)
+                  ? Duration.zero
+                  : AppSkeletonTiming.defaultFadeDuration,
+              child: _isLoading && _progress < 20
+                  ? AppDelayedReveal(
+                      key: const ValueKey('legal-document-skeleton'),
+                      child: DocumentSkeleton(semanticLabel: l10n.postLoading),
+                    )
+                  : const SizedBox.shrink(
+                      key: ValueKey('legal-document-ready'),
+                    ),
             ),
           ),
+        ),
       ],
     );
   }

@@ -6,6 +6,7 @@ import 'package:luamris_ui/luamris_ui.dart';
 import 'package:mobile_app/components/post_card.dart';
 
 import '../../components/app_avatar.dart';
+import '../../components/app_skeletons.dart';
 import '../../components/auto_sized_page_view.dart';
 import '../../models/post.dart';
 import '../../models/user.dart';
@@ -301,115 +302,113 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
     final authState = ref.watch(authControllerProvider).asData?.value;
     final isMe = authState?.user?.id == widget.userId;
 
-    if (_isLoading) {
-      return McPageScaffold(
-        navigationBarStyle: McNavigationBarStyle.compact,
-        title: AppLocalizations.of(context).profilePublicProfile,
-        slivers: [
-          McSliverCenter(
-            child: McLoading(title: AppLocalizations.of(context).postLoading),
-          ),
-        ],
-      );
-    }
-
-    if (_errorMessage != null || _profile == null) {
-      return McPageScaffold(
-        navigationBarStyle: McNavigationBarStyle.compact,
-        title: AppLocalizations.of(context).profilePublicProfile,
-        slivers: [
-          McSliverCenter(
-            child: McResponsiveCenter(
-              child: McEmpty.retry(
-                icon: CupertinoIcons.person_crop_circle_badge_exclam,
-                title: AppLocalizations.of(context).profileLoadFailed,
-                description:
-                    _errorMessage ??
-                    AppLocalizations.of(context).postUserNotFound,
-                onRetry: _load,
-                retryLabel: AppLocalizations.of(context).reload,
-                card: false,
-              ),
-            ),
-          ),
-        ],
-      );
-    }
+    final hasProfile = !_isLoading && _errorMessage == null && _profile != null;
 
     return McPageScaffold(
       title: AppLocalizations.of(context).profilePublicProfile,
       navigationBarStyle: McNavigationBarStyle.compact,
       scrollController: _scrollController,
-      onRefresh: _load,
+      onRefresh: hasProfile ? _load : null,
       slivers: [
-        SliverToBoxAdapter(
-          child: McResponsiveCenter(
-            padding: McResponsive.sliverPagePadding(context),
-            child: McTwoPane(
-              key: const ValueKey('public-profile-responsive-two-pane'),
-              secondaryFirstOnWide: true,
-              stackGap: McSpacing.xl,
-              secondary: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _ProfileHero(profile: _profile!, isMe: isMe),
-                  const SizedBox(height: McSpacing.sm),
-                  _FollowStats(
-                    followerCount: _followerCount,
-                    followingCount: _followingCount,
+        AppSliverSkeletonGate(
+          isLoading: _isLoading,
+          skeletonSliverBuilder: (context) => PublicProfileSkeletonSliver(
+            semanticLabel: AppLocalizations.of(context).postLoading,
+          ),
+          sliverBuilder: (context) {
+            if (_errorMessage != null || _profile == null) {
+              return McSliverCenter(
+                child: McResponsiveCenter(
+                  child: McEmpty.retry(
+                    icon: CupertinoIcons.person_crop_circle_badge_exclam,
+                    title: AppLocalizations.of(context).profileLoadFailed,
+                    description:
+                        _errorMessage ??
+                        AppLocalizations.of(context).postUserNotFound,
+                    onRetry: _load,
+                    retryLabel: AppLocalizations.of(context).reload,
+                    card: false,
                   ),
-                  if (!isMe &&
-                      ref.watch(authControllerProvider).asData?.value.user !=
-                          null) ...[
-                    const SizedBox(height: McSpacing.sm),
-                    _FollowBlockButtons(
-                      isFollowing: _isFollowing,
-                      isBlocked: _isBlocked,
-                      isLoading: _followLoading,
-                      onToggleFollow: _handleToggleFollow,
-                      onToggleBlock: _handleToggleBlock,
-                      onReport: _reportUser,
-                    ),
-                  ],
-                ],
-              ),
-              primary: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  McSegmentedControl<int>(
-                    groupValue: _contentTabIndex,
-                    children: {
-                      0: Text(AppLocalizations.of(context).profileRecentPosts),
-                      1: Text(
-                        AppLocalizations.of(context).teacherCommentsTitle,
-                      ),
-                    },
-                    onValueChanged: _handleTabChanged,
-                  ),
-                  const SizedBox(height: McSpacing.sm),
-                  AutoSizedPageView(
-                    controller: _tabPageController,
-                    onPageChanged: (index) =>
-                        setState(() => _contentTabIndex = index),
+                ),
+              );
+            }
+
+            return SliverToBoxAdapter(
+              child: McResponsiveCenter(
+                padding: McResponsive.sliverPagePadding(context),
+                child: McTwoPane(
+                  key: const ValueKey('public-profile-responsive-two-pane'),
+                  secondaryFirstOnWide: true,
+                  stackGap: McSpacing.xl,
+                  secondary: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _RecentPostsSection(
-                        posts: _recentPosts,
-                        isLoadingMore: _isLoadingMore,
-                        hasNextPage: _hasNextPage,
-                        isMe: isMe,
+                      _ProfileHero(profile: _profile!, isMe: isMe),
+                      const SizedBox(height: McSpacing.sm),
+                      _FollowStats(
+                        followerCount: _followerCount,
+                        followingCount: _followingCount,
                       ),
-                      _TeacherCommentsSection(
-                        comments: _teacherComments,
-                        isMe: isMe,
-                        onEdit: _editComment,
-                        onDelete: _deleteComment,
+                      if (!isMe &&
+                          ref
+                                  .watch(authControllerProvider)
+                                  .asData
+                                  ?.value
+                                  .user !=
+                              null) ...[
+                        const SizedBox(height: McSpacing.sm),
+                        _FollowBlockButtons(
+                          isFollowing: _isFollowing,
+                          isBlocked: _isBlocked,
+                          isLoading: _followLoading,
+                          onToggleFollow: _handleToggleFollow,
+                          onToggleBlock: _handleToggleBlock,
+                          onReport: _reportUser,
+                        ),
+                      ],
+                    ],
+                  ),
+                  primary: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      McSegmentedControl<int>(
+                        groupValue: _contentTabIndex,
+                        children: {
+                          0: Text(
+                            AppLocalizations.of(context).profileRecentPosts,
+                          ),
+                          1: Text(
+                            AppLocalizations.of(context).teacherCommentsTitle,
+                          ),
+                        },
+                        onValueChanged: _handleTabChanged,
+                      ),
+                      const SizedBox(height: McSpacing.sm),
+                      AutoSizedPageView(
+                        controller: _tabPageController,
+                        onPageChanged: (index) =>
+                            setState(() => _contentTabIndex = index),
+                        children: [
+                          _RecentPostsSection(
+                            posts: _recentPosts,
+                            isLoadingMore: _isLoadingMore,
+                            hasNextPage: _hasNextPage,
+                            isMe: isMe,
+                          ),
+                          _TeacherCommentsSection(
+                            comments: _teacherComments,
+                            isMe: isMe,
+                            onEdit: _editComment,
+                            onDelete: _deleteComment,
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ],
     );
@@ -463,9 +462,11 @@ class _RecentPostsSection extends StatelessWidget {
             children: [for (final post in posts) SimplePostCard(post: post)],
           ),
         if (isLoadingMore)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: McSpacing.sm),
-            child: Center(child: McLoading(compact: true)),
+          const AppDelayedReveal(
+            child: Padding(
+              padding: EdgeInsets.only(top: McSpacing.xs),
+              child: McSection(children: [SimplePostCardSkeleton()]),
+            ),
           ),
       ],
     );

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart' show IconButton;
 import 'package:mobile_app/l10n/app_localizations.dart';
 
 import '../../components/app_avatar.dart';
+import '../../components/app_skeletons.dart';
 import '../../components/thread_feed_item.dart';
 import '../../components/teacher_comment_actions.dart';
 import '../../models/teacher_comment.dart';
@@ -393,136 +394,166 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
               },
             ),
           ),
-        if (_isLoading)
-          McSliverCenter(
-            child: McLoading(title: AppLocalizations.of(context).postLoading),
-          )
-        else ...[
-          if (_isDetail && _summary != null && _summary!.totalCount > 0)
-            _buildBox(
-              top: McSpacing.md,
-              bottom: McSpacing.xl,
-              CourseRatingSummary(summary: _summary!),
-            ),
-          if (isEmpty)
-            _buildCentered(
-              loadError != null
-                  ? McEmpty.retry(
-                      title: l10n.loadingFailed,
-                      description: loadError,
-                      retryLabel: l10n.retry,
-                      onRetry: () =>
-                          _loadComments(_activeKeyword, append: _failedAppend),
-                      card: false,
-                    )
-                  : McEmpty.placeholder(
-                      icon: CupertinoIcons.book,
-                      title: _isDetail
-                          ? l10n.teacherCommentsNoApprovedComments
-                          : l10n.courseCommentsEmpty,
-                      description: _isDetail
-                          ? l10n.courseCommentsAllTeachers
-                          : l10n.teacherCommentsSearchFirst,
-                      card: false,
-                    ),
-            )
-          else if (_isDetail) ...[
-            _buildBox(
-              McSectionHeader(title: Text(l10n.teacherCommentsTotalCount)),
-            ),
-            SliverLayoutBuilder(
-              key: const ValueKey('teacher-comment-feed-columns-1'),
-              builder: (context, constraints) {
-                final side = math.max(
-                  0.0,
-                  (constraints.crossAxisExtent - 720) / 2,
-                );
-                return SliverPadding(
-                  padding: EdgeInsets.fromLTRB(side, 0, side, McSpacing.xl),
-                  sliver: SliverList.builder(
-                    itemCount: _comments.length,
-                    itemBuilder: (context, index) {
-                      final comment = _comments[index];
-                      return _CommentCard(
-                        key: ValueKey(comment.key),
-                        comment: comment,
-                        isMine:
-                            currentUserId != null &&
-                            comment.userId == currentUserId,
-                        onEdit: () => _editComment(comment),
-                        onDelete: () => _deleteComment(comment),
-                      );
-                    },
-                  ),
-                );
-              },
-            ),
-          ] else ...[
-            SliverLayoutBuilder(
-              builder: (context, constraints) {
-                final side = math.max(
-                  0.0,
-                  (constraints.crossAxisExtent - 720) / 2,
-                );
-                return SliverPadding(
-                  padding: EdgeInsets.fromLTRB(side, 0, side, McSpacing.xs),
-                  sliver: SliverList.builder(
-                    itemCount: _courses.length,
-                    itemBuilder: (context, index) {
-                      final course = _courses[index];
-                      return CourseSummaryCard(
-                        key: ValueKey(course.courseName),
-                        course: course,
-                        onTap: () => _openCourse(course),
-                      );
-                    },
-                  ),
-                );
-              },
-            ),
-            _buildBox(
-              top: McSpacing.xs,
-              bottom: McSpacing.xl,
-              Text(
-                l10n.courseCommentsAllTeachers,
-                style: McTextStyles.footnote(context),
-              ),
-            ),
-          ],
-          if (_isLoadingMore)
-            _buildBox(
-              bottom: McSpacing.xl,
-              const Center(child: McLoading(compact: true)),
-            ),
-          if (loadError != null && !isEmpty)
-            _buildBox(
-              bottom: McSpacing.xl,
-              Column(
-                children: [
+        AppSliverSkeletonGate(
+          key: ValueKey(
+            'teacher-comments-gate-${_isDetail ? _courseName : 'courses'}',
+          ),
+          isLoading: _isLoading,
+          skeletonSliverBuilder: (_) => _isDetail
+              ? CourseDetailSkeletonSlivers(semanticLabel: l10n.postLoading)
+              : CourseListSkeletonSliver(semanticLabel: l10n.postLoading),
+          sliverBuilder: (_) => SliverMainAxisGroup(
+            slivers: [
+              if (_isDetail && _summary != null && _summary!.totalCount > 0)
+                _buildBox(
+                  top: McSpacing.md,
+                  bottom: McSpacing.xl,
+                  CourseRatingSummary(summary: _summary!),
+                ),
+              if (isEmpty)
+                _buildCentered(
+                  loadError != null
+                      ? McEmpty.retry(
+                          title: l10n.loadingFailed,
+                          description: loadError,
+                          retryLabel: l10n.retry,
+                          onRetry: () => _loadComments(
+                            _activeKeyword,
+                            append: _failedAppend,
+                          ),
+                          card: false,
+                        )
+                      : McEmpty.placeholder(
+                          icon: CupertinoIcons.book,
+                          title: _isDetail
+                              ? l10n.teacherCommentsNoApprovedComments
+                              : l10n.courseCommentsEmpty,
+                          description: _isDetail
+                              ? l10n.courseCommentsAllTeachers
+                              : l10n.teacherCommentsSearchFirst,
+                          card: false,
+                        ),
+                )
+              else if (_isDetail) ...[
+                _buildBox(
+                  McSectionHeader(title: Text(l10n.teacherCommentsTotalCount)),
+                ),
+                SliverLayoutBuilder(
+                  key: const ValueKey('teacher-comment-feed-columns-1'),
+                  builder: (context, constraints) {
+                    final side = math.max(
+                      0.0,
+                      (constraints.crossAxisExtent - 720) / 2,
+                    );
+                    return SliverPadding(
+                      padding: EdgeInsets.fromLTRB(side, 0, side, McSpacing.xl),
+                      sliver: SliverList.builder(
+                        itemCount: _comments.length,
+                        itemBuilder: (context, index) {
+                          final comment = _comments[index];
+                          return _CommentCard(
+                            key: ValueKey(comment.key),
+                            comment: comment,
+                            isMine:
+                                currentUserId != null &&
+                                comment.userId == currentUserId,
+                            onEdit: () => _editComment(comment),
+                            onDelete: () => _deleteComment(comment),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ] else ...[
+                SliverLayoutBuilder(
+                  builder: (context, constraints) {
+                    final side = math.max(
+                      0.0,
+                      (constraints.crossAxisExtent - 720) / 2,
+                    );
+                    return SliverPadding(
+                      padding: EdgeInsets.fromLTRB(side, 0, side, McSpacing.xs),
+                      sliver: SliverList.builder(
+                        itemCount: _courses.length,
+                        itemBuilder: (context, index) {
+                          final course = _courses[index];
+                          return CourseSummaryCard(
+                            key: ValueKey(course.courseName),
+                            course: course,
+                            onTap: () => _openCourse(course),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
+                _buildBox(
+                  top: McSpacing.xs,
+                  bottom: McSpacing.xl,
                   Text(
-                    loadError,
-                    textAlign: TextAlign.center,
+                    l10n.courseCommentsAllTeachers,
                     style: McTextStyles.footnote(context),
                   ),
-                  McButton.ghost(
-                    onPressed: () =>
-                        _loadComments(_activeKeyword, append: _failedAppend),
-                    child: Text(l10n.retry),
-                  ),
-                ],
-              ),
-            ),
-          if (_hasMore && !_isLoadingMore && loadError == null)
-            _buildBox(
-              bottom: McSpacing.xl,
-              Center(
-                child: McButton.ghost(
-                  onPressed: _loadMore,
-                  child: Text(l10n.postLoadMore),
                 ),
-              ),
-            ),
-        ],
+              ],
+              if (_isLoadingMore)
+                AppSliverDelayedReveal(
+                  sliverBuilder: (_) => _isDetail
+                      ? SliverLayoutBuilder(
+                          builder: (context, constraints) {
+                            final side = math.max(
+                              0.0,
+                              (constraints.crossAxisExtent - 720) / 2,
+                            );
+                            return SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                side,
+                                0,
+                                side,
+                                McSpacing.xl,
+                              ),
+                              sliver: const SliverToBoxAdapter(
+                                child: TeacherCommentSkeleton(),
+                              ),
+                            );
+                          },
+                        )
+                      : const CourseListSkeletonSliver(itemCount: 2),
+                ),
+              if (loadError != null && !isEmpty)
+                _buildBox(
+                  bottom: McSpacing.xl,
+                  Column(
+                    children: [
+                      Text(
+                        loadError,
+                        textAlign: TextAlign.center,
+                        style: McTextStyles.footnote(context),
+                      ),
+                      McButton.ghost(
+                        onPressed: () => _loadComments(
+                          _activeKeyword,
+                          append: _failedAppend,
+                        ),
+                        child: Text(l10n.retry),
+                      ),
+                    ],
+                  ),
+                ),
+              if (_hasMore && !_isLoadingMore && loadError == null)
+                _buildBox(
+                  bottom: McSpacing.xl,
+                  Center(
+                    child: McButton.ghost(
+                      onPressed: _loadMore,
+                      child: Text(l10n.postLoadMore),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }

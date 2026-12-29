@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
 import '../school/school_image.dart';
+import 'app_skeletons.dart';
 import 'cover_image.dart';
 
 /// A drop-in replacement for `Image.network` that adds disk caching,
@@ -56,8 +57,7 @@ class AppNetworkImage extends StatelessWidget {
 
   /// Placeholder shown while the image is loading.
   ///
-  /// Default: a [CupertinoActivityIndicator] centered on
-  /// [McColors.secondary] background.
+  /// Default: a shimmering [AppMediaSkeleton].
   final Widget? loadingPlaceholder;
 
   /// Widget shown when the image fails to load.
@@ -153,10 +153,7 @@ class AppNetworkImage extends StatelessWidget {
   }
 
   static Widget _defaultLoadingPlaceholder(BuildContext context) {
-    return Container(
-      color: context.mc.secondary,
-      child: const Center(child: CupertinoActivityIndicator(radius: 10)),
-    );
+    return const AppMediaSkeleton();
   }
 
   static Widget _defaultErrorPlaceholder(BuildContext context) {

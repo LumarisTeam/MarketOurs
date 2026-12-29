@@ -3,6 +3,7 @@ import 'package:luamris_ui/luamris_ui.dart';
 
 import 'package:mobile_app/l10n/app_localizations.dart';
 
+import '../../components/app_skeletons.dart';
 import '../../models/notification.dart';
 import '../../services/notification_service.dart';
 
@@ -75,52 +76,52 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
       title: l10n.notificationPushSettings,
       navigationBarStyle: McNavigationBarStyle.compact,
       maxContentWidth: McResponsive.readableMaxWidth(context, fallback: 720),
-      slivers: _isLoading
-          ? [McSliverCenter(child: McLoading(title: l10n.postLoading))]
-          : null,
-      child: _isLoading
-          ? null
-          : Column(
+      child: AppSkeletonGate(
+        isLoading: _isLoading,
+        skeletonBuilder: (_) =>
+            PushSettingsSkeleton(semanticLabel: l10n.postLoading),
+        childBuilder: (_) => Column(
+          children: [
+            McSection(
               children: [
-                McSection(
-                  children: [
-                    _buildSwitchTile(
-                      title: l10n.notificationEmail,
-                      subtitle: l10n.notificationEmailDesc,
-                      value: _emailEnabled,
-                      onChanged: (val) => setState(() => _emailEnabled = val),
-                      icon: CupertinoIcons.mail,
-                    ),
-                    _buildSwitchTile(
-                      title: l10n.notificationCommentPush,
-                      subtitle: l10n.notificationCommentPushDesc,
-                      value: _commentReplyEnabled,
-                      onChanged: (val) =>
-                          setState(() => _commentReplyEnabled = val),
-                      icon: CupertinoIcons.chat_bubble_text,
-                    ),
-                    _buildSwitchTile(
-                      title: l10n.notificationHotListPush,
-                      subtitle: l10n.notificationHotListPushDesc,
-                      value: _hotListEnabled,
-                      onChanged: (val) => setState(() => _hotListEnabled = val),
-                      icon: CupertinoIcons.flame,
-                    ),
-                  ],
+                _buildSwitchTile(
+                  title: l10n.notificationEmail,
+                  subtitle: l10n.notificationEmailDesc,
+                  value: _emailEnabled,
+                  onChanged: (val) => setState(() => _emailEnabled = val),
+                  icon: CupertinoIcons.mail,
                 ),
-                const SizedBox(height: McSpacing.xl),
-                McButton.primary(
-                  expand: true,
-                  loading: _isSaving,
-                  onPressed: _saveSettings,
-                  child: Text(
-                    _isSaving
-                        ? l10n.profileSaving
-                        : l10n.notificationSaveSettings,
-                  ),
+                _buildSwitchTile(
+                  title: l10n.notificationCommentPush,
+                  subtitle: l10n.notificationCommentPushDesc,
+                  value: _commentReplyEnabled,
+                  onChanged: (val) =>
+                      setState(() => _commentReplyEnabled = val),
+                  icon: CupertinoIcons.chat_bubble_text,
+                ),
+                _buildSwitchTile(
+                  title: l10n.notificationHotListPush,
+                  subtitle: l10n.notificationHotListPushDesc,
+                  value: _hotListEnabled,
+                  onChanged: (val) => setState(() => _hotListEnabled = val),
+                  icon: CupertinoIcons.flame,
                 ),
               ],
             ),
+            const SizedBox(height: McSpacing.xl),
+            McButton.primary(
+              expand: true,
+              loading: _isSaving,
+              onPressed: _saveSettings,
+              child: Text(
+                _isSaving
+                    ? l10n.profileSaving
+                    : l10n.notificationSaveSettings,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

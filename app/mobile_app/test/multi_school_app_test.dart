@@ -468,6 +468,27 @@ void main() {
     );
   });
 
+  testWidgets('只有一所学校时，转校与离开学校按钮均置灰不可点击', (tester) async {
+    server.schools.remove('beta');
+    await signedIn('xauat', alice);
+    await start(tester);
+
+    router(tester).push(AppRoutePaths.account);
+    await settle(tester);
+
+    expect(find.text('西建大'), findsOneWidget);
+    expect(find.text('正常'), findsOneWidget);
+    expect(find.text('当前仅有一所学校，暂不支持转校或离开学校。'), findsOneWidget);
+    final transferButton = tester.widget<McButton>(
+      find.widgetWithText(McButton, '申请转校'),
+    );
+    final leaveButton = tester.widget<McButton>(
+      find.widgetWithText(McButton, '离开学校'),
+    );
+    expect(transferButton.onPressed, isNull);
+    expect(leaveButton.onPressed, isNull);
+  });
+
   test('V33 反馈标注当前学校', () {
     expect(feedbackConfigFor('beta').school, 'beta');
     expect(feedbackConfigFor('xauat'), isA<FeedbackConfig>());

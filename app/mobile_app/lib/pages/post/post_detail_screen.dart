@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart' show IconButton;
 
 import 'package:mobile_app/l10n/app_localizations.dart';
 
+import '../../components/app_skeletons.dart';
 import '../../components/editable_image_entry.dart';
 import '../../components/report_sheet.dart';
 import '../../models/report.dart';
@@ -1158,183 +1159,178 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             icon: const Icon(CupertinoIcons.ellipsis, size: 22),
           );
 
-    if (_isLoading) {
-      return McPageScaffold(
-        title: AppLocalizations.of(context).postDetail,
-        navigationBarStyle: McNavigationBarStyle.compact,
-        trailing: trailing,
-        slivers: [
-          McSliverCenter(
-            child: McLoading(title: AppLocalizations.of(context).postLoading),
+    final hasContent = !_isLoading && _errorMessage == null && post != null;
+
+    Widget buildLoadedSliver(BuildContext context) {
+      if (_errorMessage != null || post == null) {
+        return McSliverCenter(
+          child: PostDetailErrorView(
+            message:
+                _errorMessage ??
+                AppLocalizations.of(context).detailLoadFailed,
+            onRetry: _loadData,
           ),
-        ],
+        );
+      }
+
+      final hairline = Container(
+        height: 0.5,
+        color: context.mc.border.withValues(alpha: 0.45),
       );
-    }
 
-    if (_errorMessage != null || post == null) {
-      return McPageScaffold(
-        title: AppLocalizations.of(context).postDetail,
-        navigationBarStyle: McNavigationBarStyle.compact,
-        trailing: trailing,
-        slivers: [
-          McSliverCenter(
-            child: PostDetailErrorView(
-              message:
-                  _errorMessage ??
-                  AppLocalizations.of(context).detailLoadFailed,
-              onRetry: _loadData,
-            ),
-          ),
-        ],
+      final isWide = McResponsive.isWideTwoPane(context);
+      final actionBar = _buildActionBar(context, post, user != null);
+      Widget unfocusOnTap(Widget child) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        excludeFromSemantics: true,
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: child,
       );
-    }
 
-    final hairline = Container(
-      height: 0.5,
-      color: context.mc.border.withValues(alpha: 0.45),
-    );
-
-    final isWide = McResponsive.isWideTwoPane(context);
-    final actionBar = _buildActionBar(context, post, user != null);
-    Widget unfocusOnTap(Widget child) => GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      excludeFromSemantics: true,
-      onTap: () => FocusScope.of(context).unfocus(),
-      child: child,
-    );
-
-    final content = SliverMainAxisGroup(
-      slivers: [
-        SliverToBoxAdapter(
-          child: unfocusOnTap(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PostDetailHero(
-                  post: post,
-                  isFollowingAuthor: _isFollowingAuthor,
-                  isMe: isOwner,
-                  onFollowToggle: _toggleFollowAuthor,
-                  onAuthorTap: post.userId == null
-                      ? null
-                      : () => context.push(
-                          buildPublicProfileLocation(post.userId!),
-                        ),
-                ),
-                if (!isWide) actionBar,
-                const SizedBox(height: McSpacing.xs),
-                hairline,
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                AppLocalizations.of(context).postCommentCount(
-                                  _isCommentsLoading && _comments.isEmpty
-                                      ? (post.commentsCount ?? 0)
-                                      : _countAllComments(_comments),
-                                ),
-                                style: McTextStyles.navTitle(context),
-                              ),
-                            ),
-                            if (_isCommentsLoading && _comments.isNotEmpty) ...[
-                              const SizedBox(width: McSpacing.xs),
-                              const McLoading(compact: true),
-                            ],
-                          ],
-                        ),
-                      ),
-                      McSegmentedControl<String>(
-                        groupValue: _commentSort,
-                        children: {
-                          'recent': Text(
-                            AppLocalizations.of(context).postCommentSortNewest,
-                          ),
-                          'hot': Text(
-                            AppLocalizations.of(context).postCommentSortHot,
-                          ),
-                        },
-                        onValueChanged: (v) {
-                          if (v != null && v != _commentSort) {
-                            setState(() => _commentSort = v);
-                            _loadComments();
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                hairline,
-              ],
-            ),
-          ),
-        ),
-        if (_comments.isEmpty)
+      final content = SliverMainAxisGroup(
+        slivers: [
           SliverToBoxAdapter(
-            child: _isCommentsLoading
-                ? const Padding(
-                    padding: EdgeInsets.all(McSpacing.xl),
-                    child: Center(child: McLoading()),
-                  )
-                : Padding(
-                    padding: const EdgeInsets.all(McSpacing.md),
-                    child: McEmpty.placeholder(
-                      icon: CupertinoIcons.chat_bubble,
-                      title: AppLocalizations.of(context).postNoComments,
-                      description: AppLocalizations.of(context)
-                          .postEmptyCommentCTA,
-                      card: false,
+            child: unfocusOnTap(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PostDetailHero(
+                    post: post,
+                    isFollowingAuthor: _isFollowingAuthor,
+                    isMe: isOwner,
+                    onFollowToggle: _toggleFollowAuthor,
+                    onAuthorTap: post.userId == null
+                        ? null
+                        : () => context.push(
+                            buildPublicProfileLocation(post.userId!),
+                          ),
+                  ),
+                  if (!isWide) actionBar,
+                  const SizedBox(height: McSpacing.xs),
+                  hairline,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  AppLocalizations.of(context).postCommentCount(
+                                    _isCommentsLoading && _comments.isEmpty
+                                        ? (post.commentsCount ?? 0)
+                                        : _countAllComments(_comments),
+                                  ),
+                                  style: McTextStyles.navTitle(context),
+                                ),
+                              ),
+                              if (_isCommentsLoading &&
+                                  _comments.isNotEmpty) ...[
+                                const SizedBox(width: McSpacing.xs),
+                                const McLoading(compact: true),
+                              ],
+                            ],
+                          ),
+                        ),
+                        McSegmentedControl<String>(
+                          groupValue: _commentSort,
+                          children: {
+                            'recent': Text(
+                              AppLocalizations.of(
+                                context,
+                              ).postCommentSortNewest,
+                            ),
+                            'hot': Text(
+                              AppLocalizations.of(context).postCommentSortHot,
+                            ),
+                          },
+                          onValueChanged: (v) {
+                            if (v != null && v != _commentSort) {
+                              setState(() => _commentSort = v);
+                              _loadComments();
+                            }
+                          },
+                        ),
+                      ],
                     ),
                   ),
-          )
-        else
-          SliverList.separated(
-            itemCount: _comments.length,
-            separatorBuilder: (_, _) => hairline,
-            itemBuilder: (context, index) =>
-                unfocusOnTap(_buildCommentThread(_comments[index], user)),
+                  hairline,
+                ],
+              ),
+            ),
           ),
-      ],
-    );
+          AppSliverSkeletonGate(
+            isLoading: _comments.isEmpty && _isCommentsLoading,
+            skeletonSliverBuilder: (_) =>
+                const SliverToBoxAdapter(child: CommentListSkeleton()),
+            sliverBuilder: (context) => _comments.isEmpty
+                ? SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(McSpacing.md),
+                      child: McEmpty.placeholder(
+                        icon: CupertinoIcons.chat_bubble,
+                        title: AppLocalizations.of(context).postNoComments,
+                        description: AppLocalizations.of(
+                          context,
+                        ).postEmptyCommentCTA,
+                        card: false,
+                      ),
+                    ),
+                  )
+                : SliverList.separated(
+                    itemCount: _comments.length,
+                    separatorBuilder: (_, _) => hairline,
+                    itemBuilder: (context, index) =>
+                        unfocusOnTap(_buildCommentThread(_comments[index], user)),
+                  ),
+          ),
+        ],
+      );
 
-    final gap = McResponsive.twoPaneGap(context);
-    final body = !isWide
-        ? content
-        : AppSliverCrossAxisGroup(
-            key: const ValueKey('post-detail-responsive-two-pane'),
-            slivers: [
-              content,
-              SliverConstrainedCrossAxis(
-                maxExtent: gap + McResponsive.sidePaneWidth(context),
-                sliver: SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.only(start: gap),
-                    child: unfocusOnTap(actionBar),
+      final gap = McResponsive.twoPaneGap(context);
+      final body = !isWide
+          ? content
+          : AppSliverCrossAxisGroup(
+              key: const ValueKey('post-detail-responsive-two-pane'),
+              slivers: [
+                content,
+                SliverConstrainedCrossAxis(
+                  maxExtent: gap + McResponsive.sidePaneWidth(context),
+                  sliver: SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(start: gap),
+                      child: unfocusOnTap(actionBar),
+                    ),
                   ),
                 ),
-              ),
-            ],
-          );
+              ],
+            );
+
+      return SliverLayoutBuilder(
+        builder: (context, constraints) => SliverPadding(
+          padding: EdgeInsets.symmetric(
+            horizontal: math.max(0, (constraints.crossAxisExtent - 720) / 2),
+          ),
+          // Built outside, so that scrolling does not rebuild it.
+          sliver: body,
+        ),
+      );
+    }
 
     return McPageScaffold(
       title: AppLocalizations.of(context).postDetail,
       navigationBarStyle: McNavigationBarStyle.compact,
       trailing: trailing,
-      onRefresh: _loadData,
-      bottomBar: _buildCommentComposer(context),
+      onRefresh: hasContent ? _loadData : null,
+      bottomBar: hasContent ? _buildCommentComposer(context) : null,
       slivers: [
-        SliverLayoutBuilder(
-          builder: (context, constraints) => SliverPadding(
-            padding: EdgeInsets.symmetric(
-              horizontal: math.max(0, (constraints.crossAxisExtent - 720) / 2),
-            ),
-            // Built outside, so that scrolling does not rebuild it.
-            sliver: body,
+        AppSliverSkeletonGate(
+          isLoading: _isLoading,
+          skeletonSliverBuilder: (context) => PostDetailSkeletonSliver(
+            semanticLabel: AppLocalizations.of(context).postLoading,
           ),
+          sliverBuilder: buildLoadedSliver,
         ),
       ],
     );

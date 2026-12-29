@@ -6,6 +6,7 @@ import 'package:luamris_ui/luamris_ui.dart';
 import 'package:material_ui/material_ui.dart' show IconButton;
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../components/app_skeletons.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/app_permissions_service.dart';
 
@@ -169,63 +170,70 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen>
             : const Icon(CupertinoIcons.refresh),
       ),
       slivers: [
-        if (_isLoading)
-          McSliverCenter(child: McLoading(title: l10n.postLoading))
-        else if (_loadFailed)
-          McSliverCenter(
-            child: McResponsiveCenter(
-              child: McEmpty.retry(
-                title: l10n.permissionLoadFailed,
-                description: l10n.permissionLoadFailedDesc,
-                onRetry: () => _load(),
-                retryLabel: l10n.retry,
-                card: false,
-              ),
-            ),
-          )
-        else if (snapshot == null || !snapshot.isSupported)
-          McSliverCenter(
-            child: McResponsiveCenter(
-              child: McEmpty.placeholder(
-                icon: CupertinoIcons.lock_shield,
-                title: l10n.permissionUnsupportedTitle,
-                description: l10n.permissionUnsupportedDesc,
-                card: false,
-              ),
-            ),
-          )
-        else
-          SliverToBoxAdapter(
-            child: McResponsiveCenter(
-              maxWidth: McResponsive.readableMaxWidth(context, fallback: 720),
-              padding: McResponsive.sliverPagePadding(context),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _PermissionsSummaryCard(snapshot: snapshot),
-                  const SizedBox(height: McSpacing.xl),
-                  McSection(
-                    header: Text(l10n.permissionSectionTitle),
-                    footer: Text(l10n.permissionSettingsHint),
-                    children: [
-                      for (final permission in snapshot.permissions)
-                        _PermissionRow(
-                          permission: permission,
-                          isRequesting: _requesting.contains(permission.kind),
-                          onTap: () => _handlePermissionTap(permission),
+        AppSliverSkeletonGate(
+          isLoading: _isLoading,
+          skeletonSliverBuilder: (_) =>
+              PermissionsSkeletonSliver(semanticLabel: l10n.postLoading),
+          sliverBuilder: (context) => _loadFailed
+              ? McSliverCenter(
+                  child: McResponsiveCenter(
+                    child: McEmpty.retry(
+                      title: l10n.permissionLoadFailed,
+                      description: l10n.permissionLoadFailedDesc,
+                      onRetry: () => _load(),
+                      retryLabel: l10n.retry,
+                      card: false,
+                    ),
+                  ),
+                )
+              : snapshot == null || !snapshot.isSupported
+              ? McSliverCenter(
+                  child: McResponsiveCenter(
+                    child: McEmpty.placeholder(
+                      icon: CupertinoIcons.lock_shield,
+                      title: l10n.permissionUnsupportedTitle,
+                      description: l10n.permissionUnsupportedDesc,
+                      card: false,
+                    ),
+                  ),
+                )
+              : SliverToBoxAdapter(
+                  child: McResponsiveCenter(
+                    maxWidth: McResponsive.readableMaxWidth(
+                      context,
+                      fallback: 720,
+                    ),
+                    padding: McResponsive.sliverPagePadding(context),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _PermissionsSummaryCard(snapshot: snapshot),
+                        const SizedBox(height: McSpacing.xl),
+                        McSection(
+                          header: Text(l10n.permissionSectionTitle),
+                          footer: Text(l10n.permissionSettingsHint),
+                          children: [
+                            for (final permission in snapshot.permissions)
+                              _PermissionRow(
+                                permission: permission,
+                                isRequesting: _requesting.contains(
+                                  permission.kind,
+                                ),
+                                onTap: () => _handlePermissionTap(permission),
+                              ),
+                          ],
                         ),
-                    ],
+                        const SizedBox(height: McSpacing.xl),
+                        McButton.secondary(
+                          expand: true,
+                          onPressed: _openSystemSettings,
+                          child: Text(l10n.permissionOpenSettings),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: McSpacing.xl),
-                  McButton.secondary(
-                    expand: true,
-                    onPressed: _openSystemSettings,
-                    child: Text(l10n.permissionOpenSettings),
-                  ),
-                ],
-              ),
-            ),
-          ),
+                ),
+        ),
       ],
     );
   }

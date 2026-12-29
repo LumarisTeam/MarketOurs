@@ -6,6 +6,7 @@ import 'package:luamris_ui/luamris_ui.dart';
 
 import '../pages/post/image_viewer_screen.dart';
 import '../school/school_image.dart';
+import 'app_skeletons.dart';
 import 'cover_image.dart';
 
 /// Displays post images in a Threads-style horizontally scrollable media strip.
@@ -403,10 +404,7 @@ class _ThreadImageTileState extends State<_ThreadImageTile> {
     stream.addListener(listener);
   }
 
-  Widget _placeholder(BuildContext context) => ColoredBox(
-    color: context.mc.secondary,
-    child: const Center(child: CupertinoActivityIndicator(radius: 10)),
-  );
+  Widget _placeholder(BuildContext context) => const AppMediaSkeleton();
 
   Widget _failure(BuildContext context) => ColoredBox(
     color: context.mc.secondary,

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/gestures.dart' show kTouchSlop;
+import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
@@ -12,6 +14,7 @@ import '../models/post.dart';
 import '../providers/post_feed_provider.dart';
 import '../utils/date_formatters.dart';
 import 'app_avatar.dart';
+import 'app_skeletons.dart';
 import 'post_image_grid.dart';
 import 'post_tag_pill.dart';
 
@@ -206,19 +209,25 @@ class _PostContextMenuOverlayState extends State<_PostContextMenuOverlay> {
   @override
   Widget build(BuildContext context) {
     final isDark = context.mc.brightness == Brightness.dark;
+    final isLiquid = McGlassTheme.isLiquid(context);
+    final reduceMotion = McMotion.reduceMotionOf(context);
     final scrimColor = isDark
-        ? const Color(0x6B000000)
-        : const Color(0x2E000000);
+        ? const Color(0x66000000)
+        : const Color(0x29000000);
 
     return AnimatedBuilder(
       animation: widget.animation,
       builder: (context, child) {
         final rawT = widget.animation.value;
-        final fadeT = Curves.easeOut.transform(rawT);
-        final cardScale = 0.92 + 0.08 * Curves.easeOutCubic.transform(rawT);
-        final menuCurve = Curves.easeOutCubic.transform(
-          ((rawT - 0.08) / 0.92).clamp(0.0, 1.0),
-        );
+        final fadeT = reduceMotion ? rawT : Curves.easeOut.transform(rawT);
+        final cardScale = reduceMotion
+            ? 1.0
+            : 0.92 + 0.08 * Curves.easeOutCubic.transform(rawT);
+        final menuCurve = reduceMotion
+            ? rawT
+            : Curves.easeOutCubic.transform(
+                ((rawT - 0.06) / 0.94).clamp(0.0, 1.0),
+              );
 
         return Stack(
           fit: StackFit.expand,
@@ -228,8 +237,8 @@ class _PostContextMenuOverlayState extends State<_PostContextMenuOverlay> {
               onTap: () => Navigator.of(context, rootNavigator: true).pop(),
               child: BackdropFilter(
                 filter: ImageFilter.blur(
-                  sigmaX: 14 * fadeT,
-                  sigmaY: 14 * fadeT,
+                  sigmaX: 10 * fadeT,
+                  sigmaY: 10 * fadeT,
                 ),
                 child: ColoredBox(
                   color: scrimColor.withValues(alpha: scrimColor.a * fadeT),
@@ -243,13 +252,10 @@ class _PostContextMenuOverlayState extends State<_PostContextMenuOverlay> {
                     520.0,
                     constraints.maxWidth - 32,
                   );
-                  final menuWidth = math.min(
-                    264.0,
-                    math.max(216.0, maxContentWidth * 0.68),
-                  );
+                  final menuWidth = math.min(250.0, maxContentWidth);
                   // Reserve space for the floating menu below the preview card.
                   final estimatedMenuHeight =
-                      widget.actions.length * 48.0 + 16.0;
+                      widget.actions.length * 44.0 + 16.0;
                   final maxPreviewHeight = math.max(
                     180.0,
                     math.min(
@@ -257,6 +263,42 @@ class _PostContextMenuOverlayState extends State<_PostContextMenuOverlay> {
                       constraints.maxHeight - estimatedMenuHeight - 40.0,
                     ),
                   );
+
+                  final menuPanel = SizedBox(
+                    width: menuWidth,
+                    child: _PostMenuSheet(
+                      actions: widget.actions,
+                      onSelect: (action) => _dismissAndRun(action.onPressed),
+                    ),
+                  );
+
+                  final Widget animatedMenu;
+                  if (reduceMotion) {
+                    animatedMenu = Opacity(opacity: menuCurve, child: menuPanel);
+                  } else if (isLiquid) {
+                    animatedMenu = Opacity(
+                      opacity: menuCurve,
+                      child: McJellyTransform(
+                        value: menuCurve,
+                        velocity: 0,
+                        from: 0.72,
+                        alignment: Alignment.topLeft,
+                        child: menuPanel,
+                      ),
+                    );
+                  } else {
+                    animatedMenu = Opacity(
+                      opacity: menuCurve,
+                      child: Transform.translate(
+                        offset: Offset(0, -4 * (1 - menuCurve)),
+                        child: Transform.scale(
+                          scale: 0.94 + 0.06 * menuCurve,
+                          alignment: Alignment.topLeft,
+                          child: menuPanel,
+                        ),
+                      ),
+                    );
+                  }
 
                   return Center(
                     child: Padding(
@@ -289,25 +331,8 @@ class _PostContextMenuOverlayState extends State<_PostContextMenuOverlay> {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            Opacity(
-                              opacity: menuCurve,
-                              child: Transform.translate(
-                                offset: Offset(0, 10 * (1 - menuCurve)),
-                                child: Transform.scale(
-                                  scale: 0.92 + 0.08 * menuCurve,
-                                  alignment: Alignment.topLeft,
-                                  child: SizedBox(
-                                    width: menuWidth,
-                                    child: _PostMenuSheet(
-                                      actions: widget.actions,
-                                      onSelect: (action) =>
-                                          _dismissAndRun(action.onPressed),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                            const SizedBox(height: 14),
+                            animatedMenu,
                           ],
                         ),
                       ),
@@ -509,38 +534,27 @@ class _PostPreviewCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  if (loadingComments)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Row(
-                        children: [
-                          const McLoading(compact: true),
-                          const SizedBox(width: 8),
-                          Text(
-                            l10n.postLoading,
-                            style: McTextStyles.footnote(context),
+                  AppSkeletonGate(
+                    isLoading: loadingComments,
+                    skeletonBuilder: (_) => const CommentPreviewSkeleton(),
+                    childBuilder: (_) => comments == null || comments!.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Text(
+                              l10n.postNoComments,
+                              style: McTextStyles.footnote(context),
+                            ),
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (var i = 0; i < comments!.length; i++) ...[
+                                if (i > 0) const SizedBox(height: 10),
+                                _PreviewCommentRow(comment: comments![i]),
+                              ],
+                            ],
                           ),
-                        ],
-                      ),
-                    )
-                  else if (comments == null || comments!.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Text(
-                        l10n.postNoComments,
-                        style: McTextStyles.footnote(context),
-                      ),
-                    )
-                  else
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (var i = 0; i < comments!.length; i++) ...[
-                          if (i > 0) const SizedBox(height: 10),
-                          _PreviewCommentRow(comment: comments![i]),
-                        ],
-                      ],
-                    ),
+                  ),
                 ],
               ),
             ),
@@ -612,62 +626,395 @@ class _PreviewCommentRow extends StatelessWidget {
   }
 }
 
-class _PostMenuSheet extends StatelessWidget {
+class _PostMenuSheet extends StatefulWidget {
   const _PostMenuSheet({required this.actions, required this.onSelect});
 
   final List<PostContextMenuAction> actions;
   final ValueChanged<PostContextMenuAction> onSelect;
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = context.mc.brightness == Brightness.dark;
-    final radius = McGlassTheme.cardRadiusOf(context);
+  State<_PostMenuSheet> createState() => _PostMenuSheetState();
+}
 
+class _PostMenuSheetState extends State<_PostMenuSheet> {
+  static const double _liquidExtraRadius = 6;
+  static const EdgeInsets _padding = EdgeInsets.symmetric(
+    horizontal: 6,
+    vertical: 6,
+  );
+
+  final GlobalKey _panelKey = GlobalKey();
+  final GlobalKey _rowsKey = GlobalKey();
+  final List<GlobalKey> _rowKeys = <GlobalKey>[];
+
+  int? _activeIndex;
+  Rect? _highlight;
+  int? _selectionPointer;
+  Offset? _pointerStart;
+  bool _dragging = false;
+
+  void _ensureRowKeys() {
+    while (_rowKeys.length < widget.actions.length) {
+      _rowKeys.add(GlobalKey());
+    }
+  }
+
+  void _updateSelection(Offset position, {required bool isLiquid}) {
+    final panel = _panelKey.currentContext?.findRenderObject() as RenderBox?;
+    final rows = _rowsKey.currentContext?.findRenderObject();
+    int? active;
+    Rect? highlight;
+
+    if (panel != null &&
+        panel.attached &&
+        (Offset.zero & panel.size).contains(panel.globalToLocal(position))) {
+      for (var index = 0; index < widget.actions.length; index++) {
+        if (index >= _rowKeys.length) continue;
+        final row =
+            _rowKeys[index].currentContext?.findRenderObject() as RenderBox?;
+        if (row != null &&
+            row.attached &&
+            (Offset.zero & row.size).contains(row.globalToLocal(position))) {
+          active = index;
+          if (isLiquid) {
+            highlight =
+                row.localToGlobal(Offset.zero, ancestor: rows) & row.size;
+          }
+          break;
+        }
+      }
+    }
+
+    if (_activeIndex == active && _highlight == highlight) return;
+    if (active != null && active != _activeIndex && _dragging) {
+      McHaptics.selection();
+    }
+    setState(() {
+      _activeIndex = active;
+      _highlight = highlight;
+    });
+  }
+
+  void _resetPointer() {
+    _selectionPointer = null;
+    _pointerStart = null;
+    _dragging = false;
+  }
+
+  void _endPointer() {
+    final index = _dragging ? _activeIndex : null;
+    _resetPointer();
+    if (_activeIndex != null || _highlight != null) {
+      setState(() {
+        _activeIndex = null;
+        _highlight = null;
+      });
+    }
+    if (index != null && index >= 0 && index < widget.actions.length) {
+      McHaptics.selection();
+      widget.onSelect(widget.actions[index]);
+    }
+  }
+
+  void _cancelPointer() {
+    _resetPointer();
+    if (_activeIndex != null || _highlight != null) {
+      setState(() {
+        _activeIndex = null;
+        _highlight = null;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _ensureRowKeys();
+    final m = context.mc;
+    final isLiquid = McGlassTheme.isLiquid(context);
+    final reduceMotion = McMotion.reduceMotionOf(context);
+    final panelRadius = isLiquid
+        ? McRadii.card + _liquidExtraRadius
+        : McRadii.card;
+    final rowRadius = isLiquid
+        ? math.max(McRadii.navigation, panelRadius - _padding.vertical / 2)
+        : McRadii.navigation;
+    final side = BorderSide(
+      color: m.border.withValues(alpha: 0.4),
+      width: 0.5,
+    );
+
+    final content = Listener(
+      key: _panelKey,
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (event) {
+        if (_selectionPointer != null) return;
+        _selectionPointer = event.pointer;
+        _pointerStart = event.position;
+        _dragging = false;
+        if (isLiquid) {
+          _updateSelection(event.position, isLiquid: true);
+        }
+      },
+      onPointerMove: (event) {
+        if (_selectionPointer != event.pointer) return;
+        if (!_dragging &&
+            (event.position - _pointerStart!).distance <= kTouchSlop) {
+          return;
+        }
+        _dragging = true;
+        _updateSelection(event.position, isLiquid: isLiquid);
+      },
+      onPointerUp: (event) {
+        if (_selectionPointer != event.pointer) return;
+        if (_dragging) {
+          _updateSelection(event.position, isLiquid: isLiquid);
+        }
+        _endPointer();
+      },
+      onPointerCancel: (event) {
+        if (_selectionPointer == event.pointer) {
+          _cancelPointer();
+        }
+      },
+      child: Padding(
+        padding: _padding,
+        child: Stack(
+          key: _rowsKey,
+          children: [
+            if (isLiquid)
+              Positioned.fill(
+                child: _MenuGlideHighlight(
+                  row: _highlight,
+                  color: McGlass.contentFillOf(context),
+                  radius: rowRadius,
+                  animate: !reduceMotion,
+                ),
+              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var index = 0; index < widget.actions.length; index++)
+                  _PostMenuItemRow(
+                    key: _rowKeys[index],
+                    action: widget.actions[index],
+                    highlighted: _activeIndex == index && _highlight == null,
+                    fillsOnPress: !isLiquid,
+                    radius: rowRadius,
+                    onTap: () {
+                      McHaptics.selection();
+                      widget.onSelect(widget.actions[index]);
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final surface = DefaultTextStyle(
+      style: TextStyle(
+        color: m.foreground,
+        fontSize: 15,
+        decoration: TextDecoration.none,
+      ),
+      child: McGlass(
+        radius: panelRadius,
+        side: side,
+        blurSigma: 22,
+        color: m.card.withValues(alpha: 0.94),
+        child: content,
+      ),
+    );
+
+    if (isLiquid) return surface;
+
+    // Liquid Glass draws its own shadow outside the panel; one painted here
+    // would show through it. Only add ambient shadow in frosted mode.
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: BorderRadius.circular(McRadii.card),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF000000)
-                .withValues(alpha: isDark ? 0.42 : 0.14),
+            color: const Color(0xFF000000).withValues(
+              alpha: m.brightness == Brightness.dark ? 0.42 : 0.16,
+            ),
             blurRadius: 28,
+            spreadRadius: -4,
             offset: const Offset(0, 10),
           ),
         ],
       ),
-      child: McGlass(
-        radius: radius,
-        density: McGlassDensity.thick,
-        side: BorderSide(
-          color: context.mc.border.withValues(alpha: isDark ? 0.45 : 0.35),
-          width: 0.5,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final action in actions)
-                _PostMenuItemRow(
-                  action: action,
-                  onTap: () {
-                    McHaptics.selection();
-                    onSelect(action);
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
+      child: surface,
     );
   }
 }
 
+/// Gliding Liquid Glass highlight that matches luamris_ui's McPopoverMenu.
+class _MenuGlideHighlight extends StatefulWidget {
+  const _MenuGlideHighlight({
+    required this.row,
+    required this.color,
+    required this.radius,
+    required this.animate,
+  });
+
+  final Rect? row;
+  final Color color;
+  final double radius;
+  final bool animate;
+
+  @override
+  State<_MenuGlideHighlight> createState() => _MenuGlideHighlightState();
+}
+
+class _MenuGlideHighlightState extends State<_MenuGlideHighlight>
+    with TickerProviderStateMixin {
+  static const SpringDescription _leading = SpringDescription(
+    mass: 1,
+    stiffness: 620,
+    damping: 34,
+  );
+  static const SpringDescription _trailing = SpringDescription(
+    mass: 1,
+    stiffness: 260,
+    damping: 22,
+  );
+  static const double _popInset = 8;
+
+  late final AnimationController _top = AnimationController.unbounded(
+    vsync: this,
+  );
+  late final AnimationController _bottom = AnimationController.unbounded(
+    vsync: this,
+  );
+  late final AnimationController _opacity = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 90),
+    reverseDuration: const Duration(milliseconds: 180),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _moveTo(widget.row);
+  }
+
+  @override
+  void didUpdateWidget(_MenuGlideHighlight oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.row != oldWidget.row) _moveTo(widget.row);
+  }
+
+  @override
+  void dispose() {
+    _top.dispose();
+    _bottom.dispose();
+    _opacity.dispose();
+    super.dispose();
+  }
+
+  void _moveTo(Rect? row) {
+    if (!widget.animate) {
+      _opacity.value = row == null ? 0 : 1;
+      if (row != null) {
+        _top.value = row.top;
+        _bottom.value = row.bottom;
+      }
+      return;
+    }
+    if (row == null) {
+      _opacity.reverse();
+      return;
+    }
+    if (_opacity.value == 0) {
+      _top.value = row.top + _popInset;
+      _bottom.value = row.bottom - _popInset;
+    }
+    _opacity.forward();
+    final down = row.center.dy >= (_top.value + _bottom.value) / 2;
+    _spring(_top, row.top, down ? _trailing : _leading);
+    _spring(_bottom, row.bottom, down ? _leading : _trailing);
+  }
+
+  void _spring(
+    AnimationController edge,
+    double target,
+    SpringDescription spring,
+  ) => edge.animateWith(
+    SpringSimulation(spring, edge.value, target, edge.velocity),
+  );
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _MenuGlideHighlightPainter(
+      top: _top,
+      bottom: _bottom,
+      opacity: _opacity,
+      restHeight: widget.row?.height,
+      color: widget.color,
+      radius: widget.radius,
+    ),
+  );
+}
+
+class _MenuGlideHighlightPainter extends CustomPainter {
+  _MenuGlideHighlightPainter({
+    required this.top,
+    required this.bottom,
+    required this.opacity,
+    required this.restHeight,
+    required this.color,
+    required this.radius,
+  }) : super(repaint: Listenable.merge([top, bottom, opacity]));
+
+  final Animation<double> top;
+  final Animation<double> bottom;
+  final Animation<double> opacity;
+  final double? restHeight;
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (opacity.value == 0) return;
+    final height = math.max(8.0, bottom.value - top.value);
+    final stretch = height - (restHeight ?? height);
+    final inset = (stretch * 0.12).clamp(-2.0, 7.0);
+    canvas.drawRSuperellipse(
+      RSuperellipse.fromLTRBR(
+        inset,
+        top.value,
+        size.width - inset,
+        top.value + height,
+        Radius.circular(math.min(radius, height / 2)),
+      ),
+      Paint()..color = color.withValues(alpha: color.a * opacity.value),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MenuGlideHighlightPainter oldDelegate) =>
+      restHeight != oldDelegate.restHeight ||
+      color != oldDelegate.color ||
+      radius != oldDelegate.radius;
+}
+
 class _PostMenuItemRow extends StatefulWidget {
-  const _PostMenuItemRow({required this.action, required this.onTap});
+  const _PostMenuItemRow({
+    super.key,
+    required this.action,
+    required this.highlighted,
+    required this.fillsOnPress,
+    required this.radius,
+    required this.onTap,
+  });
 
   final PostContextMenuAction action;
+  final bool highlighted;
+  final bool fillsOnPress;
+  final double radius;
   final VoidCallback onTap;
 
   @override
@@ -675,57 +1022,80 @@ class _PostMenuItemRow extends StatefulWidget {
 }
 
 class _PostMenuItemRowState extends State<_PostMenuItemRow> {
+  bool _hovered = false;
   bool _pressed = false;
+
+  void _setHovered(bool value) {
+    if (_hovered != value) setState(() => _hovered = value);
+  }
+
+  void _setPressed(bool value) {
+    if (_pressed != value) setState(() => _pressed = value);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.action.isDestructive
-        ? context.mc.destructive
-        : context.mc.label;
+    final m = context.mc;
+    final foreground = widget.action.isDestructive
+        ? m.destructive
+        : m.foreground;
+    final Color background;
+    if ((_pressed && widget.fillsOnPress) || widget.highlighted || _hovered) {
+      background = m.selectionFill;
+    } else {
+      background = const Color(0x00000000);
+    }
 
     return Semantics(
       button: true,
       label: widget.action.label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
-          height: 46,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: _pressed
-                ? McGlass.controlFillOf(context, pressed: true)
-                : const Color(0x00000000),
-            borderRadius: BorderRadius.circular(McRadii.control),
-          ),
-          child: Row(
-            children: [
-              Icon(widget.action.icon, size: 20, color: color),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  widget.action.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.mc.textBody.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w500,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => _setHovered(true),
+        onExit: (_) => _setHovered(false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => _setPressed(true),
+          onTapUp: (_) => _setPressed(false),
+          onTapCancel: () => _setPressed(false),
+          onTap: widget.onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: ShapeDecoration(
+              color: background,
+              shape: McSmoothCorners.shape(
+                BorderRadius.circular(widget.radius),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(widget.action.icon, size: 18, color: foreground),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Text(
+                    widget.action.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: foreground,
+                      letterSpacing: -0.2,
+                      decoration: TextDecoration.none,
+                    ),
                   ),
                 ),
-              ),
-              if (widget.action.showChevron) ...[
-                const SizedBox(width: 8),
-                Icon(
-                  CupertinoIcons.chevron_right,
-                  size: 14,
-                  color: context.mc.secondaryLabel,
-                ),
+                if (widget.action.showChevron) ...[
+                  const SizedBox(width: 8),
+                  Icon(
+                    CupertinoIcons.chevron_right,
+                    size: 14,
+                    color: m.secondaryLabel,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

@@ -4,6 +4,7 @@ import 'package:luamris_ui/luamris_ui.dart';
 
 import '../school/school_image.dart';
 import 'app_network_image.dart';
+import 'app_skeletons.dart';
 
 class AppAvatar extends StatelessWidget {
   const AppAvatar({
@@ -55,9 +56,10 @@ class AppAvatar extends StatelessWidget {
           width: size,
           height: size,
           fit: BoxFit.cover,
-          placeholderBuilder: (context) => Container(
-            color: resolvedBg,
-            child: const Center(child: CupertinoActivityIndicator(radius: 8)),
+          placeholderBuilder: (context) => AppAvatarSkeleton(
+            size: size,
+            isCircle: isCircle,
+            borderRadius: BorderRadius.circular(borderRadius),
           ),
         );
       } else {
@@ -66,9 +68,10 @@ class AppAvatar extends StatelessWidget {
           width: size,
           height: size,
           fit: BoxFit.cover,
-          loadingPlaceholder: Container(
-            color: resolvedBg,
-            child: const Center(child: CupertinoActivityIndicator(radius: 8)),
+          loadingPlaceholder: AppAvatarSkeleton(
+            size: size,
+            isCircle: isCircle,
+            borderRadius: BorderRadius.circular(borderRadius),
           ),
           errorPlaceholder: Center(child: _buildFallback(context)),
         );

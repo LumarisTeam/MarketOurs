@@ -82,6 +82,15 @@ class SchoolStrings {
   );
   String get targetSchool => _t('目标学校', 'Target school');
   String get reason => _t('原因', 'Reason');
+  String get reasonPlaceholder => _t(
+    '请输入转校、离校或申诉原因',
+    'Enter a reason for transferring, leaving, or appealing',
+  );
+  String get reasonRequired => _t('请先填写原因', 'Please enter a reason first');
+  String get onlyOneSchoolHint => _t(
+    '当前仅有一所学校，暂不支持转校或离开学校。',
+    'Only one school is available right now, so transferring or leaving is unavailable.',
+  );
   String get applyTransfer => _t('申请转校', 'Request transfer');
   String get cancelTransfer => _t('取消申请', 'Cancel request');
   String transferStatus(String status) => switch (status) {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
+import '../../components/app_skeletons.dart';
 import '../../components/app_update_dialog.dart';
 import '../../router/app_router.dart';
 import '../../school/school_models.dart';
@@ -54,38 +55,53 @@ class OpenSchoolScreen extends ConsumerWidget {
               child: Text(strings.checkUpdate),
             ),
           ] else
-            ...switch (target) {
-              AsyncData(:final value) => [
-                Text(
-                  strings.openTitle(value.name),
-                  textAlign: TextAlign.center,
-                  style: McTextStyles.sectionTitle(context),
+            AppSkeletonGate(
+              isLoading: target == null || (target.isLoading && !target.hasValue),
+              skeletonBuilder: (_) => const OpenSchoolSkeleton(),
+              childBuilder: (context) => switch (target) {
+                AsyncData(:final value) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: McSpacing.md,
+                  children: [
+                    Text(
+                      strings.openTitle(value.name),
+                      textAlign: TextAlign.center,
+                      style: McTextStyles.sectionTitle(context),
+                    ),
+                    Text(
+                      strings.openHint(current),
+                      textAlign: TextAlign.center,
+                      style: context.mc.textMuted,
+                    ),
+                    McButton.primary(
+                      expand: true,
+                      onPressed: () => SchoolScope.instance.switchTo(
+                        slug,
+                        location: location,
+                      ),
+                      child: Text(strings.open),
+                    ),
+                  ],
                 ),
-                Text(
-                  strings.openHint(current),
-                  textAlign: TextAlign.center,
-                  style: context.mc.textMuted,
+                AsyncError(:final error) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: McSpacing.md,
+                  children: [
+                    Text(
+                      extractErrorFromException(error),
+                      textAlign: TextAlign.center,
+                    ),
+                    McButton.secondary(
+                      expand: true,
+                      onPressed: () =>
+                          ref.invalidate(_targetSchoolProvider(slug)),
+                      child: Text(strings.retry),
+                    ),
+                  ],
                 ),
-                McButton.primary(
-                  expand: true,
-                  onPressed: () =>
-                      SchoolScope.instance.switchTo(slug, location: location),
-                  child: Text(strings.open),
-                ),
-              ],
-              AsyncError(:final error) => [
-                Text(
-                  extractErrorFromException(error),
-                  textAlign: TextAlign.center,
-                ),
-                McButton.secondary(
-                  expand: true,
-                  onPressed: () => ref.invalidate(_targetSchoolProvider(slug)),
-                  child: Text(strings.retry),
-                ),
-              ],
-              _ => const [Center(child: McLoading())],
-            },
+                _ => const SizedBox.shrink(),
+              },
+            ),
           McButton.ghost(
             expand: true,
             onPressed: () => context.go(AppRoutePaths.home),

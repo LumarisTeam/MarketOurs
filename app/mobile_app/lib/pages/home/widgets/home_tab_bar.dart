@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
+import '../../../components/app_skeletons.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/home_tab_provider.dart';
 
@@ -50,10 +51,7 @@ class HomeTabBar extends StatelessWidget {
 
     final Widget? trailing;
     if (isLoadingTags) {
-      trailing = const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 10),
-        child: Center(child: CupertinoActivityIndicator(radius: 8)),
-      );
+      trailing = const TabBarLoadingSkeleton();
     } else if (hasTagError && onRetryTags != null) {
       trailing = CupertinoButton(
         padding: const EdgeInsets.symmetric(horizontal: 10),

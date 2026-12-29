@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 import 'package:material_ui/material_ui.dart' show IconButton;
 
+import '../../components/app_skeletons.dart';
 import '../../components/hot_post_list.dart';
 import '../../components/post_feed_list.dart';
 import '../../l10n/app_localizations.dart';
@@ -326,57 +327,74 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     switch (selected.kind) {
       case HomeTabKind.latest:
         final feedAsync = ref.watch(homeFeedProvider);
-        return feedAsync.when(
-          data: (state) => _buildPostListSlivers(
-            context,
-            state: state,
-            isTagTab: false,
-            emptyIcon: state.keyword.isEmpty
-                ? CupertinoIcons.news
-                : CupertinoIcons.search,
-            emptyTitle: state.keyword.isEmpty
-                ? AppLocalizations.of(context).homeEmpty
-                : AppLocalizations.of(context).homeNoSearchResults,
-            emptyDescription: state.keyword.isEmpty
-                ? AppLocalizations.of(context).waitFirstPoster
-                : AppLocalizations.of(context).tryDifferentKeyword,
-          ),
-          loading: () => [_loadingSliver(context)],
-          error: (error, _) => [
-            _errorSliver(
-              context,
-              message: extractErrorFromException(error),
-              onRetry: () => ref.read(homeFeedProvider.notifier).refresh(),
+        final data = feedAsync.asData?.value;
+        final isLoading =
+            feedAsync.isLoading ||
+            (data != null && data.posts.isEmpty && data.isRefreshing);
+        return [
+          AppSliverSkeletonGate(
+            key: ValueKey('home-feed-gate-${selected.key}'),
+            isLoading: isLoading,
+            skeletonSliverBuilder: _loadingSliver,
+            sliverBuilder: (context) => feedAsync.when(
+              data: (state) => SliverMainAxisGroup(
+                slivers: _buildPostListSlivers(
+                  context,
+                  state: state,
+                  isTagTab: false,
+                  emptyIcon: state.keyword.isEmpty
+                      ? CupertinoIcons.news
+                      : CupertinoIcons.search,
+                  emptyTitle: state.keyword.isEmpty
+                      ? AppLocalizations.of(context).homeEmpty
+                      : AppLocalizations.of(context).homeNoSearchResults,
+                  emptyDescription: state.keyword.isEmpty
+                      ? AppLocalizations.of(context).waitFirstPoster
+                      : AppLocalizations.of(context).tryDifferentKeyword,
+                ),
+              ),
+              loading: () => const SliverToBoxAdapter(child: SizedBox.shrink()),
+              error: (error, _) => _errorSliver(
+                context,
+                message: extractErrorFromException(error),
+                onRetry: () => ref.read(homeFeedProvider.notifier).refresh(),
+              ),
             ),
-          ],
-        );
+          ),
+        ];
 
       case HomeTabKind.hot:
         final feedAsync = ref.watch(hotFeedProvider);
-        return feedAsync.when(
-          data: (state) => state.posts.isEmpty
-              ? [
-                  _emptySliver(
-                    icon: CupertinoIcons.flame,
-                    title: AppLocalizations.of(context).hotListEmpty,
-                    description: AppLocalizations.of(context).hotListEmptyDesc,
-                  ),
-                ]
-              : [
-                  const SliverToBoxAdapter(
-                    child: SizedBox(height: McSpacing.sm),
-                  ),
-                  HotPostList(posts: state.posts),
-                ],
-          loading: () => [_loadingSliver(context)],
-          error: (error, _) => [
-            _errorSliver(
-              context,
-              message: extractErrorFromException(error),
-              onRetry: () => ref.read(hotFeedProvider.notifier).refresh(),
+        return [
+          AppSliverSkeletonGate(
+            key: ValueKey('home-feed-gate-${selected.key}'),
+            isLoading: feedAsync.isLoading,
+            skeletonSliverBuilder: (context) =>
+                _loadingSliver(context, showSubtitle: true),
+            sliverBuilder: (context) => feedAsync.when(
+              data: (state) => state.posts.isEmpty
+                  ? _emptySliver(
+                      icon: CupertinoIcons.flame,
+                      title: AppLocalizations.of(context).hotListEmpty,
+                      description: AppLocalizations.of(context).hotListEmptyDesc,
+                    )
+                  : SliverMainAxisGroup(
+                      slivers: [
+                        const SliverToBoxAdapter(
+                          child: SizedBox(height: McSpacing.sm),
+                        ),
+                        HotPostList(posts: state.posts),
+                      ],
+                    ),
+              loading: () => const SliverToBoxAdapter(child: SizedBox.shrink()),
+              error: (error, _) => _errorSliver(
+                context,
+                message: extractErrorFromException(error),
+                onRetry: () => ref.read(hotFeedProvider.notifier).refresh(),
+              ),
             ),
-          ],
-        );
+          ),
+        ];
 
       case HomeTabKind.tag:
         final tagId = selected.tagId;
@@ -390,31 +408,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ];
         }
         final feedAsync = ref.watch(tagFeedProvider(tagId));
-        return feedAsync.when(
-          data: (state) => _buildPostListSlivers(
-            context,
-            state: state,
-            isTagTab: true,
-            emptyIcon: state.keyword.isEmpty
-                ? CupertinoIcons.tag
-                : CupertinoIcons.search,
-            emptyTitle: state.keyword.isEmpty
-                ? AppLocalizations.of(context).postTagEmpty
-                : AppLocalizations.of(context).homeNoSearchResults,
-            emptyDescription: state.keyword.isEmpty
-                ? AppLocalizations.of(context).tagNoPostsDesc
-                : AppLocalizations.of(context).tagNoSearchResultsDesc,
-          ),
-          loading: () => [_loadingSliver(context)],
-          error: (error, _) => [
-            _errorSliver(
-              context,
-              message: extractErrorFromException(error),
-              onRetry: () =>
-                  ref.read(tagFeedProvider(tagId).notifier).refresh(),
+        final data = feedAsync.asData?.value;
+        final isLoading =
+            feedAsync.isLoading ||
+            (data != null && data.posts.isEmpty && data.isRefreshing);
+        return [
+          AppSliverSkeletonGate(
+            key: ValueKey('home-feed-gate-${selected.key}'),
+            isLoading: isLoading,
+            skeletonSliverBuilder: _loadingSliver,
+            sliverBuilder: (context) => feedAsync.when(
+              data: (state) => SliverMainAxisGroup(
+                slivers: _buildPostListSlivers(
+                  context,
+                  state: state,
+                  isTagTab: true,
+                  emptyIcon: state.keyword.isEmpty
+                      ? CupertinoIcons.tag
+                      : CupertinoIcons.search,
+                  emptyTitle: state.keyword.isEmpty
+                      ? AppLocalizations.of(context).postTagEmpty
+                      : AppLocalizations.of(context).homeNoSearchResults,
+                  emptyDescription: state.keyword.isEmpty
+                      ? AppLocalizations.of(context).tagNoPostsDesc
+                      : AppLocalizations.of(context).tagNoSearchResultsDesc,
+                ),
+              ),
+              loading: () => const SliverToBoxAdapter(child: SizedBox.shrink()),
+              error: (error, _) => _errorSliver(
+                context,
+                message: extractErrorFromException(error),
+                onRetry: () =>
+                    ref.read(tagFeedProvider(tagId).notifier).refresh(),
+              ),
             ),
-          ],
-        );
+          ),
+        ];
     }
   }
 
@@ -427,10 +456,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required String emptyDescription,
   }) {
     final l10n = AppLocalizations.of(context);
-
-    if (state.posts.isEmpty && state.isRefreshing) {
-      return [_loadingSliver(context)];
-    }
 
     if (state.posts.isEmpty) {
       return [
@@ -456,18 +481,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         keyPrefix: isTagTab ? 'tag-feed' : 'home-feed',
       ),
       if (state.isLoadingMore)
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(bottom: McSpacing.xl),
-            child: Center(child: McLoading()),
-          ),
+        AppSliverDelayedReveal(
+          sliverBuilder: (_) => const PostFeedSkeletonSliver(itemCount: 2),
         ),
     ];
   }
 
-  Widget _loadingSliver(BuildContext context) {
-    return McSliverCenter(
-      child: McLoading(title: AppLocalizations.of(context).postLoading),
+  Widget _loadingSliver(BuildContext context, {bool showSubtitle = false}) {
+    return PostFeedSkeletonSliver(
+      showSubtitle: showSubtitle,
+      semanticLabel: AppLocalizations.of(context).postLoading,
     );
   }
 
