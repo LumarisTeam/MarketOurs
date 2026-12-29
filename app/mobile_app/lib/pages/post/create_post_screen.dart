@@ -13,12 +13,9 @@ import '../../components/post_editor_form.dart';
 import '../../models/post.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/post_feed_provider.dart';
+import '../../providers/post_publish_queue_provider.dart';
 import '../../school/school_drafts.dart';
-import '../../school/school_strings.dart';
-import '../../services/error_messages.dart';
 import '../../router/app_router.dart';
-import '../../services/file_service.dart';
-import '../../services/image_compression_service.dart';
 import '../../utils/dto_validation.dart';
 
 class CreatePostScreen extends ConsumerStatefulWidget {
@@ -33,13 +30,10 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
   final _titleController = TextEditingController();
   final _contentController = TextEditingController();
   final _imagePicker = ImagePicker();
-  final _fileService = FileService();
   final List<EditableImageEntry> _imageEntries = [];
   int _imageIdCounter = 0;
   List<PostTagDto> _tags = const [];
   PostTagDto? _selectedTag;
-  bool _isSubmitting = false;
-  double? _uploadProgress;
 
   @override
   void initState() {
@@ -105,7 +99,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
     }
   }
 
-  Future<void> _submit() async {
+  void _submit() {
     final authState = ref.read(authControllerProvider).asData?.value;
     final user = authState?.user;
     if (user == null) {
@@ -115,93 +109,21 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
 
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() {
-      _isSubmitting = true;
-    });
-
-    // Compress images to WebP before upload to reduce file size
-    final compressed = <CompressedImage>[];
-    try {
-      // Fetch upload key and compress images in parallel — they are independent.
-      // This saves one network round-trip worth of latency.
-      String? uploadKey;
-      if (_imageEntries.isNotEmpty) {
-        final results = await Future.wait([
-          _fileService.getUploadKey().then(
-            (r) => (r.data?['key'] as String?) ?? '',
-          ),
-          ImageCompressionService.compressAll(
-            _imageEntries.map((e) => e.localFile!).toList(),
-            quality: ImageCompressionService.postImageQuality,
-            maxWidth: ImageCompressionService.postMaxWidth,
-            maxHeight: ImageCompressionService.postMaxHeight,
-          ),
-        ]);
-        uploadKey = results[0] as String?;
-        if (uploadKey?.isEmpty == true) {
-          uploadKey = null;
-        }
-        compressed.addAll(results[1] as List<CompressedImage>);
-      }
-
-      final uploadedImages = compressed.isEmpty
-          ? <String>[]
-          : (await _fileService.uploadStream(
-                  compressed.map(ImageCompressionService.toXFile).toList(),
-                  key: uploadKey,
-                  onProgress: (fraction) {
-                    if (mounted) setState(() => _uploadProgress = fraction);
-                  },
-                )).data ??
-                <String>[];
-
-      final response = await ref
-          .read(postServiceProvider)
-          .createPost(
-            PostCreateDto(
-              title: _titleController.text.trim(),
-              content: _contentController.text.trim(),
-              images: uploadedImages,
-              userId: user.id,
-              uploadKey: uploadKey,
-              tagId: _selectedTag?.id,
-            ),
-          );
-
-      final post = response.data;
-      if (!mounted) return;
-      if (post == null) {
-        throw Exception(
-          response.message ?? AppLocalizations.of(context).postCreateFailed,
+    // 交由全局后台发布队列处理（压缩、S3 直传、创建帖子），立即返回主页并展示「正在发帖」卡片
+    ref.read(postPublishQueueProvider.notifier).enqueue(
+          title: _titleController.text.trim(),
+          content: _contentController.text.trim(),
+          userId: user.id,
+          localImages: _imageEntries
+              .map((e) => e.localFile!)
+              .toList(growable: false),
+          tagId: _selectedTag?.id,
+          tagName: _selectedTag?.name,
         );
-      }
 
-      _titleController.clear();
-      _contentController.clear();
-      await McFeedback.showSuccess(
-        context,
-        message: post.isReview == false
-            ? SchoolStrings.of(context).postPending
-            : AppLocalizations.of(context).postCreated,
-      );
-      if (!mounted) return;
-      context.pushReplacement(buildPostDetailLocation(post.id));
-    } catch (error) {
-      if (!mounted) return;
-      await McFeedback.showError(
-        context,
-        message: extractErrorFromException(error),
-      );
-    } finally {
-      // Clean up temp compressed files regardless of outcome
-      ImageCompressionService.cleanup(compressed);
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-          _uploadProgress = null;
-        });
-      }
-    }
+    _titleController.clear();
+    _contentController.clear();
+    context.pop();
   }
 
   @override
@@ -211,7 +133,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
       leading: McGlassActionGroup(
         children: [
           IconButton(
-            onPressed: _isSubmitting ? null : () => context.pop(),
+            onPressed: () => context.pop(),
             tooltip: AppLocalizations.of(context).close,
             icon: const Icon(CupertinoIcons.xmark),
           ),
@@ -223,7 +145,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
           key: _formKey,
           child: PostEditorForm(
             layout: PostEditorLayout.page,
-            isSubmitting: _isSubmitting,
+            isSubmitting: false,
             titleController: _titleController,
             contentController: _contentController,
             selectedTag: _selectedTag,
@@ -231,17 +153,13 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
             localImages: const [],
             tagEmptyText: AppLocalizations.of(context).postCreateNoTag,
             availableTags: _tags,
-            onTagSelected: _isSubmitting
-                ? null
-                : (tag) => setState(() => _selectedTag = tag),
-            onPickImages: _isSubmitting ? null : _pickImages,
+            onTagSelected: (tag) => setState(() => _selectedTag = tag),
+            onPickImages: _pickImages,
             reorderableEntries: _imageEntries,
-            onRemoveImageEntry: _isSubmitting ? null : _removeImageEntry,
-            onSubmit: _isSubmitting ? null : _submit,
-            submitLabel: _isSubmitting
-                ? AppLocalizations.of(context).postCreatePublishing
-                : AppLocalizations.of(context).postCreatePublish,
-            uploadProgress: _uploadProgress,
+            onRemoveImageEntry: _removeImageEntry,
+            onSubmit: _submit,
+            submitLabel: AppLocalizations.of(context).postCreatePublish,
+            uploadProgress: null,
             titleValidator: (v) => requiredMaxValidator(
               v,
               emptyMessage: AppLocalizations.of(context).postCreateTitleEmpty,

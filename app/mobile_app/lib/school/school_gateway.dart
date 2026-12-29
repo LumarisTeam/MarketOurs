@@ -301,6 +301,27 @@ class SchoolGateway {
         map: _object((t) => {'key': t['ticket'], 'expiresIn': t['expiresIn']}),
       ),
     ),
+    _Route('POST', r'^/File/upload/presign$', (r) async {
+      final ticket =
+          r.query['key'] ??
+          (await r.fetch(
+            '/v2/s/${r.slug}/File/upload/ticket',
+            post: true,
+          ))['ticket'];
+      r.options.headers['X-Upload-Ticket'] = ticket;
+      return r.to('/File/upload/presign');
+    }),
+    _Route(
+      'POST',
+      r'^/File/upload/confirm$',
+      (r) => r.to(
+        '/File/upload/confirm',
+        map: (data) => [
+          for (final item in (data! as List).cast<JsonMap>())
+            item['url'] as String,
+        ],
+      ),
+    ),
     _Route('POST', r'^/File/upload/(image|stream)$', (r) async {
       final ticket =
           r.query['key'] ??

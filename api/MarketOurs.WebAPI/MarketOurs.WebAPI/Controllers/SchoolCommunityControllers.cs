@@ -281,6 +281,16 @@ public class SchoolFileController(IAttachmentService attachments, ISchoolViewerR
     [HttpPost("upload/ticket")]
     public async Task<ApiResponse<UploadTicketDto>> Ticket() => Done(await attachments.IssueTicketAsync(await MemberAsync(), Aborted));
 
+    /// <summary>申请 S3 预签名直传地址；不支持时返回 Supported=false 且不消耗凭证。</summary>
+    [HttpPost("upload/presign")]
+    public async Task<ApiResponse<PresignedUploadResponseDto>> Presign([FromBody] PresignUploadRequest request) =>
+        Done(await attachments.PresignUploadAsync(await MemberAsync(), Request.Headers[TicketHeader].ToString(), request, Aborted));
+
+    /// <summary>客户端直传完成后通知服务端校验并生成缩略图。</summary>
+    [HttpPost("upload/confirm")]
+    public async Task<ApiResponse<IReadOnlyList<AttachmentDto>>> Confirm([FromBody] ConfirmPresignedUploadRequest request) =>
+        Done(await attachments.ConfirmPresignedUploadAsync(await MemberAsync(), request.ConfirmToken, Aborted), "上传成功");
+
     /// <summary>凭证经请求头传递，避免出现在地址与访问日志中。</summary>
     [HttpPost("upload")]
     [RequestSizeLimit(AttachmentService.MaxFiles * AttachmentService.MaxBytes + 1024 * 1024)]

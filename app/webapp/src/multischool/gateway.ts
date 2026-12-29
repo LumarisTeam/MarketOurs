@@ -195,6 +195,8 @@ const routes: [string, RegExp, Handler][] = [
 
   // 凭证放在请求头，绑定学校与成员且只能使用一次。
   ["POST", /^\/File\/upload\/key$/, (c) => map(c.call<{ ticket: string; expiresIn: number }>("POST", "/File/upload/ticket"), (t) => ({ key: t.ticket, expiresIn: t.expiresIn }))],
+  ["POST", /^\/File\/upload\/presign$/, (c) => c.call("POST", "/File/upload/presign", c.raw, { headers: { "X-Upload-Ticket": c.query.get("key") ?? "" } })],
+  ["POST", /^\/File\/upload\/confirm$/, (c) => map(c.call<{ url: string }[]>("POST", "/File/upload/confirm", c.raw), urls)],
   ["POST", /^\/File\/upload\/stream$/, (c) => map(c.call<{ url: string }[]>("POST", "/File/upload", c.raw, { headers: { "X-Upload-Ticket": c.query.get("key") ?? "" }, onProgress: c.options.onProgress }), urls)],
   ["POST", /^\/File\/upload\/image$/, async (c) => {
     const ticket = await c.call<{ ticket: string }>("POST", "/File/upload/ticket");

@@ -147,4 +147,64 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'submitting disables fields cleanly without gray fill boxes or clear button',
+    (tester) async {
+      final title = TextEditingController(text: '我也不知道，测试一下');
+      final content = TextEditingController();
+      addTearDown(title.dispose);
+      addTearDown(content.dispose);
+
+      await tester.pumpWidget(
+        CupertinoApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: const [
+            GlobalCupertinoLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            ...AppLocalizations.localizationsDelegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => McThemeData.wrap(child: child!),
+          home: CupertinoPageScaffold(
+            child: SafeArea(
+              child: PostEditorForm(
+                layout: PostEditorLayout.page,
+                isSubmitting: true,
+                uploadProgress: 1.0,
+                titleController: title,
+                contentController: content,
+                selectedTag: null,
+                existingImages: const [],
+                localImages: const [],
+                tagEmptyText: '无标签',
+                submitLabel: '发布中...',
+                onSubmit: null,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final textFields = find.byType(CupertinoTextField);
+      expect(textFields, findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        final tfFinder = textFields.at(i);
+        final tf = tester.widget<CupertinoTextField>(tfFinder);
+        expect(tf.enabled, isFalse);
+        expect(tf.clearButtonMode, OverlayVisibilityMode.never);
+
+        final containers = tester.widgetList<Container>(
+          find.descendant(of: tfFinder, matching: find.byType(Container)),
+        );
+        for (final container in containers) {
+          expect(container.color, isNull);
+          final decoration = container.decoration;
+          if (decoration is BoxDecoration) {
+            expect(decoration.color, isNull);
+          }
+        }
+      }
+    },
+  );
 }

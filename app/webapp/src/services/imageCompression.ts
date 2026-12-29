@@ -9,8 +9,9 @@
 const DEFAULT_QUALITY = 0.75; // 0–1, maps to WebP quality
 const POST_MAX_WIDTH = 1920;
 const POST_MAX_HEIGHT = 1920;
+const MIN_COMPRESS_BYTES = 1024 * 1024; // < 1MB images skip CPU re-encoding
 
-const SKIP_EXTENSIONS = new Set(['.gif']);
+const SKIP_EXTENSIONS = new Set(['.gif', '.webp']);
 
 export interface CompressOptions {
   /** WebP quality 0–1 (default 0.75) */
@@ -38,7 +39,7 @@ export async function compressImage(
   } = options;
 
   const ext = extension(file.name).toLowerCase();
-  if (SKIP_EXTENSIONS.has(ext)) return file;
+  if (SKIP_EXTENSIONS.has(ext) || file.size < MIN_COMPRESS_BYTES) return file;
 
   try {
     const bitmap = await createImageBitmap(file);

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart' show IconButton;
 
 import '../../components/app_skeletons.dart';
 import '../../components/hot_post_list.dart';
+import '../../components/pending_post_banner.dart';
 import '../../components/post_feed_list.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/post.dart';
@@ -317,6 +318,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 onChanged: _handleSearchChanged,
               ),
             ),
+          ),
+        if (!selected.isHot)
+          PendingPostBannerSliver(
+            tagId: selected.isTag ? selected.tagId : null,
           ),
         ..._buildFeedSlivers(context, selected),
       ],

@@ -4,12 +4,10 @@ import { useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { type RootState } from '@/stores';
 import { postService } from '@/services/postService';
-import { fileService } from '@/services/fileService';
-import { compressImages } from '@/services/imageCompression';
-import { extractUserMessage } from '@/services/errorCodes';
+import { enqueuePostPublish } from '@/lib/postPublishQueue';
 import { toast } from '@/lib/toast';
 import { useDraft } from '@/hooks/useDraft';
-import { ImagePlus, Loader2, Send } from 'lucide-react';
+import { ImagePlus, Send } from 'lucide-react';
 import { DTO_LIMITS, optionalMax, requiredMax } from '@/lib/dtoValidation';
 import type { PostTagDto } from '@/types';
 import { PostTagBadge } from '@/components/post/PostTagBadge';
@@ -32,8 +30,6 @@ export default function CreatePostPage() {
   const [images, setImages] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [imageIds, setImageIds] = useState<string[]>([]);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   React.useEffect(() => {
@@ -83,7 +79,7 @@ export default function CreatePostPage() {
     [imageIds, imagePreviews, images]
   );
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const titleError = requiredMax(
       title,
@@ -104,47 +100,27 @@ export default function CreatePostPage() {
       return;
     }
 
-    setIsSubmitting(true);
     setError(null);
+    const selectedTag = tags.find((tag) => tag.id === tagId);
 
-    try {
-      // 1. Request an upload key to bind images to the post
-      let uploadKey: string | undefined;
-      if (images.length > 0) {
-        const keyResponse = await fileService.getUploadKey();
-        uploadKey = keyResponse.data?.key;
-      }
+    // 交由全局后台发布队列处理（压缩、S3 直传、创建帖子），立即返回主页并展示「正在发帖」卡片
+    enqueuePostPublish({
+      title: title.trim(),
+      content: content.trim(),
+      tagId: tagId || null,
+      tagName: selectedTag?.name ?? null,
+      userId: user?.id || '',
+      files: images,
+      previewUrls: imagePreviews,
+      postReviewRequired: postReview,
+      successMessage: t('post.created'),
+      pendingReviewMessage: t('school.post_pending'),
+      fallbackErrorMessage: t('post.error_create_failed'),
+    });
 
-      // 2. Compress images to WebP, then upload with the key
-      const compressed = await compressImages(images, {
-        quality: 0.75,
-        maxWidth: 1920,
-        maxHeight: 1920,
-      });
-      const uploadedImageUrls = compressed.length > 0
-        ? (await fileService.uploadStream(compressed, uploadKey, setUploadProgress)).data ?? []
-        : [];
-
-      // 3. Create post with image URLs and upload key
-      await postService.createPost({
-        title,
-        content,
-        images: uploadedImageUrls,
-        userId: user?.id || '',
-        uploadKey,
-        tagId: tagId || null,
-      });
-
-      setTitle('');
-      setContent('');
-      toast.success(t(postReview ? "school.post_pending" : "post.created"));
-      navigate('/');
-    } catch (err: unknown) {
-      setError(extractUserMessage(err, t('post.error_create_failed')));
-    } finally {
-      setIsSubmitting(false);
-      setUploadProgress(null);
-    }
+    setTitle('');
+    setContent('');
+    navigate('/');
   };
 
   return (
@@ -214,7 +190,6 @@ export default function CreatePostPage() {
               items={imageItems}
               onReorder={handleReorderImages}
               onRemove={handleRemoveImage}
-              disabled={isSubmitting}
             />
             <label className="flex flex-col items-center justify-center aspect-square max-w-[120px] rounded-2xl border-2 border-dashed border-muted-foreground/25 hover:border-primary/50 hover:bg-primary/5 transition-all cursor-pointer">
               <ImagePlus size={24} className="text-muted-foreground mb-2" />
@@ -229,21 +204,6 @@ export default function CreatePostPage() {
             </label>
           </div>
 
-          {uploadProgress !== null && (
-            <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-200">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">{t('post.uploading')}</span>
-                <span className="font-medium tabular-nums">{Math.round(uploadProgress * 100)}%</span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
-                  style={{ width: `${uploadProgress * 100}%` }}
-                />
-              </div>
-            </div>
-          )}
-
           {error && (
             <div className="p-4 rounded-2xl bg-destructive/10 text-destructive text-sm font-medium animate-in fade-in slide-in-from-top-2 duration-200">
               {error}
@@ -255,28 +215,17 @@ export default function CreatePostPage() {
               type="button"
               variant="outline"
               onClick={() => navigate(-1)}
-              disabled={isSubmitting}
               className="flex-1 h-12 rounded-2xl"
             >
               {t('post.cancel')}
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting}
               size="lg"
               className="flex-[2] h-12 rounded-2xl font-semibold shadow-md shadow-primary/20 gap-2"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 size={20} className="animate-spin" />
-                  <span>{t('post.submitting')}</span>
-                </>
-              ) : (
-                <>
-                  <Send size={18} />
-                  <span>{t('post.submit')}</span>
-                </>
-              )}
+              <Send size={18} />
+              <span>{t('post.submit')}</span>
             </Button>
           </div>
         </form>

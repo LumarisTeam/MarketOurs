@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using MarketOurs.Data;
 using MarketOurs.Data.DataModels;
@@ -20,6 +22,16 @@ public sealed record AttachmentDto(string Id, string Url, string ThumbnailUrl, s
 
 public sealed record UploadTicketDto(string Ticket, int ExpiresIn, int MaxFiles);
 
+public sealed record PresignUploadFileRequest(string FileName, string ContentType, long Size);
+
+public sealed record PresignUploadRequest(IReadOnlyList<PresignUploadFileRequest> Files);
+
+public sealed record PresignedUploadItemDto(string Id, string UploadUrl, string ContentType);
+
+public sealed record PresignedUploadResponseDto(bool Supported, string? ConfirmToken, IReadOnlyList<PresignedUploadItemDto> Items);
+
+public sealed record ConfirmPresignedUploadRequest(string ConfirmToken);
+
 /// <summary>一次授权读取的结果。GuestVisible 决定响应能否被客户端短时缓存。</summary>
 public sealed record AttachmentContent(Stream Stream, string ContentType, bool GuestVisible);
 
@@ -29,6 +41,12 @@ public interface IAttachmentService
 
     /// <summary>凭一次性凭证上传。凭证在写入任何对象之前即被消耗，重复使用被拒绝。</summary>
     Task<IReadOnlyList<AttachmentDto>> UploadAsync(SchoolViewer viewer, string ticket, IReadOnlyList<(string Name, MemoryStream Content)> files, CancellationToken ct);
+
+    /// <summary>申请 S3 预签名直传地址；存储不支持直传或含需服务端转码的格式（如 GIF）时返回 Supported=false 且不消耗凭证。</summary>
+    Task<PresignedUploadResponseDto> PresignUploadAsync(SchoolViewer viewer, string ticket, PresignUploadRequest request, CancellationToken ct);
+
+    /// <summary>校验客户端直传到对象存储的文件、生成缩略图并登记为临时附件。</summary>
+    Task<IReadOnlyList<AttachmentDto>> ConfirmPresignedUploadAsync(SchoolViewer viewer, string confirmToken, CancellationToken ct);
 
     /// <summary>读取原图或缩略图。没有权限与不存在返回相同结果。</summary>
     Task<AttachmentContent> OpenAsync(SchoolViewer viewer, string id, bool thumbnail, CancellationToken ct);
@@ -65,8 +83,23 @@ public sealed partial class AttachmentService(
     private const int ThumbnailSize = 480;
     private const long MaxPixels = 50_000_000;
     private static readonly TimeSpan TicketLifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan PresignLifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan PresignConfirmLifetime = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan UnclaimedLifetime = TimeSpan.FromHours(2);
     private static readonly TimeSpan OrphanLifetime = TimeSpan.FromHours(24);
+    private const int MaxPrepareConcurrency = 4;
+    private const int MaxStorageConcurrency = 6;
+
+    private static readonly Dictionary<string, string> PresignAllowedTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".png"] = "image/png",
+        [".webp"] = "image/webp"
+    };
+
+    private sealed record PresignedManifestItem(string Id, string ObjectKey, string FileName, string ContentType);
+    private sealed record PresignedManifest(string MemberId, List<PresignedManifestItem> Items);
 
     [GeneratedRegex("^(?:/v2/s/(?<slug>[a-z0-9-]+)/File/)?(?<id>[0-9a-f]{32})$")]
     private static partial Regex Reference();
@@ -91,33 +124,60 @@ public sealed partial class AttachmentService(
     {
         SchoolAccess.RequireMember(viewer);
         if (files.Count is 0 or > MaxFiles) throw new BusinessException(ErrorCode.ParameterOutOfRange, $"单次上传 1 至 {MaxFiles} 张图片", 400, null);
-        var prepared = new List<(string Id, byte[] Original, string ContentType, string Extension, byte[] Thumbnail)>();
-        foreach (var (name, content) in files) prepared.Add(await PrepareAsync(name, content, ct));
+
+        // 并行校验与生成缩略图（受控并发，保持原始顺序）
+        var prepared = new (string Id, byte[] Original, string ContentType, string Extension, byte[] Thumbnail)[files.Count];
+        using (var prepareGate = new SemaphoreSlim(MaxPrepareConcurrency))
+        {
+            await Task.WhenAll(files.Select(async (file, index) =>
+            {
+                await prepareGate.WaitAsync(ct);
+                try { prepared[index] = await PrepareAsync(file.Name, file.Content, ct); }
+                finally { prepareGate.Release(); }
+            }));
+        }
 
         // 校验通过后才消耗凭证；凭证绑定学校与成员，其他人或其他学校取不到。
         var key = SchoolKeys.For(school).UploadTicket(Digest(ticket));
         var consumed = await GuardAsync(db => db.ScriptEvaluateAsync(
             "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end", [key], [viewer.MemberId]));
         if ((int)consumed != 1) throw new BusinessException(ErrorCode.ResourceExpired, "上传凭证无效、已使用或已过期", 403, null);
-        await quota.RequireUploadAsync(viewer.MemberId!, prepared.Count, ct);
+        await quota.RequireUploadAsync(viewer.MemberId!, prepared.Length, ct);
 
         var slug = await SlugAsync(ct);
-        var written = new List<string>();
+        var written = new ConcurrentBag<string>();
         try
         {
-            await using var context = await factory.CreateDbContextAsync(ct);
-            var result = new List<AttachmentDto>();
-            var expires = DateTime.UtcNow + UnclaimedLifetime;
-            foreach (var file in prepared)
+            var objectKeys = prepared.Select(file => $"schools/{School.SchoolId}/images/{file.Id}{file.Extension}").ToArray();
+            var uploadJobs = prepared.SelectMany((file, idx) => new[]
             {
-                var objectKey = $"schools/{School.SchoolId}/images/{file.Id}{file.Extension}";
-                foreach (var (target, bytes, type) in new[] { (objectKey, file.Original, file.ContentType), (ThumbnailKey(objectKey), file.Thumbnail, "image/webp") })
-                {
-                    written.Add(target);
-                    await using var stream = new MemoryStream(bytes, writable: false);
-                    await storage.SaveAsync(target, stream, type, ct);
-                }
+                (Target: objectKeys[idx], Bytes: file.Original, Type: file.ContentType),
+                (Target: ThumbnailKey(objectKeys[idx]), Bytes: file.Thumbnail, Type: "image/webp")
+            });
 
+            // 并行写入对象存储（原图 + 缩略图），大幅降低多图串行往返耗时
+            using (var storageGate = new SemaphoreSlim(MaxStorageConcurrency))
+            {
+                await Task.WhenAll(uploadJobs.Select(async job =>
+                {
+                    await storageGate.WaitAsync(ct);
+                    try
+                    {
+                        written.Add(job.Target);
+                        await using var stream = new MemoryStream(job.Bytes, writable: false);
+                        await storage.SaveAsync(job.Target, stream, job.Type, ct);
+                    }
+                    finally { storageGate.Release(); }
+                }));
+            }
+
+            await using var context = await factory.CreateDbContextAsync(ct);
+            var result = new List<AttachmentDto>(prepared.Length);
+            var expires = DateTime.UtcNow + UnclaimedLifetime;
+            for (var i = 0; i < prepared.Length; i++)
+            {
+                var file = prepared[i];
+                var objectKey = objectKeys[i];
                 context.Attachments.Add(new AttachmentModel
                 {
                     Id = file.Id, MemberId = viewer.MemberId, ObjectKey = objectKey, ObjectKeyHash = Digest(objectKey), Status = AttachmentStatus.Temporary,
@@ -135,6 +195,170 @@ public sealed partial class AttachmentService(
             foreach (var target in written)
                 try { await storage.DeleteAsync(target, CancellationToken.None); }
                 catch (Exception ex) { logger.LogError(ex, "Failed to remove an unregistered upload in school {SchoolId}", School.SchoolId); }
+            throw;
+        }
+    }
+
+    public async Task<PresignedUploadResponseDto> PresignUploadAsync(SchoolViewer viewer, string ticket, PresignUploadRequest request, CancellationToken ct)
+    {
+        SchoolAccess.RequireMember(viewer);
+        var files = request.Files ?? [];
+        if (files.Count is 0 or > MaxFiles) throw new BusinessException(ErrorCode.ParameterOutOfRange, $"单次上传 1 至 {MaxFiles} 张图片", 400, null);
+
+        // 含 GIF 时交由服务端上传路径做 GIF→WebP 转换；不支持的扩展名先拒绝
+        var normalized = new List<(string Id, string ObjectKey, string FileName, string ContentType)>(files.Count);
+        foreach (var file in files)
+        {
+            if (file.Size is <= 0 or > MaxBytes) throw new BusinessException(ErrorCode.FileSizeExceeded, "图片为空或超过 10MB", 400, null);
+            var ext = Path.GetExtension(file.FileName ?? "").ToLowerInvariant();
+            if (ext == ".gif") return new PresignedUploadResponseDto(false, null, []);
+            if (!PresignAllowedTypes.TryGetValue(ext, out var expectedType))
+                throw new BusinessException(ErrorCode.UnsupportedFileType, "图片格式不受支持", 400, null);
+            var id = Guid.NewGuid().ToString("N");
+            var objectKey = $"schools/{School.SchoolId}/images/{id}{ext}";
+            normalized.Add((id, objectKey, Path.GetFileName(file.FileName ?? $"{id}{ext}"), expectedType));
+        }
+
+        // 在消耗凭证前先探测存储是否支持预签名直传，不支持则原样返回让客户端复用凭证回退到服务端上传
+        var firstUrl = await storage.TryCreatePresignedPutUrlAsync(normalized[0].ObjectKey, normalized[0].ContentType, PresignLifetime, ct);
+        if (string.IsNullOrWhiteSpace(firstUrl)) return new PresignedUploadResponseDto(false, null, []);
+
+        // 消耗上传凭证并校验配额
+        var key = SchoolKeys.For(school).UploadTicket(Digest(ticket));
+        var consumed = await GuardAsync(db => db.ScriptEvaluateAsync(
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end", [key], [viewer.MemberId]));
+        if ((int)consumed != 1) throw new BusinessException(ErrorCode.ResourceExpired, "上传凭证无效、已使用或已过期", 403, null);
+        await quota.RequireUploadAsync(viewer.MemberId!, normalized.Count, ct);
+
+        var items = new List<PresignedUploadItemDto>(normalized.Count)
+        {
+            new(normalized[0].Id, firstUrl, normalized[0].ContentType)
+        };
+        for (var i = 1; i < normalized.Count; i++)
+        {
+            var url = await storage.TryCreatePresignedPutUrlAsync(normalized[i].ObjectKey, normalized[i].ContentType, PresignLifetime, ct)
+                ?? throw new BusinessException(ErrorCode.FileUploadFailed, "生成直传地址失败", 500, null);
+            items.Add(new PresignedUploadItemDto(normalized[i].Id, url, normalized[i].ContentType));
+        }
+
+        var confirmToken = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(24));
+        var manifest = new PresignedManifest(
+            viewer.MemberId!,
+            normalized.Select(n => new PresignedManifestItem(n.Id, n.ObjectKey, n.FileName, n.ContentType)).ToList());
+        await GuardAsync(db => db.StringSetAsync(
+            SchoolKeys.For(school).UploadTicket(Digest("presign:" + confirmToken)),
+            JsonSerializer.Serialize(manifest),
+            PresignConfirmLifetime));
+
+        return new PresignedUploadResponseDto(true, confirmToken, items);
+    }
+
+    public async Task<IReadOnlyList<AttachmentDto>> ConfirmPresignedUploadAsync(SchoolViewer viewer, string confirmToken, CancellationToken ct)
+    {
+        SchoolAccess.RequireMember(viewer);
+        if (string.IsNullOrWhiteSpace(confirmToken))
+            throw new BusinessException(ErrorCode.ResourceExpired, "直传确认凭证无效或已过期", 403, null);
+
+        var redisKey = SchoolKeys.For(school).UploadTicket(Digest("presign:" + confirmToken));
+        var raw = await GuardAsync(db => db.StringGetDeleteAsync(redisKey));
+        if (raw.IsNullOrEmpty)
+            throw new BusinessException(ErrorCode.ResourceExpired, "直传确认凭证无效、已使用或已过期", 403, null);
+
+        var manifest = JsonSerializer.Deserialize<PresignedManifest>(raw.ToString());
+        if (manifest == null || manifest.MemberId != viewer.MemberId || manifest.Items.Count == 0)
+            throw new BusinessException(ErrorCode.ResourceExpired, "直传确认凭证与当前用户不匹配", 403, null);
+
+        var slug = await SlugAsync(ct);
+        var createdThumbnails = new ConcurrentBag<string>();
+        var verified = new (PresignedManifestItem Item, string DetectedType, long Size)[manifest.Items.Count];
+
+        try
+        {
+            using (var gate = new SemaphoreSlim(MaxPrepareConcurrency))
+            {
+                await Task.WhenAll(manifest.Items.Select(async (item, index) =>
+                {
+                    await gate.WaitAsync(ct);
+                    try
+                    {
+                        await using var remoteStream = await storage.OpenAsync(item.ObjectKey, ct)
+                            ?? throw new BusinessException(ErrorCode.FileNotFound, "直传图片尚未上传完成", 400, null);
+                        using var memory = new MemoryStream();
+                        var buffer = new byte[81920];
+                        int read;
+                        while ((read = await remoteStream.ReadAsync(buffer, ct)) > 0)
+                        {
+                            if (memory.Length + read > MaxBytes)
+                                throw new BusinessException(ErrorCode.FileSizeExceeded, "图片超过 10MB", 400, null);
+                            memory.Write(buffer, 0, read);
+                        }
+
+                        if (memory.Length == 0)
+                            throw new BusinessException(ErrorCode.FileSizeExceeded, "图片为空", 400, null);
+
+                        var detectedType = Detect(memory, Path.GetExtension(item.FileName))
+                            ?? throw new BusinessException(ErrorCode.UnsupportedFileType, "图片格式不受支持或内容损坏", 400, null);
+
+                        byte[] thumbBytes;
+                        try
+                        {
+                            var info = await Image.IdentifyAsync(memory, ct);
+                            if ((long)info.Width * info.Height * Math.Max(1, info.FrameMetadataCollection.Count) > MaxPixels)
+                                throw new BusinessException(ErrorCode.UnsupportedFileType, "图片尺寸过大", 400, null);
+                            memory.Position = 0;
+                            using var image = await Image.LoadAsync(new SixLabors.ImageSharp.Formats.DecoderOptions { MaxFrames = 1 }, memory, ct);
+                            image.Mutate(x => x.AutoOrient().Resize(new ResizeOptions { Mode = ResizeMode.Max, Size = new Size(ThumbnailSize, ThumbnailSize) }));
+                            image.Metadata.ExifProfile = null;
+                            using var thumbStream = new MemoryStream();
+                            await image.SaveAsWebpAsync(thumbStream, new WebpEncoder { Quality = 75 }, ct);
+                            thumbBytes = thumbStream.ToArray();
+                        }
+                        catch (Exception ex) when (ex is ImageFormatException or NotSupportedException)
+                        {
+                            throw new BusinessException(ErrorCode.UnsupportedFileType, "图片格式不受支持或内容损坏", 400, null);
+                        }
+
+                        var thumbKey = ThumbnailKey(item.ObjectKey);
+                        createdThumbnails.Add(thumbKey);
+                        await using var uploadThumb = new MemoryStream(thumbBytes, writable: false);
+                        await storage.SaveAsync(thumbKey, uploadThumb, "image/webp", ct);
+
+                        verified[index] = (item, detectedType, memory.Length);
+                    }
+                    finally { gate.Release(); }
+                }));
+            }
+
+            await using var context = await factory.CreateDbContextAsync(ct);
+            var expires = DateTime.UtcNow + UnclaimedLifetime;
+            var result = new List<AttachmentDto>(verified.Length);
+            foreach (var entry in verified)
+            {
+                context.Attachments.Add(new AttachmentModel
+                {
+                    Id = entry.Item.Id,
+                    MemberId = viewer.MemberId,
+                    ObjectKey = entry.Item.ObjectKey,
+                    ObjectKeyHash = Digest(entry.Item.ObjectKey),
+                    Status = AttachmentStatus.Temporary,
+                    ContentType = entry.DetectedType,
+                    Size = entry.Size,
+                    ExpiresAt = expires
+                });
+                result.Add(new AttachmentDto(entry.Item.Id, UrlOf(slug, entry.Item.Id), UrlOf(slug, entry.Item.Id) + "?variant=thumbnail", entry.DetectedType, entry.Size, expires));
+            }
+
+            await context.SaveChangesAsync(ct);
+            return result;
+        }
+        catch
+        {
+            foreach (var item in manifest.Items)
+                try { await storage.DeleteAsync(item.ObjectKey, CancellationToken.None); }
+                catch (Exception ex) { logger.LogError(ex, "Failed to remove unconfirmed presigned object {Key}", item.ObjectKey); }
+            foreach (var thumb in createdThumbnails)
+                try { await storage.DeleteAsync(thumb, CancellationToken.None); }
+                catch (Exception ex) { logger.LogError(ex, "Failed to remove unconfirmed thumbnail {Key}", thumb); }
             throw;
         }
     }

@@ -43,6 +43,10 @@ public interface IPrivateObjectStore
 
     /// <summary>以匿名身份尝试直接读取该对象；返回空表示已确认不可直达，否则为原因。</summary>
     Task<string?> FindPublicExposureAsync(string key, CancellationToken ct = default);
+
+    /// <summary>生成客户端直传 PUT 预签名地址；不支持直传的存储返回 null。</summary>
+    Task<string?> TryCreatePresignedPutUrlAsync(string key, string contentType, TimeSpan expires, CancellationToken ct = default) =>
+        Task.FromResult<string?>(null);
 }
 
 internal static class PrivateObjectKey
@@ -142,6 +146,19 @@ public sealed class S3PrivateObjectStore(IAmazonS3 client, S3StorageConfig publi
 
     public async Task<bool> DeleteAsync(string key, CancellationToken ct = default) =>
         (int)(await client.DeleteObjectAsync(new DeleteObjectRequest { BucketName = Bucket, Key = PrivateObjectKey.Require(key) }, ct)).HttpStatusCode is >= 200 and < 300;
+
+    public async Task<string?> TryCreatePresignedPutUrlAsync(string key, string contentType, TimeSpan expires, CancellationToken ct = default)
+    {
+        var url = await client.GetPreSignedURLAsync(new GetPreSignedUrlRequest
+        {
+            BucketName = Bucket,
+            Key = PrivateObjectKey.Require(key),
+            Verb = HttpVerb.PUT,
+            ContentType = contentType,
+            Expires = DateTime.UtcNow.Add(expires)
+        });
+        return url;
+    }
 
     public async Task<string?> FindPublicExposureAsync(string key, CancellationToken ct = default)
     {

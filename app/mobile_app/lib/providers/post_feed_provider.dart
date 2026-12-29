@@ -147,6 +147,15 @@ class HomeFeedNotifier extends AsyncNotifier<HomeFeedState> {
   Future<void> clearSearch() => search('');
   Future<void> setSearchKeyword(String keyword) => search(keyword);
 
+  void prependPost(PostDto post) {
+    final currentState = state.asData?.value;
+    if (currentState == null || currentState.keyword.isNotEmpty) return;
+    if (currentState.posts.any((p) => p.id == post.id)) return;
+    state = AsyncData(
+      currentState.copyWith(posts: [post, ...currentState.posts]),
+    );
+  }
+
   Future<void> loadMore() async {
     final currentState = state.asData?.value;
     if (currentState == null ||
@@ -240,6 +249,15 @@ class TagFeedNotifier extends AsyncNotifier<HomeFeedState> {
 
   Future<void> clearSearch() => search('');
   Future<void> setSearchKeyword(String keyword) => search(keyword);
+
+  void prependPost(PostDto post) {
+    final currentState = state.asData?.value;
+    if (currentState == null || currentState.keyword.isNotEmpty) return;
+    if (currentState.posts.any((p) => p.id == post.id)) return;
+    state = AsyncData(
+      currentState.copyWith(posts: [post, ...currentState.posts]),
+    );
+  }
 
   Future<void> loadMore() async {
     final currentState = state.asData?.value;

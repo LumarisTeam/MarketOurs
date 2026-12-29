@@ -13,6 +13,8 @@ import type { PostDto } from "@/types"
 import { formatPostRelativeDate, getPostAuthorName, getPostExcerpt } from "@/lib/postDisplay"
 import { sharePost } from "@/lib/postShare"
 import { PostTagBadge } from "./PostTagBadge"
+import { PendingPostBanner } from "./PendingPostBanner"
+import { onPostPublished } from "@/lib/postPublishQueue"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -463,6 +465,15 @@ export function PostFeed({
     }
   }, [virtualizer.range?.endIndex, posts.length, hasMore, loading, loadMore])
 
+  // 后台发帖完成后，将新帖子直接插入列表顶部（未处于搜索状态且标签匹配时）
+  useEffect(() => {
+    return onPostPublished((createdPost) => {
+      if (feed.keyword.trim().length > 0) return
+      if (tagId && createdPost.tagId !== tagId) return
+      setPosts((prev) => (prev.some((p) => p.id === createdPost.id) ? prev : [createdPost, ...prev]))
+    })
+  }, [feed.keyword, setPosts, tagId])
+
   const virtualItems = virtualizer.getVirtualItems()
 
   return (
@@ -491,6 +502,8 @@ export function PostFeed({
       </div>
 
       <div className="mx-auto max-w-2xl px-4 sm:px-0 space-y-5">
+        <PendingPostBanner tagId={tagId} />
+
         {feedError && (
           <div className="animate-in rounded-2xl bg-destructive/10 p-4 text-center text-sm font-medium text-destructive fade-in duration-300">
             {feedError}

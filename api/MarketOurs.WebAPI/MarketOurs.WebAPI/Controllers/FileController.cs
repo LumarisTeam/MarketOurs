@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Services;
@@ -249,6 +250,7 @@ public class FileController(
 
         var totalSw = Stopwatch.StartNew();
         var files = new List<(string Name, string ContentType, MemoryStream Content)>();
+        var uploaded = new ConcurrentBag<string>();
         var urls = new List<string>();
 
         try
@@ -275,13 +277,28 @@ public class FileController(
                 files.Add((fileName, detected, content));
             }
 
-            foreach (var file in files)
+            if (files.Count > 0)
             {
-                // GIF 转为 WebP；其他格式原样返回。声明的类型来自真实内容。
-                var (stream, name, type) = await imageProcessingService.ProcessStreamAsync(
-                    file.Content, file.Name, file.ContentType);
-                await using (stream)
-                    urls.Add(await storageService.SaveStreamAsync(stream, name, type, "images"));
+                var orderedUrls = new string[files.Count];
+                using var gate = new SemaphoreSlim(4);
+                await Task.WhenAll(files.Select(async (file, index) =>
+                {
+                    await gate.WaitAsync();
+                    try
+                    {
+                        // GIF 转为 WebP；其他格式原样返回。声明的类型来自真实内容。
+                        var (stream, name, type) = await imageProcessingService.ProcessStreamAsync(
+                            file.Content, file.Name, file.ContentType);
+                        await using (stream)
+                        {
+                            var url = await storageService.SaveStreamAsync(stream, name, type, "images");
+                            uploaded.Add(url);
+                            orderedUrls[index] = url;
+                        }
+                    }
+                    finally { gate.Release(); }
+                }));
+                urls.AddRange(orderedUrls);
             }
 
             if (!string.IsNullOrWhiteSpace(key) && urls.Count > 0)
@@ -299,9 +316,10 @@ public class FileController(
         }
         catch (Exception ex)
         {
+            var written = uploaded.ToList();
             logger.LogError(ex, "[Perf] UploadStream 失败, 已耗时: {Elapsed}ms, 已上传: {Count}",
-                totalSw.ElapsedMilliseconds, urls.Count);
-            await DeleteOwnUploadsAsync(urls);
+                totalSw.ElapsedMilliseconds, written.Count);
+            await DeleteOwnUploadsAsync(written);
             return StreamFail(ErrorCode.FileUploadFailed);
         }
     }

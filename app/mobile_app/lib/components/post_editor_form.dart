@@ -178,7 +178,9 @@ class PostEditorForm extends StatelessWidget {
           maxLines: 3,
           maxLength: DtoLimits.postTitleMax,
           textInputAction: TextInputAction.next,
-          clearButtonMode: OverlayVisibilityMode.editing,
+          clearButtonMode: isSubmitting
+              ? OverlayVisibilityMode.never
+              : OverlayVisibilityMode.editing,
           validator: titleValidator,
         ),
         McField.text(
