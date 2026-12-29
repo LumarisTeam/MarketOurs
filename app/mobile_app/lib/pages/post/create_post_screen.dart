@@ -8,9 +8,8 @@ import 'package:luamris_ui/luamris_ui.dart';
 import 'package:material_ui/material_ui.dart' show IconButton;
 import 'package:mobile_app/l10n/app_localizations.dart';
 
-import '../../components/editable_image_wrap.dart';
+import '../../components/editable_image_entry.dart';
 import '../../components/post_editor_form.dart';
-import '../../components/post_tag_selector.dart';
 import '../../models/post.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/post_feed_provider.dart';
@@ -73,11 +72,13 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
   }
 
   Future<void> _pickImages() async {
+    final remaining = DtoLimits.postImagesMax - _imageEntries.length;
+    if (remaining <= 0) return;
     final picked = await _imagePicker.pickMultiImage();
     if (picked.isEmpty) return;
 
     setState(() {
-      for (final file in picked) {
+      for (final file in picked.take(remaining)) {
         _imageEntries.add(
           EditableImageEntry(
             id: ValueKey('new-${_imageIdCounter++}'),
@@ -93,15 +94,6 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
     setState(() => _imageEntries.removeWhere((e) => e.id.toString() == id));
   }
 
-  void _reorderImages(int oldIndex, int newIndex) {
-    setState(() {
-      // Swap: the dragged item takes the drop target's position.
-      final entry = _imageEntries[oldIndex];
-      _imageEntries[oldIndex] = _imageEntries[newIndex];
-      _imageEntries[newIndex] = entry;
-    });
-  }
-
   Future<void> _loadTags() async {
     try {
       final response = await ref.read(postServiceProvider).getPostTags();
@@ -111,16 +103,6 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
       if (!mounted) return;
       setState(() => _tags = const <PostTagDto>[]);
     }
-  }
-
-  Future<void> _selectTag() async {
-    final nextTag = await showPostTagPicker(
-      context,
-      tags: _tags,
-      selectedTag: _selectedTag,
-    );
-    if (!mounted) return;
-    setState(() => _selectedTag = nextTag);
   }
 
   Future<void> _submit() async {
@@ -248,10 +230,12 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
             existingImages: const [],
             localImages: const [],
             tagEmptyText: AppLocalizations.of(context).postCreateNoTag,
-            onPickTag: _isSubmitting ? null : _selectTag,
+            availableTags: _tags,
+            onTagSelected: _isSubmitting
+                ? null
+                : (tag) => setState(() => _selectedTag = tag),
             onPickImages: _isSubmitting ? null : _pickImages,
             reorderableEntries: _imageEntries,
-            onReorderImages: _isSubmitting ? null : _reorderImages,
             onRemoveImageEntry: _isSubmitting ? null : _removeImageEntry,
             onSubmit: _isSubmitting ? null : _submit,
             submitLabel: _isSubmitting

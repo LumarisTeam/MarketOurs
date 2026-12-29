@@ -4,7 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luamris_ui/luamris_ui.dart';
-import 'package:material_ui/material_ui.dart' show IconButton, Theme;
+import 'package:material_ui/material_ui.dart' show IconButton;
 
 import '../../components/hot_post_list.dart';
 import '../../components/post_feed_list.dart';
@@ -17,10 +17,7 @@ import '../../router/app_router.dart';
 import '../../school/school_scope.dart';
 import '../../school/school_service.dart';
 import '../../services/error_messages.dart';
-import '../../ui/app_responsive.dart';
-import '../../ui/app_slivers.dart';
 import 'widgets/home_tab_bar.dart';
-import '../school/school_switch_tile.dart';
 
 /// Home page with Zhihu-style top tabs: 最新, 热榜 and one tab per active tag.
 ///
@@ -243,12 +240,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final authState = ref.watch(authControllerProvider).asData?.value;
     final isAuthenticated = authState?.status == AuthStatus.authenticated;
 
-    return Theme(
-      data: Theme.of(
-        context,
-      ).copyWith(scaffoldBackgroundColor: context.mc.background),
-      child: McPageScaffold(
-        backgroundColor: context.mc.background,
+    return McPageScaffold(
       navigationBarStyle: McNavigationBarStyle.compact,
       title: l10n.tabHome,
       titleWidget: ValueListenableBuilder<bool>(
@@ -306,23 +298,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       ),
       slivers: [
-        SliverToBoxAdapter(
-          child: AppResponsiveCenter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                McSpacing.md,
-                McSpacing.sm,
-                McSpacing.md,
-                0,
-              ),
-              child: const SchoolSwitchTile(),
-            ),
-          ),
-        ),
         if (!selected.isHot)
           SliverToBoxAdapter(
-            child: AppResponsiveCenter(
-              padding: AppResponsive.sliverPagePadding(
+            child: McResponsiveCenter(
+              padding: McResponsive.sliverPagePadding(
                 context,
                 top: McSpacing.sm,
                 bottom: McSpacing.sm,
@@ -340,7 +319,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ..._buildFeedSlivers(context, selected),
       ],
-      ),
     );
   }
 
@@ -363,7 +341,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ? AppLocalizations.of(context).waitFirstPoster
                 : AppLocalizations.of(context).tryDifferentKeyword,
           ),
-          loading: () => [_loadingSliver()],
+          loading: () => [_loadingSliver(context)],
           error: (error, _) => [
             _errorSliver(
               context,
@@ -390,7 +368,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                   HotPostList(posts: state.posts),
                 ],
-          loading: () => [_loadingSliver()],
+          loading: () => [_loadingSliver(context)],
           error: (error, _) => [
             _errorSliver(
               context,
@@ -427,7 +405,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ? AppLocalizations.of(context).tagNoPostsDesc
                 : AppLocalizations.of(context).tagNoSearchResultsDesc,
           ),
-          loading: () => [_loadingSliver()],
+          loading: () => [_loadingSliver(context)],
           error: (error, _) => [
             _errorSliver(
               context,
@@ -451,7 +429,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final l10n = AppLocalizations.of(context);
 
     if (state.posts.isEmpty && state.isRefreshing) {
-      return [_loadingSliver()];
+      return [_loadingSliver(context)];
     }
 
     if (state.posts.isEmpty) {
@@ -481,15 +459,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         const SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.only(bottom: McSpacing.xl),
-            child: CupertinoActivityIndicator(),
+            child: Center(child: McLoading()),
           ),
         ),
     ];
   }
 
-  Widget _loadingSliver() {
-    return const AppCenteredSliver(
-      child: CupertinoActivityIndicator(radius: 14),
+  Widget _loadingSliver(BuildContext context) {
+    return McSliverCenter(
+      child: McLoading(title: AppLocalizations.of(context).postLoading),
     );
   }
 
@@ -498,13 +476,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required String title,
     required String description,
   }) {
-    return AppCenteredSliver(
+    return McSliverCenter(
       child: Padding(
         padding: const EdgeInsets.all(McSpacing.md),
         child: McEmpty.placeholder(
           icon: icon,
           title: title,
           description: description,
+          card: false,
         ),
       ),
     );
@@ -515,7 +494,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required String message,
     required Future<void> Function() onRetry,
   }) {
-    return AppCenteredSliver(
+    return McSliverCenter(
       child: Padding(
         padding: const EdgeInsets.all(McSpacing.md),
         child: McEmpty.retry(
@@ -523,6 +502,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           description: message,
           retryLabel: AppLocalizations.of(context).retry,
           onRetry: onRetry,
+          card: false,
         ),
       ),
     );
@@ -537,20 +517,12 @@ class _SearchLoadingIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        McSpacing.md,
-        0,
-        McSpacing.md,
-        McSpacing.sm,
+      padding: const EdgeInsets.only(
+        left: McSpacing.md,
+        right: McSpacing.md,
+        bottom: McSpacing.sm,
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const CupertinoActivityIndicator(radius: 8),
-          const SizedBox(width: McSpacing.xs),
-          Flexible(child: Text(label, style: McTextStyles.footnote(context))),
-        ],
-      ),
+      child: Center(child: McLoading(compact: true, title: label)),
     );
   }
 }

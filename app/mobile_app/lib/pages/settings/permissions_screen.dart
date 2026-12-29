@@ -8,8 +8,6 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../services/app_permissions_service.dart';
-import '../../ui/app_responsive.dart';
-import '../../ui/app_slivers.dart';
 
 /// Settings page for the runtime permissions requested by the app.
 class PermissionsScreen extends ConsumerStatefulWidget {
@@ -167,38 +165,40 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen>
         tooltip: l10n.reload,
         onPressed: _isLoading ? null : () => _load(),
         icon: _isLoading
-            ? const CupertinoActivityIndicator(radius: 8)
+            ? const McLoading(compact: true)
             : const Icon(CupertinoIcons.refresh),
       ),
       slivers: [
         if (_isLoading)
-          const AppCenteredSliver(child: CupertinoActivityIndicator())
+          McSliverCenter(child: McLoading(title: l10n.postLoading))
         else if (_loadFailed)
-          AppCenteredSliver(
-            child: AppResponsiveCenter(
+          McSliverCenter(
+            child: McResponsiveCenter(
               child: McEmpty.retry(
                 title: l10n.permissionLoadFailed,
                 description: l10n.permissionLoadFailedDesc,
                 onRetry: () => _load(),
                 retryLabel: l10n.retry,
+                card: false,
               ),
             ),
           )
         else if (snapshot == null || !snapshot.isSupported)
-          AppCenteredSliver(
-            child: AppResponsiveCenter(
+          McSliverCenter(
+            child: McResponsiveCenter(
               child: McEmpty.placeholder(
                 icon: CupertinoIcons.lock_shield,
                 title: l10n.permissionUnsupportedTitle,
                 description: l10n.permissionUnsupportedDesc,
+                card: false,
               ),
             ),
           )
         else
           SliverToBoxAdapter(
-            child: AppResponsiveCenter(
-              maxWidth: AppResponsive.readableMaxWidth(context, fallback: 720),
-              padding: AppResponsive.sliverPagePadding(context),
+            child: McResponsiveCenter(
+              maxWidth: McResponsive.readableMaxWidth(context, fallback: 720),
+              padding: McResponsive.sliverPagePadding(context),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -307,7 +307,7 @@ class _PermissionRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (isRequesting)
-            const CupertinoActivityIndicator(radius: 8)
+            const McLoading(compact: true)
           else
             Flexible(child: _PermissionStatusBadge(status: permission.status)),
           const SizedBox(width: 6),
@@ -354,33 +354,21 @@ class _PermissionStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final (label, color) = switch (status) {
-      PermissionStatus.granted => (
-        l10n.permissionStatusGranted,
-        context.mc.success,
+    return switch (status) {
+      PermissionStatus.granted => McBadge.success(
+        child: Text(l10n.permissionStatusGranted),
       ),
-      PermissionStatus.limited || PermissionStatus.provisional => (
-        l10n.permissionStatusLimited,
-        context.mc.warning,
+      PermissionStatus.limited || PermissionStatus.provisional =>
+        McBadge.warning(child: Text(l10n.permissionStatusLimited)),
+      PermissionStatus.permanentlyDenied => McBadge.error(
+        child: Text(l10n.permissionStatusPermanentlyDenied),
       ),
-      PermissionStatus.permanentlyDenied => (
-        l10n.permissionStatusPermanentlyDenied,
-        context.mc.destructive,
+      PermissionStatus.restricted => McBadge.warning(
+        child: Text(l10n.permissionStatusRestricted),
       ),
-      PermissionStatus.restricted => (
-        l10n.permissionStatusRestricted,
-        context.mc.warning,
-      ),
-      PermissionStatus.denied => (
-        l10n.permissionStatusDenied,
-        context.mc.secondaryLabel,
+      PermissionStatus.denied => McBadge.neutral(
+        child: Text(l10n.permissionStatusDenied),
       ),
     };
-
-    return McBadge(
-      backgroundColor: color.withValues(alpha: 0.12),
-      foregroundColor: color,
-      child: Text(label),
-    );
   }
 }

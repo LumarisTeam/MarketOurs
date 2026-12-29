@@ -14,7 +14,6 @@ import '../../providers/notification_provider.dart';
 import '../../providers/post_feed_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/notification_service.dart';
-import '../../ui/app_responsive.dart';
 import '../../ui/app_slivers.dart';
 import '../../utils/date_formatters.dart';
 import 'push_settings_screen.dart';
@@ -138,11 +137,11 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     });
     final l10n = AppLocalizations.of(context);
     final visibleNotifications = _visibleNotifications;
-    final twoColumns = AppResponsive.listColumnCount(context) > 1;
+    final twoColumns = McResponsive.listColumnCount(context) > 1;
     // Lines the title and the control up with AppSliverSection, whose maximum
     // width does not include the page margins.
     final maxWidth = twoColumns
-        ? AppResponsive.contentMaxWidth(context)
+        ? McResponsive.contentMaxWidth(context)
         : 720 + 2 * McSpacing.xl;
     final categoryLabels = {
       _NotificationCategory.all: l10n.tabNotifications,
@@ -165,7 +164,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
           tooltip: l10n.notificationPushSettings,
           onPressed: () {
             Navigator.of(context).push(
-              CupertinoPageRoute(
+              McPageRoute(
                 builder: (_) => PushSettingsScreen(service: widget.service),
               ),
             );
@@ -174,9 +173,9 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
       ],
       slivers: [
         SliverToBoxAdapter(
-          child: AppResponsiveCenter(
+          child: McResponsiveCenter(
             maxWidth: maxWidth,
-            padding: AppResponsive.sliverPagePadding(
+            padding: McResponsive.sliverPagePadding(
               context,
               top: McSpacing.md,
               bottom: McSpacing.sm,
@@ -203,12 +202,12 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
           ),
         ),
         if (_isLoading && visibleNotifications.isEmpty)
-          const AppCenteredSliver(child: CupertinoActivityIndicator(radius: 14))
+          McSliverCenter(child: McLoading(title: l10n.postLoading))
         else if (visibleNotifications.isEmpty)
-          AppCenteredSliver(
-            child: AppResponsiveCenter(
+          McSliverCenter(
+            child: McResponsiveCenter(
               maxWidth: maxWidth,
-              padding: AppResponsive.sliverPagePadding(
+              padding: McResponsive.sliverPagePadding(
                 context,
                 top: 0,
                 bottom: McSpacing.xl,
@@ -217,14 +216,15 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                 icon: CupertinoIcons.bell_slash,
                 title: categoryLabels[_category]!,
                 description: l10n.notificationEmpty,
+                card: false,
               ),
             ),
           )
         else if (twoColumns)
           SliverToBoxAdapter(
-            child: AppResponsiveCenter(
+            child: McResponsiveCenter(
               maxWidth: maxWidth,
-              padding: AppResponsive.sliverPagePadding(context, top: 0),
+              padding: McResponsive.sliverPagePadding(context, top: 0),
               child: _buildColumns(visibleNotifications),
             ),
           )
@@ -260,7 +260,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
         Expanded(
           child: notifications.length <= column
               ? const SizedBox.shrink()
-              : McCard.groupedList(
+              : McSection(
                   children: [
                     for (var i = column; i < notifications.length; i += 2)
                       _buildTile(notifications[i]),

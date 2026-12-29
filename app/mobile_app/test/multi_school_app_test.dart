@@ -189,7 +189,7 @@ void main() {
     await tester.tap(find.text('确认加入'));
     await settle(tester);
     expect(location(tester), '/');
-    expect(find.text('乙校'), findsOneWidget);
+    expect(find.byType(SchoolSwitchTile), findsNothing);
     expect(find.text('课程评价'), findsNothing, reason: '功能关闭时不显示入口');
 
     router(tester).push('/post/create');
@@ -377,6 +377,9 @@ void main() {
     await start(tester);
     expect([scope.slug, location(tester)], ['xauat', '/']);
     expect(auth(tester).user!.email, 'alice@a.test');
+    expect(find.byType(SchoolSwitchTile), findsNothing);
+    router(tester).go('/profile');
+    await settle(tester);
     expect(find.text('西建大'), findsOneWidget);
   });
 

@@ -10,7 +10,6 @@ import '../../providers/auth_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/follow_service.dart';
 import '../../services/error_messages.dart';
-import '../../ui/app_responsive.dart';
 import '../../l10n/app_localizations.dart';
 
 class FollowingScreen extends ConsumerStatefulWidget {
@@ -147,9 +146,11 @@ class _FollowingScreenState extends ConsumerState<FollowingScreen> {
     return Column(
       children: [
         if (_isLoading)
-          const Padding(
-            padding: EdgeInsets.only(top: McSpacing.xl),
-            child: CupertinoActivityIndicator(),
+          Padding(
+            padding: const EdgeInsets.only(top: McSpacing.xl),
+            child: Center(
+              child: McLoading(title: AppLocalizations.of(context).postLoading),
+            ),
           )
         else if (list.isEmpty)
           McEmpty.placeholder(
@@ -162,9 +163,10 @@ class _FollowingScreenState extends ConsumerState<FollowingScreen> {
             description: isBlocked
                 ? AppLocalizations.of(context).profileBlockListEmptyDesc
                 : AppLocalizations.of(context).profileFollowingEmptyDesc,
+            card: false,
           )
         else
-          McCard.groupedList(
+          McSection(
             children: [
               for (final user in list)
                 _UserTile(
@@ -191,8 +193,8 @@ class _FollowingScreenState extends ConsumerState<FollowingScreen> {
       onRefresh: _loadData,
       slivers: [
         SliverToBoxAdapter(
-          child: AppResponsiveCenter(
-            padding: AppResponsive.sliverPagePadding(context),
+          child: McResponsiveCenter(
+            padding: McResponsive.sliverPagePadding(context),
             child: Column(
               children: [
                 McSegmentedControl<String>(

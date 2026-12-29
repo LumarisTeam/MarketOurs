@@ -3,12 +3,11 @@ import 'package:luamris_ui/luamris_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/home_tab_provider.dart';
-import '../../../ui/app_responsive.dart';
 
 /// Horizontally scrollable top tab bar used by the home page.
 ///
 /// Shows 最新, 热榜 and one tab per active tag.
-class HomeTabBar extends StatefulWidget {
+class HomeTabBar extends StatelessWidget {
   const HomeTabBar({
     super.key,
     required this.tabs,
@@ -28,78 +27,6 @@ class HomeTabBar extends StatefulWidget {
 
   static const double height = 48;
 
-  @override
-  State<HomeTabBar> createState() => _HomeTabBarState();
-}
-
-class _HomeTabBarState extends State<HomeTabBar> {
-  final ScrollController _scrollController = ScrollController();
-  final GlobalKey _rowKey = GlobalKey();
-  final Map<String, GlobalKey> _itemKeys = {};
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _ensureSelectedVisible();
-    });
-  }
-
-  @override
-  void didUpdateWidget(HomeTabBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _itemKeys.removeWhere(
-      (key, _) => !widget.tabs.any((tab) => tab.key == key),
-    );
-    final selectionChanged = oldWidget.selectedKey != widget.selectedKey;
-    final tabsChanged = oldWidget.tabs.length != widget.tabs.length;
-    if (selectionChanged || tabsChanged) {
-      _ensureSelectedVisible();
-    }
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _ensureSelectedVisible() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) return;
-
-      final itemContext = _itemKeys[widget.selectedKey]?.currentContext;
-      final rowContext = _rowKey.currentContext;
-      if (itemContext == null || rowContext == null) return;
-
-      final itemBox = itemContext.findRenderObject();
-      final rowBox = rowContext.findRenderObject();
-      if (itemBox is! RenderBox || rowBox is! RenderBox) return;
-
-      final offset = _scrollController.offset;
-      final viewportWidth = _scrollController.position.viewportDimension;
-      final itemOffset = itemBox.localToGlobal(Offset.zero, ancestor: rowBox);
-      final leading = itemOffset.dx;
-      final trailing = leading + itemBox.size.width;
-
-      // Already fully visible: don't disturb the user's scroll position.
-      if (leading >= offset && trailing <= offset + viewportWidth) {
-        return;
-      }
-
-      final itemCenter = leading + itemBox.size.width / 2;
-      final target = (itemCenter - viewportWidth / 2).clamp(
-        0.0,
-        _scrollController.position.maxScrollExtent,
-      );
-      _scrollController.animateTo(
-        target,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-      );
-    });
-  }
-
   String _labelFor(BuildContext context, HomeTab tab) {
     final l10n = AppLocalizations.of(context);
     return switch (tab.kind) {
@@ -112,165 +39,49 @@ class _HomeTabBarState extends State<HomeTabBar> {
     };
   }
 
-  Widget _buildTab(BuildContext context, HomeTab tab) {
-    final isSelected = tab.key == widget.selectedKey;
-    final itemKey = _itemKeys.putIfAbsent(tab.key, GlobalKey.new);
-
-    return Semantics(
-      button: true,
-      selected: isSelected,
-      child: GestureDetector(
-        key: ValueKey('home-tab-${tab.key}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => widget.onSelected(tab),
-        child: KeyedSubtree(
-          key: itemKey,
-          child: McGlassTheme.isLiquid(context)
-              ? _buildCapsule(context, tab, isSelected: isSelected)
-              : _buildUnderlined(context, tab, isSelected: isSelected),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLabel(
-    BuildContext context,
-    HomeTab tab, {
-    required bool isSelected,
-    required double selectedSize,
-    required FontWeight selectedWeight,
-  }) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 160),
-      child: AnimatedDefaultTextStyle(
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOut,
-        style: TextStyle(
-          fontSize: isSelected ? selectedSize : 15,
-          fontWeight: isSelected ? selectedWeight : FontWeight.w500,
-          color: isSelected ? context.mc.foreground : context.mc.secondaryLabel,
-        ),
-        child: Text(
-          _labelFor(context, tab),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-    );
-  }
-
-  /// Same look as McTabBar with Liquid Glass.
-  Widget _buildCapsule(
-    BuildContext context,
-    HomeTab tab, {
-    required bool isSelected,
-  }) {
-    final fill = McGlass.contentFillOf(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOut,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: ShapeDecoration(
-          color: isSelected ? fill : fill.withValues(alpha: 0),
-          shape: const StadiumBorder(),
-        ),
-        child: _buildLabel(
-          context,
-          tab,
-          isSelected: isSelected,
-          selectedSize: 15,
-          selectedWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUnderlined(
-    BuildContext context,
-    HomeTab tab, {
-    required bool isSelected,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildLabel(
-            context,
-            tab,
-            isSelected: isSelected,
-            selectedSize: 17,
-            selectedWeight: FontWeight.w700,
-          ),
-          const SizedBox(height: 5),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOut,
-            width: isSelected ? 18 : 0,
-            height: 3,
-            decoration: BoxDecoration(
-              color: context.mc.primary,
-              borderRadius: BorderRadius.circular(McRadii.pill),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: HomeTabBar.height,
-      child: Row(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(
-                key: _rowKey,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final tab in widget.tabs)
-                    // The bar has a fixed height, so labels grow only so far.
-                    MediaQuery.withClampedTextScaling(
-                      maxScaleFactor: 1.4,
-                      child: _buildTab(context, tab),
-                    ),
-                  if (widget.isLoadingTags)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 10),
-                      child: Center(
-                        child: CupertinoActivityIndicator(radius: 8),
-                      ),
-                    ),
-                  if (widget.hasTagError && widget.onRetryTags != null)
-                    CupertinoButton(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      minimumSize: Size.zero,
-                      onPressed: widget.onRetryTags,
-                      child: Semantics(
-                        label: AppLocalizations.of(context).retry,
-                        button: true,
-                        child: Icon(
-                          CupertinoIcons.arrow_clockwise,
-                          size: 18,
-                          color: context.mc.secondaryLabel,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+    if (tabs.isEmpty) return const SizedBox(height: height);
+
+    final selectedIndex = tabs.indexWhere((tab) => tab.key == selectedKey);
+    final safeIndex = selectedIndex < 0
+        ? 0
+        : selectedIndex.clamp(0, tabs.length - 1);
+
+    final Widget? trailing;
+    if (isLoadingTags) {
+      trailing = const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 10),
+        child: Center(child: CupertinoActivityIndicator(radius: 8)),
+      );
+    } else if (hasTagError && onRetryTags != null) {
+      trailing = CupertinoButton(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        minimumSize: Size.zero,
+        onPressed: onRetryTags,
+        child: Semantics(
+          label: AppLocalizations.of(context).retry,
+          button: true,
+          child: Icon(
+            CupertinoIcons.arrow_clockwise,
+            size: 18,
+            color: context.mc.secondaryLabel,
           ),
-        ],
+        ),
+      );
+    } else {
+      trailing = null;
+    }
+
+    return SizedBox(
+      height: height,
+      child: Center(
+        child: McTabBar.controlled(
+          labels: [for (final tab in tabs) _labelFor(context, tab)],
+          selectedIndex: safeIndex,
+          onSelected: (index) => onSelected(tabs[index]),
+          trailing: trailing,
+        ),
       ),
     );
   }
@@ -287,7 +98,7 @@ class HomeTabBarSlot extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final horizontalPadding = AppResponsive.horizontalPadding(context);
+    final horizontalPadding = McResponsive.horizontalPadding(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         border: McGlassTheme.isLiquid(context)
@@ -303,13 +114,10 @@ class HomeTabBarSlot extends StatelessWidget implements PreferredSizeWidget {
         alignment: Alignment.center,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: AppResponsive.contentMaxWidth(context),
+            maxWidth: McResponsive.contentMaxWidth(context),
           ),
           child: Padding(
-            // HomeTabBar adds 6px of its own padding around the tabs.
-            padding: EdgeInsets.symmetric(
-              horizontal: horizontalPadding > 6 ? horizontalPadding - 6 : 0,
-            ),
+            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
             child: child,
           ),
         ),

@@ -9,7 +9,6 @@ import '../../router/app_router.dart';
 import '../../school/school_models.dart';
 import '../../school/school_service.dart';
 import '../../services/error_messages.dart';
-import '../../ui/app_responsive.dart';
 import '../../utils/oauth_providers.dart';
 
 final _overviewProvider = FutureProvider.autoDispose<AccountOverview>(
@@ -39,8 +38,8 @@ class BindingScreen extends ConsumerWidget {
       },
       slivers: [
         SliverToBoxAdapter(
-          child: AppResponsiveCenter(
-            padding: AppResponsive.sliverPagePadding(context),
+          child: McResponsiveCenter(
+            padding: McResponsive.sliverPagePadding(context),
             // 账号接口返回前，先显示本校资料中已有的绑定状态。
             child: _BindingSection(
               identities:

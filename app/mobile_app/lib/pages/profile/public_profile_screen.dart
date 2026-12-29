@@ -19,8 +19,6 @@ import '../../services/error_messages.dart';
 import '../../components/report_sheet.dart';
 import '../../components/teacher_comment_actions.dart';
 import '../../models/report.dart';
-import '../../ui/app_responsive.dart';
-import '../../ui/app_slivers.dart';
 import '../../utils/date_formatters.dart';
 
 @Preview(name: 'Public Profile')
@@ -307,8 +305,10 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
       return McPageScaffold(
         navigationBarStyle: McNavigationBarStyle.compact,
         title: AppLocalizations.of(context).profilePublicProfile,
-        slivers: const [
-          AppCenteredSliver(child: CupertinoActivityIndicator()),
+        slivers: [
+          McSliverCenter(
+            child: McLoading(title: AppLocalizations.of(context).postLoading),
+          ),
         ],
       );
     }
@@ -318,8 +318,8 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
         navigationBarStyle: McNavigationBarStyle.compact,
         title: AppLocalizations.of(context).profilePublicProfile,
         slivers: [
-          AppCenteredSliver(
-            child: AppResponsiveCenter(
+          McSliverCenter(
+            child: McResponsiveCenter(
               child: McEmpty.retry(
                 icon: CupertinoIcons.person_crop_circle_badge_exclam,
                 title: AppLocalizations.of(context).profileLoadFailed,
@@ -328,6 +328,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
                     AppLocalizations.of(context).postUserNotFound,
                 onRetry: _load,
                 retryLabel: AppLocalizations.of(context).reload,
+                card: false,
               ),
             ),
           ),
@@ -342,9 +343,9 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
       onRefresh: _load,
       slivers: [
         SliverToBoxAdapter(
-          child: AppResponsiveCenter(
-            padding: AppResponsive.sliverPagePadding(context),
-            child: AppTwoPane(
+          child: McResponsiveCenter(
+            padding: McResponsive.sliverPagePadding(context),
+            child: McTwoPane(
               key: const ValueKey('public-profile-responsive-two-pane'),
               secondaryFirstOnWide: true,
               stackGap: McSpacing.xl,
@@ -452,20 +453,19 @@ class _RecentPostsSection extends StatelessWidget {
             icon: CupertinoIcons.doc_text,
             title: l10n.profileRecentPosts,
             description: l10n.profileNoPublicPosts,
+            card: false,
           )
         else
           McSection(
             footer: hasNextPage || isLoadingMore
                 ? null
                 : Text(l10n.profileReachedEnd, textAlign: TextAlign.center),
-            children: [
-              for (final post in posts) SimplePostCard(post: post),
-            ],
+            children: [for (final post in posts) SimplePostCard(post: post)],
           ),
         if (isLoadingMore)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: McSpacing.sm),
-            child: Center(child: CupertinoActivityIndicator()),
+            child: Center(child: McLoading(compact: true)),
           ),
       ],
     );
@@ -503,9 +503,8 @@ class _ProfileHero extends StatelessWidget {
             profile.info?.trim().isNotEmpty == true
                 ? profile.info!.trim()
                 : AppLocalizations.of(context).profileOwnerLowkey,
-            style: McTextStyles.subhead(
-              context,
-            ).copyWith(color: context.mc.secondaryLabel),
+            style: McTextStyles.subhead(context)
+                .copyWith(color: context.mc.secondaryLabel),
           ),
           const SizedBox(height: McSpacing.sm),
           Text(
@@ -684,9 +683,10 @@ class _TeacherCommentsSection extends StatelessWidget {
         description: isMe
             ? l10n.teacherCommentsMineEmpty
             : l10n.teacherCommentsEmptyList,
+        card: false,
       );
     }
-    return McCard.groupedList(
+    return McSection(
       children: [
         for (final comment in comments)
           _TeacherCommentRow(
@@ -713,34 +713,32 @@ class _TeacherCommentRow extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
-  void _openActions(BuildContext context) {
+  Future<void> _openActions(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
-    showCupertinoModalPopup<void>(
+    final action = await showMcActionSheet<String>(
       context: context,
-      builder: (ctx) => McActionSheet(
-        actions: [
-          McActionSheetAction(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              onEdit();
-            },
-            child: Text(l10n.teacherCommentsEdit),
-          ),
-          McActionSheetAction(
-            isDestructiveAction: true,
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              onDelete();
-            },
-            child: Text(l10n.teacherCommentsDelete),
-          ),
-        ],
-        cancelButton: McActionSheetAction(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: Text(l10n.cancel),
+      cancelText: l10n.cancel,
+      options: [
+        McActionSheetOption(
+          value: 'edit',
+          label: l10n.teacherCommentsEdit,
+          icon: CupertinoIcons.pencil,
         ),
-      ),
+        McActionSheetOption(
+          value: 'delete',
+          label: l10n.teacherCommentsDelete,
+          icon: CupertinoIcons.trash,
+          isDestructive: true,
+        ),
+      ],
     );
+    if (!context.mounted || action == null) return;
+    switch (action) {
+      case 'edit':
+        onEdit();
+      case 'delete':
+        onDelete();
+    }
   }
 
   @override
@@ -768,11 +766,7 @@ class _TeacherCommentRow extends StatelessWidget {
                 ),
                 if (!comment.isReview) ...[
                   const SizedBox(width: McSpacing.xs),
-                  McBadge(
-                    backgroundColor: context.mc.secondaryLabel.withValues(
-                      alpha: 0.12,
-                    ),
-                    foregroundColor: context.mc.secondaryLabel,
+                  McBadge.neutral(
                     child: Text(l10n.teacherCommentsStatusPending),
                   ),
                 ],

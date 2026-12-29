@@ -68,14 +68,13 @@ Future<void> confirmDeleteTeacherComment(
   required Future<void> Function() onDeleted,
 }) async {
   final l10n = AppLocalizations.of(context);
-  final confirmed = await McFeedback.confirm(
-    context,
+  final confirmed = await showMcConfirmDialog(
+    context: context,
     title: l10n.teacherCommentsDeleteTitle,
     message: l10n.teacherCommentsDeleteDescription,
     cancelText: l10n.cancel,
     confirmText: l10n.teacherCommentsDelete,
     destructive: true,
-    barrierDismissible: true,
   );
   if (confirmed != true) return;
 
@@ -181,58 +180,55 @@ class _EditDialogContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l10n.teacherCommentsEditTitle,
-            textAlign: TextAlign.center,
-            style: McTextStyles.navTitle(context),
-          ),
-          const SizedBox(height: McSpacing.md),
-          McFormSection(
-            footer: Text(l10n.teacherCommentsEditSubtitle),
-            children: [
-              McField.text(
-                controller: teacherController,
-                placeholder: l10n.teacherCommentsTeacherPlaceholder,
-                prefix: const Icon(CupertinoIcons.person),
-                textInputAction: TextInputAction.next,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.teacherCommentsEditTitle,
+          textAlign: TextAlign.center,
+          style: McTextStyles.navTitle(context),
+        ),
+        const SizedBox(height: McSpacing.md),
+        McFormSection(
+          footer: Text(l10n.teacherCommentsEditSubtitle),
+          children: [
+            McField.text(
+              controller: teacherController,
+              placeholder: l10n.teacherCommentsTeacherPlaceholder,
+              prefix: const Icon(CupertinoIcons.person),
+              textInputAction: TextInputAction.next,
+            ),
+            McField.text(
+              controller: courseController,
+              placeholder: l10n.teacherCommentsCoursePlaceholder,
+              prefix: const Icon(CupertinoIcons.book),
+              textInputAction: TextInputAction.next,
+            ),
+            McFormRow(
+              prefix: Text(l10n.teacherCommentsStarLabel),
+              child: TeacherCommentStarRating(
+                value: star,
+                onChanged: onStarChanged,
               ),
-              McField.text(
-                controller: courseController,
-                placeholder: l10n.teacherCommentsCoursePlaceholder,
-                prefix: const Icon(CupertinoIcons.book),
-                textInputAction: TextInputAction.next,
-              ),
-              McFormRow(
-                prefix: Text(l10n.teacherCommentsStarLabel),
-                child: TeacherCommentStarRating(
-                  value: star,
-                  onChanged: onStarChanged,
-                ),
-              ),
-              McField.text(
-                controller: commentController,
-                placeholder: l10n.teacherCommentsCommentPlaceholder,
-                minLines: 3,
-                maxLines: 4,
-                maxLength: kTeacherCommentMaxLength,
-              ),
-            ],
-          ),
-          const SizedBox(height: McSpacing.md),
-          McButton.primary(
-            expand: true,
-            loading: isSubmitting,
-            onPressed: onSubmit,
-            child: Text(l10n.teacherCommentsSave),
-          ),
-        ],
-      ),
+            ),
+            McField.text(
+              controller: commentController,
+              placeholder: l10n.teacherCommentsCommentPlaceholder,
+              minLines: 3,
+              maxLines: 4,
+              maxLength: kTeacherCommentMaxLength,
+            ),
+          ],
+        ),
+        const SizedBox(height: McSpacing.md),
+        McButton.primary(
+          expand: true,
+          loading: isSubmitting,
+          onPressed: onSubmit,
+          child: Text(l10n.teacherCommentsSave),
+        ),
+      ],
     );
   }
 }

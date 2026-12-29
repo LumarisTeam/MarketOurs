@@ -73,73 +73,70 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
     final authState = ref.watch(authControllerProvider).asData?.value;
     final isSubmitting = authState?.isSubmitting ?? false;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l10n.profileChangePasswordTitle,
-              textAlign: TextAlign.center,
-              style: McTextStyles.navTitle(context),
-            ),
-            const SizedBox(height: McSpacing.md),
-            McFormSection(
-              children: [
-                PasswordFormField(
-                  controller: _oldPasswordController,
-                  placeholder: l10n.currentPasswordPlaceholder,
-                  textInputAction: TextInputAction.next,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return l10n.enterCurrentPassword;
-                    }
-                    return null;
-                  },
-                ),
-                PasswordFormField(
-                  controller: _newPasswordController,
-                  placeholder: l10n.newPasswordPlaceholder,
-                  maxLength: DtoLimits.userPasswordMax,
-                  textInputAction: TextInputAction.next,
-                  validator: (value) {
-                    return passwordLengthValidator(
-                      value,
-                      emptyMessage: l10n.enterNewPassword,
-                      minMessage: l10n.passwordMinLength(
-                        DtoLimits.userPasswordMin,
-                      ),
-                      maxMessage: l10n.passwordMaxLength(
-                        DtoLimits.userPasswordMax,
-                      ),
-                    );
-                  },
-                ),
-                PasswordFormField(
-                  controller: _confirmPasswordController,
-                  placeholder: l10n.confirmPasswordPlaceholder,
-                  textInputAction: TextInputAction.done,
-                  validator: (value) {
-                    if (value != _newPasswordController.text) {
-                      return l10n.passwordsMismatch;
-                    }
-                    return null;
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: McSpacing.md),
-            McButton.primary(
-              expand: true,
-              loading: isSubmitting,
-              onPressed: _submit,
-              child: Text(isSubmitting ? l10n.profileSubmitting : l10n.save),
-            ),
-          ],
-        ),
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.profileChangePasswordTitle,
+            textAlign: TextAlign.center,
+            style: McTextStyles.navTitle(context),
+          ),
+          const SizedBox(height: McSpacing.md),
+          McFormSection(
+            children: [
+              PasswordFormField(
+                controller: _oldPasswordController,
+                placeholder: l10n.currentPasswordPlaceholder,
+                textInputAction: TextInputAction.next,
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return l10n.enterCurrentPassword;
+                  }
+                  return null;
+                },
+              ),
+              PasswordFormField(
+                controller: _newPasswordController,
+                placeholder: l10n.newPasswordPlaceholder,
+                maxLength: DtoLimits.userPasswordMax,
+                textInputAction: TextInputAction.next,
+                validator: (value) {
+                  return passwordLengthValidator(
+                    value,
+                    emptyMessage: l10n.enterNewPassword,
+                    minMessage: l10n.passwordMinLength(
+                      DtoLimits.userPasswordMin,
+                    ),
+                    maxMessage: l10n.passwordMaxLength(
+                      DtoLimits.userPasswordMax,
+                    ),
+                  );
+                },
+              ),
+              PasswordFormField(
+                controller: _confirmPasswordController,
+                placeholder: l10n.confirmPasswordPlaceholder,
+                textInputAction: TextInputAction.done,
+                validator: (value) {
+                  if (value != _newPasswordController.text) {
+                    return l10n.passwordsMismatch;
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: McSpacing.md),
+          McButton.primary(
+            expand: true,
+            loading: isSubmitting,
+            onPressed: _submit,
+            child: Text(isSubmitting ? l10n.profileSubmitting : l10n.save),
+          ),
+        ],
       ),
     );
   }

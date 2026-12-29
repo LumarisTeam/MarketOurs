@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:feedback_sdk/feedback_sdk.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -7,7 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 import 'package:mobile_app/l10n/app_localizations.dart';
 
-import '../../components/cover_image.dart';
+import '../../components/editable_image_entry.dart';
 import '../../school/school_strings.dart';
 
 /// 匿名反馈表单页：描述 + 联系方式 + 图片（≤6）+ 字数统计 + 提交。
@@ -217,7 +215,18 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.all(McSpacing.md),
-                child: _buildImageGrid(context),
+                child: McImagePickerGrid(
+                  images: [
+                    for (final image in _images) localImageProvider(image),
+                  ],
+                  maxCount: _config.maxImageCount,
+                  enabled: !_submitting,
+                  onAdd: _pickImages,
+                  onRemove: _removeImage,
+                  addLabel: l10n.feedbackAddImage,
+                  addSemanticLabel: l10n.feedbackAddImage,
+                  removeSemanticLabel: l10n.delete,
+                ),
               ),
             ],
           ),
@@ -249,86 +258,6 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
             ),
         ],
       ),
-    );
-  }
-
-  Widget _buildImageGrid(BuildContext context) {
-    return Wrap(
-      spacing: McSpacing.xs,
-      runSpacing: McSpacing.xs,
-      children: [
-        for (var i = 0; i < _images.length; i++) _buildImageThumb(context, i),
-        if (_images.length < _config.maxImageCount) _buildAddTile(context),
-      ],
-    );
-  }
-
-  Widget _buildAddTile(BuildContext context) {
-    return CupertinoButton(
-      padding: EdgeInsets.zero,
-      minimumSize: Size.zero,
-      onPressed: _pickImages,
-      child: Container(
-        width: 88,
-        height: 88,
-        padding: const EdgeInsets.all(McSpacing.xxs),
-        decoration: context.mc.mutedDecoration(radius: McRadii.lg),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(CupertinoIcons.plus, color: context.mc.primary),
-            const SizedBox(height: McSpacing.xxs),
-            Flexible(
-              child: Text(
-                AppLocalizations.of(context).feedbackAddImage,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                maxLines: 2,
-                style: McTextStyles.label(context),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildImageThumb(BuildContext context, int index) {
-    return Stack(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(McRadii.lg),
-          child: Image(
-            image: CoverImage.square(
-              FileImage(File(_images[index].path)),
-              88,
-              MediaQuery.devicePixelRatioOf(context),
-            ),
-            width: 88,
-            height: 88,
-            fit: BoxFit.cover,
-          ),
-        ),
-        Positioned(
-          top: 4,
-          right: 4,
-          child: GestureDetector(
-            onTap: () => _removeImage(index),
-            child: Container(
-              padding: const EdgeInsets.all(3),
-              decoration: const BoxDecoration(
-                color: Color(0xCC000000),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                CupertinoIcons.xmark,
-                size: 12,
-                color: CupertinoColors.white,
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

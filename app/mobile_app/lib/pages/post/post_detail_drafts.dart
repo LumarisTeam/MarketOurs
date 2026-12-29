@@ -1,6 +1,6 @@
 import 'package:image_picker/image_picker.dart';
 
-import '../../components/editable_image_wrap.dart';
+import '../../components/editable_image_entry.dart';
 import '../../models/post.dart';
 
 /// Form result returned by the comment editor sheet.

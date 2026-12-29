@@ -325,7 +325,7 @@ class CommentImageGrid extends StatelessWidget {
             GestureDetector(
               onTap: () {
                 Navigator.of(context).push(
-                  CupertinoPageRoute<void>(
+                  McPageRoute<void>(
                     builder: (_) =>
                         ImageViewerScreen(images: images, initialIndex: i),
                   ),

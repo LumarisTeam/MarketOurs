@@ -18,6 +18,7 @@ class ThreadFeedItem extends StatelessWidget {
     this.footer,
     this.contentIndent = defaultContentIndent,
     this.onTap,
+    this.enableContextMenu = true,
   });
 
   /// Default left indent matching 16px outer padding + 36px avatar + 12px gap.
@@ -38,28 +39,25 @@ class ThreadFeedItem extends StatelessWidget {
   final List<McContextMenuAction> actions;
   final List<McSwipeActionItem> swipeActions;
   final VoidCallback? onTap;
+  final bool enableContextMenu;
 
-  void _showActions(BuildContext context) {
-    showCupertinoModalPopup<void>(
+  Future<void> _showActions(BuildContext context) async {
+    final index = await showMcActionSheet<int>(
       context: context,
-      builder: (sheetContext) => McActionSheet(
-        actions: [
-          for (final action in actions)
-            McActionSheetAction(
-              isDestructiveAction: action.isDestructive,
-              onPressed: () {
-                Navigator.of(sheetContext).pop();
-                action.onPressed();
-              },
-              child: Text(action.label),
-            ),
-        ],
-        cancelButton: McActionSheetAction(
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          child: Text(AppLocalizations.of(context).cancel),
-        ),
-      ),
+      cancelText: AppLocalizations.of(context).cancel,
+      options: [
+        for (final (index, action) in actions.indexed)
+          McActionSheetOption(
+            value: index,
+            label: action.label,
+            icon: action.icon,
+            isDestructive: action.isDestructive,
+            isDefault: action.isDefault,
+          ),
+      ],
     );
+    if (index == null || !context.mounted) return;
+    actions[index].onPressed();
   }
 
   Widget _buildContent(BuildContext context) {
@@ -158,24 +156,27 @@ class ThreadFeedItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final menu = McContextMenu(
-      actions: [
-        for (final action in actions)
-          McContextMenuAction(
-            label: action.label,
-            icon: action.icon,
-            isDestructive: action.isDestructive,
-            isDefault: action.isDefault,
-            onPressed: () {
-              // Let the preview detach before an action changes routes.
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (context.mounted) action.onPressed();
-              });
-            },
-          ),
-      ],
-      child: Builder(builder: _buildLiftable),
-    );
+    final content = Builder(builder: _buildLiftable);
+    final menu = enableContextMenu
+        ? McContextMenu(
+            actions: [
+              for (final action in actions)
+                McContextMenuAction(
+                  label: action.label,
+                  icon: action.icon,
+                  isDestructive: action.isDestructive,
+                  isDefault: action.isDefault,
+                  onPressed: () {
+                    // Let the preview detach before an action changes routes.
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (context.mounted) action.onPressed();
+                    });
+                  },
+                ),
+            ],
+            child: content,
+          )
+        : content;
     final media = this.media;
 
     final body = media == null

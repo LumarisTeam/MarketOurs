@@ -38,7 +38,7 @@ class PostImageGrid extends StatelessWidget {
 
   void _openViewer(BuildContext context, int index) {
     Navigator.of(context).push(
-      CupertinoPageRoute<void>(
+      McPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => ImageViewerScreen(
           images: images,
@@ -376,30 +376,27 @@ class _ThreadImageTileState extends State<_ThreadImageTile> {
 
     final stream = imageProvider.resolve(ImageConfiguration.empty);
     late final ImageStreamListener listener;
-    listener = ImageStreamListener(
-      (imageInfo, synchronousCall) {
-        final imageWidth = imageInfo.image.width;
-        final imageHeight = imageInfo.image.height;
-        _detachStream();
-        if (imageWidth <= 0 || imageHeight <= 0) return;
+    listener = ImageStreamListener((imageInfo, synchronousCall) {
+      final imageWidth = imageInfo.image.width;
+      final imageHeight = imageInfo.image.height;
+      _detachStream();
+      if (imageWidth <= 0 || imageHeight <= 0) return;
 
-        final ratio = imageWidth / imageHeight;
-        _ImageAspectRatioCache.put(url, ratio);
+      final ratio = imageWidth / imageHeight;
+      _ImageAspectRatioCache.put(url, ratio);
 
-        void notify() {
-          if (mounted && widget.url == url) {
-            widget.onAspectRatioResolved(ratio);
-          }
+      void notify() {
+        if (mounted && widget.url == url) {
+          widget.onAspectRatioResolved(ratio);
         }
+      }
 
-        if (synchronousCall) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => notify());
-        } else {
-          notify();
-        }
-      },
-      onError: (_, _) => _detachStream(),
-    );
+      if (synchronousCall) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => notify());
+      } else {
+        notify();
+      }
+    }, onError: (_, _) => _detachStream());
 
     _imageStream = stream;
     _imageStreamListener = listener;

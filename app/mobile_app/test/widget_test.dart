@@ -17,7 +17,6 @@ import 'package:mobile_app/providers/post_feed_provider.dart';
 import 'package:mobile_app/services/auth_service.dart';
 import 'package:mobile_app/services/auth_storage.dart';
 import 'package:mobile_app/services/error_messages.dart';
-import 'package:mobile_app/ui/app_responsive.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -124,8 +123,7 @@ void main() {
 
     // Long-pressing a cell opens the Cupertino paste toolbar; Flutter's
     // GlobalCupertinoLocalizations must be registered so it never throws.
-    final firstCellCenter =
-        tester.getTopLeft(codeField) + const Offset(24, 32);
+    final firstCellCenter = tester.getTopLeft(codeField) + const Offset(24, 32);
     await tester.longPressAt(firstCellCenter);
     await tester.pumpAndSettle();
 
@@ -323,7 +321,7 @@ void main() {
 
     // 热榜 is now a top tab on the home page instead of a bottom navigation
     // destination.
-    await tester.tap(find.byKey(const ValueKey('home-tab-hot')));
+    await tester.tap(find.text('热榜'));
     await tester.pumpAndSettle();
 
     expect(find.text('热榜暂时为空'), findsOneWidget);
@@ -358,11 +356,11 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('home-tab-latest')), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-tab-hot')), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-tab-tag:tag-1')), findsOneWidget);
+    expect(find.text('最新'), findsWidgets);
+    expect(find.text('热榜'), findsWidgets);
+    expect(find.text('数码'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('home-tab-hot')));
+    await tester.tap(find.text('热榜'));
     await tester.pumpAndSettle();
     expect(find.text('热榜暂时为空'), findsOneWidget);
     expect(
@@ -370,7 +368,7 @@ void main() {
       findsNothing,
     );
 
-    await tester.tap(find.byKey(const ValueKey('home-tab-tag:tag-1')));
+    await tester.tap(find.text('数码'));
     await tester.pumpAndSettle();
     expect(find.text('这个标签下还没有帖子'), findsOneWidget);
     expect(
@@ -378,7 +376,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey('home-tab-latest')));
+    await tester.tap(find.text('最新').last);
     await tester.pumpAndSettle();
     expect(find.text('还没有帖子'), findsOneWidget);
   });
@@ -577,9 +575,9 @@ void main() {
       CupertinoApp(
         home: Builder(
           builder: (context) {
-            isDesktop = AppResponsive.isDesktop(context);
-            isWideTwoPane = AppResponsive.isWideTwoPane(context);
-            columns = AppResponsive.listColumnCount(context);
+            isDesktop = McResponsive.isDesktop(context);
+            isWideTwoPane = McResponsive.isWideTwoPane(context);
+            columns = McResponsive.listColumnCount(context);
             return const SizedBox.shrink();
           },
         ),

@@ -37,49 +37,59 @@ class PostTagSection extends StatelessWidget {
   const PostTagSection({
     super.key,
     required this.tag,
+    required this.tags,
     required this.emptyText,
-    required this.onPressed,
+    required this.onSelected,
   });
 
   final PostTagDto? tag;
+  final List<PostTagDto> tags;
   final String emptyText;
 
   /// Null disables the row.
-  final VoidCallback? onPressed;
+  final ValueChanged<PostTagDto?>? onSelected;
+
+  static const _noTag = '';
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onPressed != null;
+    final l10n = AppLocalizations.of(context);
+    final enabled = onSelected != null && tags.isNotEmpty;
     final name = tag?.name?.trim() ?? '';
+    final items = tags.isEmpty
+        ? const <McPopoverMenuItem<String>>[]
+        : <McPopoverMenuItem<String>>[
+            McPopoverMenuItem(value: _noTag, label: emptyText),
+            for (final item in tags)
+              McPopoverMenuItem(
+                value: item.id,
+                label: item.name?.trim().isNotEmpty == true
+                    ? item.name!.trim()
+                    : l10n.unnamedTag,
+              ),
+          ];
 
     return McSection(
       children: [
-        McListTile(
+        McMenuTile<String>(
           enabled: enabled,
           leading: Icon(
             CupertinoIcons.tag,
             color: enabled ? context.mc.primary : context.mc.tertiaryLabel,
           ),
-          title: Text(AppLocalizations.of(context).postCreateTag),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  name.isEmpty ? emptyText : name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Icon(
-                CupertinoIcons.chevron_right,
-                size: 18,
-                color: context.mc.tertiaryLabel,
-              ),
-            ],
-          ),
-          onTap: onPressed,
+          title: Text(l10n.postCreateTag),
+          items: items,
+          selectedValue: tag?.id ?? _noTag,
+          placeholder: name.isEmpty ? emptyText : name,
+          onSelected: (id) {
+            final callback = onSelected;
+            if (callback == null) return;
+            if (id == _noTag) {
+              callback(null);
+            } else {
+              callback(tags.where((item) => item.id == id).firstOrNull);
+            }
+          },
         ),
       ],
     );

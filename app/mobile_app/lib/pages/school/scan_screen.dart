@@ -35,18 +35,20 @@ class _ScanScreenState extends State<ScanScreen> {
   @override
   Widget build(BuildContext context) {
     final strings = SchoolStrings.of(context);
-    return McPageScaffold.builder(
-      title: strings.scan,
-      bodyBuilder: (context, padding) => Padding(
-        padding: padding,
-        child: Column(
-          children: [
-            Expanded(child: MobileScanner(onDetect: _onDetect)),
-            Padding(
-              padding: const EdgeInsets.all(McSpacing.md),
-              child: Text(_invalid ? strings.scanInvalid : strings.scanHint),
-            ),
-          ],
+    return McPlatformViewScope.wrap(
+      McPageScaffold.builder(
+        title: strings.scan,
+        bodyBuilder: (context, padding) => Padding(
+          padding: padding,
+          child: Column(
+            children: [
+              Expanded(child: MobileScanner(onDetect: _onDetect)),
+              Padding(
+                padding: const EdgeInsets.all(McSpacing.md),
+                child: Text(_invalid ? strings.scanInvalid : strings.scanHint),
+              ),
+            ],
+          ),
         ),
       ),
     );

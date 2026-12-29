@@ -30,7 +30,7 @@ class AuthLoadingScreen extends StatelessWidget {
                     .copyWith(color: context.mc.secondaryLabel),
               ),
               const SizedBox(height: McSpacing.xl),
-              const CupertinoActivityIndicator(radius: 14),
+              const McLoading(),
             ],
           ),
         ),

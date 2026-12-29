@@ -17,7 +17,6 @@ import '../../school/school_service.dart';
 import '../../router/app_router.dart';
 import '../../services/auth_service.dart';
 import '../../services/error_messages.dart';
-import '../../ui/app_responsive.dart';
 import '../../utils/oauth_providers.dart';
 import '../school/join_school_screen.dart';
 
@@ -86,11 +85,13 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
       // Mark any stale deep links from earlier OAuth attempts as consumed
       // before opening the browser for this new attempt.
       final previousInitial = await _appLinks.getInitialLink();
-      if (previousInitial != null && AuthService.isOAuthCallback(previousInitial)) {
+      if (previousInitial != null &&
+          AuthService.isOAuthCallback(previousInitial)) {
         _consumedCallbackUris.add(previousInitial.toString());
       }
       final previousLatest = await _appLinks.getLatestLink();
-      if (previousLatest != null && AuthService.isOAuthCallback(previousLatest)) {
+      if (previousLatest != null &&
+          AuthService.isOAuthCallback(previousLatest)) {
         _consumedCallbackUris.add(previousLatest.toString());
       }
 
@@ -176,9 +177,7 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
     final error = uri.queryParameters['error'];
     if ((parsedErrorCode != null && parsedErrorCode != 0) || error != null) {
       _fail(
-        errorMessageFromCode(
-          parsedErrorCode ?? AppErrorCodes.oauthCodeInvalid,
-        ),
+        errorMessageFromCode(parsedErrorCode ?? AppErrorCodes.oauthCodeInvalid),
       );
       return;
     }
@@ -293,13 +292,13 @@ class _OAuthWebViewScreenState extends ConsumerState<OAuthWebViewScreen> {
       ),
       bodyBuilder: (context, safePadding) => Center(
         child: SingleChildScrollView(
-          padding: AppResponsive.pagePadding(context) + safePadding,
+          padding: McResponsive.pagePadding(context) + safePadding,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const CupertinoActivityIndicator(radius: 16),
+                const McLoading(),
                 const SizedBox(height: McSpacing.md),
                 Text(
                   _isLaunching

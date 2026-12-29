@@ -50,7 +50,6 @@ void main() {
                     submitted = formKey.currentState!.validate();
                   },
                   onPickImages: () {},
-                  onPickTag: () {},
                 ),
               ),
             ),

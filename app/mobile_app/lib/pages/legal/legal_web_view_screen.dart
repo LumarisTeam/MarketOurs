@@ -9,11 +9,7 @@ import '../../l10n/app_localizations.dart';
 
 /// Renders a legal document hosted on the web inside an in-app WebView.
 class LegalWebViewScreen extends StatefulWidget {
-  const LegalWebViewScreen({
-    super.key,
-    required this.title,
-    required this.url,
-  });
+  const LegalWebViewScreen({super.key, required this.title, required this.url});
 
   final String title;
   final Uri url;
@@ -145,6 +141,7 @@ class _LegalWebViewScreenState extends State<LegalWebViewScreen> {
             description: widget.url.toString(),
             onRetry: _reload,
             retryLabel: l10n.retry,
+            card: false,
           ),
         ),
       );
@@ -172,9 +169,9 @@ class _LegalWebViewScreenState extends State<LegalWebViewScreen> {
             ),
           ),
         if (_isLoading && _progress < 20)
-          const Positioned.fill(
+          Positioned.fill(
             child: IgnorePointer(
-              child: Center(child: CupertinoActivityIndicator(radius: 14)),
+              child: Center(child: McLoading(title: l10n.postLoading)),
             ),
           ),
       ],
@@ -189,6 +186,7 @@ class _LegalWebViewScreenState extends State<LegalWebViewScreen> {
           icon: CupertinoIcons.doc_text,
           title: widget.title,
           description: widget.url.toString(),
+          card: false,
           action: McButton.secondary(
             onPressed: _openExternally,
             child: Text(l10n.legalOpenInBrowser),

@@ -1,8 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
-import '../../ui/app_responsive.dart';
-
 class AuthScaffold extends StatelessWidget {
   const AuthScaffold({
     super.key,
@@ -21,12 +19,12 @@ class AuthScaffold extends StatelessWidget {
       bodyBuilder: (context, safePadding) => Stack(
         children: [
           Align(
-            alignment: AppResponsive.isPhone(context)
+            alignment: McResponsive.isPhone(context)
                 ? Alignment.topCenter
                 : Alignment.center,
             child: SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: AppResponsive.pagePadding(context) + safePadding,
+              padding: McResponsive.pagePadding(context) + safePadding,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 460),
                 child: Column(

@@ -14,7 +14,6 @@ import '../providers/post_feed_provider.dart';
 import '../school/school_scope.dart';
 import '../school/school_service.dart';
 import '../services/app_update_service.dart';
-import '../ui/app_responsive.dart';
 import '../ui/macos_window.dart';
 
 class MainShell extends ConsumerStatefulWidget {
@@ -115,8 +114,8 @@ class _MainShellState extends ConsumerState<MainShell>
 
   @override
   Widget build(BuildContext context) {
-    final isTablet = AppResponsive.isTablet(context);
-    final isDesktop = AppResponsive.isDesktop(context);
+    final isTablet = McResponsive.isTablet(context);
+    final isDesktop = McResponsive.isDesktop(context);
     final unreadCount = ref.watch(unreadNotificationCountProvider).value ?? 0;
     final teacherReviews =
         ref.watch(currentSchoolProvider).asData?.value.teacherReviews ??
@@ -129,6 +128,21 @@ class _MainShellState extends ConsumerState<MainShell>
     final shouldInterceptExit =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+    final navItems = <McBottomBarItem>[
+      for (final entry in items)
+        McBottomBarItem(
+          icon: Icon(entry.icon),
+          selectedIcon: Icon(entry.activeIcon),
+          label: entry.label,
+          badge: entry.branch == 2 && unreadCount > 0
+              ? (unreadCount > 99 ? '99+' : '$unreadCount')
+              : null,
+          badgeSemanticLabel: entry.branch == 2 && unreadCount > 0
+              ? '$unreadCount'
+              : null,
+        ),
+    ];
+
     // Phones: pages reach behind the bar, so its glass has content to refract.
     // They read the space to keep clear from MediaQuery.paddingOf.
     final scaffold = McPageScaffold.builder(
@@ -137,22 +151,7 @@ class _MainShellState extends ConsumerState<MainShell>
           : McBottomBar(
               selectedIndex: selectedIndex,
               onItemSelected: (index) => _onTap(context, items[index].branch),
-              items: [
-                for (final entry in items.indexed)
-                  McBottomBarItem(
-                    icon: _navigationIcon(
-                      context,
-                      entry.$2.icon,
-                      hasUnread: entry.$2.branch == 2 && unreadCount > 0,
-                    ),
-                    selectedIcon: _navigationIcon(
-                      context,
-                      entry.$2.activeIcon,
-                      hasUnread: entry.$2.branch == 2 && unreadCount > 0,
-                    ),
-                    label: entry.$2.label,
-                  ),
-              ],
+              items: navItems,
             ),
       bodyBuilder: (context, _) => isDesktop
           ? SafeArea(
@@ -172,7 +171,8 @@ class _MainShellState extends ConsumerState<MainShell>
                       ),
                   ],
                   selectedIndex: selectedIndex,
-                  onItemSelected: (index) => _onTap(context, items[index].branch),
+                  onItemSelected: (index) =>
+                      _onTap(context, items[index].branch),
                   top: MacosWindow.isMacOS
                       ? GestureDetector(
                           behavior: HitTestBehavior.opaque,
@@ -189,13 +189,22 @@ class _MainShellState extends ConsumerState<MainShell>
           : isTablet
           ? Row(
               children: [
-                _TabletSideNavigation(
-                  items: items,
-                  currentIndex: widget.navigationShell.currentIndex,
-                  hasUnreadNotifications: unreadCount > 0,
-                  onTap: (index) => _onTap(context, index),
+                McNavigationRail(
+                  key: const ValueKey('main-shell-tablet-side-navigation'),
+                  items: navItems,
+                  selectedIndex: selectedIndex,
+                  onItemSelected: (index) =>
+                      _onTap(context, items[index].branch),
                 ),
-                Expanded(child: widget.navigationShell),
+                Expanded(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeLeft: Directionality.of(context) == TextDirection.ltr,
+                    removeRight:
+                        Directionality.of(context) == TextDirection.rtl,
+                    child: widget.navigationShell,
+                  ),
+                ),
               ],
             )
           : widget.navigationShell,
@@ -266,153 +275,6 @@ class _MainShellState extends ConsumerState<MainShell>
   }
 }
 
-class _TabletSideNavigation extends StatelessWidget {
-  const _TabletSideNavigation({
-    required this.items,
-    required this.currentIndex,
-    required this.hasUnreadNotifications,
-    required this.onTap,
-  });
-
-  final List<_MainNavigationItem> items;
-  final int currentIndex;
-  final bool hasUnreadNotifications;
-  final ValueChanged<int> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final backgroundColor = context.mc.background;
-    final borderColor = context.mc.border;
-
-    return Container(
-      key: const ValueKey('main-shell-tablet-side-navigation'),
-      width: 104,
-      decoration: BoxDecoration(
-        color: backgroundColor.withValues(alpha: 0.92),
-        border: Border(
-          right: BorderSide(
-            color: borderColor.withValues(alpha: 0.3),
-            width: 0.5,
-          ),
-        ),
-      ),
-      child: SafeArea(
-        right: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-          child: Column(
-            children: [
-              for (final item in items)
-                _TabletSideNavigationItem(
-                  item: item,
-                  isSelected: item.branch == currentIndex,
-                  hasUnread: item.branch == 2 && hasUnreadNotifications,
-                  onPressed: () => onTap(item.branch),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TabletSideNavigationItem extends StatelessWidget {
-  const _TabletSideNavigationItem({
-    required this.item,
-    required this.isSelected,
-    required this.hasUnread,
-    required this.onPressed,
-  });
-
-  final _MainNavigationItem item;
-  final bool isSelected;
-  final bool hasUnread;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final foregroundColor = isSelected
-        ? context.mc.primary
-        : context.mc.secondaryLabel.withValues(alpha: 0.8);
-    final Color? backgroundColor = isSelected
-        ? context.mc.primary.withValues(alpha: 0.12)
-        : null;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: CupertinoButton(
-        minimumSize: Size.zero,
-        padding: EdgeInsets.zero,
-        borderRadius: BorderRadius.circular(McRadii.md),
-        onPressed: onPressed,
-        child: Container(
-          height: 64,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            borderRadius: BorderRadius.circular(McRadii.md),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _navigationIcon(
-                context,
-                isSelected ? item.activeIcon : item.icon,
-                hasUnread: hasUnread,
-                color: foregroundColor,
-                size: 24,
-              ),
-              const SizedBox(height: 5),
-              Text(
-                item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: foregroundColor,
-                  fontSize: 12,
-                  height: 1.2,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-Widget _navigationIcon(
-  BuildContext context,
-  IconData icon, {
-  required bool hasUnread,
-  Color? color,
-  double? size,
-}) {
-  final iconWidget = Icon(icon, color: color, size: size);
-  if (!hasUnread) return iconWidget;
-  return Stack(
-    clipBehavior: Clip.none,
-    children: [
-      iconWidget,
-      Positioned(
-        right: -4,
-        top: -3,
-        child: Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            color: context.mc.destructive,
-            shape: BoxShape.circle,
-            border: Border.all(color: context.mc.background, width: 1.5),
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
 class _MainNavigationItem {
   const _MainNavigationItem({
     required this.branch,
@@ -442,11 +304,11 @@ List<_MainNavigationItem> _navigationItems(
     ),
     if (teacherReviews)
       _MainNavigationItem(
-      branch: 1,
-      icon: CupertinoIcons.book,
-      activeIcon: CupertinoIcons.book_fill,
-      label: l10n.tabTeacherComments,
-    ),
+        branch: 1,
+        icon: CupertinoIcons.book,
+        activeIcon: CupertinoIcons.book_fill,
+        label: l10n.tabTeacherComments,
+      ),
     _MainNavigationItem(
       branch: 2,
       icon: CupertinoIcons.bell,

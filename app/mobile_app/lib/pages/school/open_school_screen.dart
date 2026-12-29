@@ -84,7 +84,7 @@ class OpenSchoolScreen extends ConsumerWidget {
                   child: Text(strings.retry),
                 ),
               ],
-              _ => [const Center(child: CupertinoActivityIndicator())],
+              _ => const [Center(child: McLoading())],
             },
           McButton.ghost(
             expand: true,

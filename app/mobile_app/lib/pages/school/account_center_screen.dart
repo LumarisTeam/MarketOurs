@@ -175,7 +175,11 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
             : _hasMemberSession
             ? [
                 if (_busy)
-                  const Center(child: CupertinoActivityIndicator())
+                  Center(
+                    child: McLoading(
+                      title: AppLocalizations.of(context).postLoading,
+                    ),
+                  )
                 else
                   McButton.secondary(
                     expand: true,

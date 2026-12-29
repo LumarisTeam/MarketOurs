@@ -196,10 +196,7 @@ class _SliderCaptchaState extends State<SliderCaptcha> {
           const SizedBox(height: McSpacing.sm),
         ],
         if (_loading)
-          const SizedBox(
-            height: 80,
-            child: Center(child: CupertinoActivityIndicator()),
-          )
+          const SizedBox(height: 80, child: Center(child: McLoading()))
         else if (_challenge != null && _bgImage != null && _puzzleImage != null)
           _CaptchaCanvas(
             challenge: _challenge!,

@@ -22,8 +22,6 @@ import '../../school/school_service.dart';
 import '../../school/school_strings.dart';
 import '../../services/app_permissions_service.dart';
 import '../../services/app_update_service.dart';
-import '../../ui/app_responsive.dart';
-import '../../ui/app_slivers.dart';
 import '../../utils/dto_validation.dart';
 import '../../utils/oauth_providers.dart';
 import 'change_password_sheet.dart';
@@ -54,8 +52,8 @@ class ProfileScreen extends ConsumerWidget {
       return McPageScaffold(
         title: AppLocalizations.of(context).tabProfile,
         slivers: [
-          AppCenteredSliver(
-            child: AppResponsiveCenter(
+          McSliverCenter(
+            child: McResponsiveCenter(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -64,12 +62,13 @@ class ProfileScreen extends ConsumerWidget {
                     title: AppLocalizations.of(context).profileNotLoggedIn,
                     description: AppLocalizations.of(context)
                         .profileNotLoggedInDesc,
+                    card: false,
                     action: McButton.primary(
                       onPressed: () => context.go(AppRoutePaths.login),
                       child: Text(AppLocalizations.of(context).profileGoLogin),
                     ),
                   ),
-                  const SizedBox(height: McSpacing.md),
+                  const SizedBox(height: McSpacing.xl),
                   const _ThemeModeSection(),
                 ],
               ),
@@ -90,12 +89,12 @@ class ProfileScreen extends ConsumerWidget {
           ref.read(authControllerProvider.notifier).refreshProfile(),
       slivers: [
         SliverToBoxAdapter(
-          child: AppResponsiveCenter(
-            padding: AppResponsive.sliverPagePadding(context),
-            child: AppTwoPane(
+          child: McResponsiveCenter(
+            padding: McResponsive.sliverPagePadding(context),
+            child: McTwoPane(
               key: const ValueKey('profile-responsive-two-pane'),
               secondaryFirstOnWide: true,
-              stackGap: McSpacing.md,
+              stackGap: McSpacing.xl,
               primary: Column(
                 children: [
                   McSection(
@@ -115,34 +114,36 @@ class ProfileScreen extends ConsumerWidget {
                           AppLocalizations.of(context).profileNoBio,
                         ),
                       ),
-                      if (isLegacySchool) _InfoRow(
-                        label: AppLocalizations.of(context).profileEmail,
-                        value: _fallback(
-                          user.email,
-                          AppLocalizations.of(context).profileNoEmail,
+                      if (isLegacySchool)
+                        _InfoRow(
+                          label: AppLocalizations.of(context).profileEmail,
+                          value: _fallback(
+                            user.email,
+                            AppLocalizations.of(context).profileNoEmail,
+                          ),
                         ),
-                      ),
-                      if (isLegacySchool) _VerificationRow(
-                        label: AppLocalizations.of(context)
-                            .profileVerifyEmailTitle,
-                        isVerified: user.isEmailVerified ?? false,
-                        isBusy: isSubmitting,
-                        onVerify: () => _startVerification(
-                          context: context,
-                          ref: ref,
-                          sendCode: () => ref
-                              .read(authControllerProvider.notifier)
-                              .sendEmailCode(),
-                          verifyCode: (code) => ref
-                              .read(authControllerProvider.notifier)
-                              .verifyEmailCode(code: code),
-                          successMessage: AppLocalizations.of(context)
-                              .profileEmailVerifySuccess,
+                      if (isLegacySchool)
+                        _VerificationRow(
+                          label: AppLocalizations.of(context)
+                              .profileVerifyEmailTitle,
+                          isVerified: user.isEmailVerified ?? false,
+                          isBusy: isSubmitting,
+                          onVerify: () => _startVerification(
+                            context: context,
+                            ref: ref,
+                            sendCode: () => ref
+                                .read(authControllerProvider.notifier)
+                                .sendEmailCode(),
+                            verifyCode: (code) => ref
+                                .read(authControllerProvider.notifier)
+                                .verifyEmailCode(code: code),
+                            successMessage: AppLocalizations.of(context)
+                                .profileEmailVerifySuccess,
+                          ),
                         ),
-                      ),
                     ],
                   ),
-                  const SizedBox(height: McSpacing.md),
+                  const SizedBox(height: McSpacing.xl),
                   McSection(
                     header: Text(AppLocalizations.of(context).profileSocial),
                     children: [
@@ -161,16 +162,15 @@ class ProfileScreen extends ConsumerWidget {
                               .profileManageSocialDesc,
                           onTap: () => context.push(AppRoutePaths.bindings),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: McSpacing.md),
-                  McSection(
-                    children: [
                       _NavRow(
                         icon: CupertinoIcons.building_2_fill,
                         title: strings.current,
                         subtitle:
-                            ref.watch(currentSchoolProvider).asData?.value.name ??
+                            ref
+                                .watch(currentSchoolProvider)
+                                .asData
+                                ?.value
+                                .name ??
                             SchoolScope.instance.slug,
                         onTap: () => context.push(AppRoutePaths.schools),
                       ),
@@ -182,9 +182,9 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: McSpacing.md),
+                  const SizedBox(height: McSpacing.xl),
                   const _ThemeModeSection(showPermissions: true),
-                  const SizedBox(height: McSpacing.md),
+                  const SizedBox(height: McSpacing.xl),
                   McSection(
                     header: Text(AppLocalizations.of(context).profileAbout),
                     children: [
@@ -210,7 +210,7 @@ class ProfileScreen extends ConsumerWidget {
                       const _AppVersionRow(),
                     ],
                   ),
-                  const SizedBox(height: McSpacing.md),
+                  const SizedBox(height: McSpacing.xl),
                   McSection(
                     header: Text(AppLocalizations.of(context).profileSecurity),
                     children: [
@@ -340,45 +340,43 @@ class ProfileScreen extends ConsumerWidget {
       contentPadding: _sheetPadding,
       scrollable: true,
       builder: (dialogContext) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(dialogContext).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                AppLocalizations.of(context).profileEnterCode,
-                textAlign: TextAlign.center,
-                style: McTextStyles.navTitle(dialogContext),
-              ),
-              const SizedBox(height: McSpacing.md),
-              McCodeField(controller: codeController),
-              const SizedBox(height: McSpacing.md),
-              Row(
-                children: [
-                  Expanded(
-                    child: McButton.secondary(
-                      expand: true,
-                      onPressed: () => Navigator.of(dialogContext).pop(false),
-                      child: Text(AppLocalizations.of(context).cancel),
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              AppLocalizations.of(context).profileEnterCode,
+              textAlign: TextAlign.center,
+              style: McTextStyles.navTitle(dialogContext),
+            ),
+            const SizedBox(height: McSpacing.md),
+            McCodeField(
+              controller: codeController,
+              semanticLabel: AppLocalizations.of(context).authVerificationCode,
+            ),
+            const SizedBox(height: McSpacing.md),
+            Row(
+              children: [
+                Expanded(
+                  child: McButton.secondary(
+                    expand: true,
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    child: Text(AppLocalizations.of(context).cancel),
+                  ),
+                ),
+                const SizedBox(width: McSpacing.sm),
+                Expanded(
+                  child: McButton.primary(
+                    expand: true,
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    child: Text(
+                      AppLocalizations.of(context).profileConfirmVerify,
                     ),
                   ),
-                  const SizedBox(width: McSpacing.sm),
-                  Expanded(
-                    child: McButton.primary(
-                      expand: true,
-                      onPressed: () => Navigator.of(dialogContext).pop(true),
-                      child: Text(
-                        AppLocalizations.of(context).profileConfirmVerify,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         );
       },
     );
@@ -487,10 +485,9 @@ class _NavRow extends StatelessWidget {
       onTap: onTap,
       leading: Icon(icon, color: color),
       title: Text(title),
-      titleTextStyle: TextStyle(
-        fontSize: 16,
-        color: destructive ? context.mc.destructive : null,
-      ),
+      titleTextStyle: destructive
+          ? TextStyle(color: context.mc.destructive)
+          : null,
       subtitle: Text(subtitle),
       showChevron: true,
     );
@@ -591,11 +588,9 @@ class _ThemeModeSection extends ConsumerWidget {
     return McSection(
       header: Text(l10n.profileDisplaySettings),
       children: [
-        McPopoverMenu<AppThemeMode>(
-          alignment: McPopoverMenuAlignment.end,
-          selectedValue: themeMode,
-          onSelected: (mode) =>
-              ref.read(themeModeNotifierProvider.notifier).setMode(mode),
+        McMenuTile<AppThemeMode>(
+          leading: Icon(themeMode.icon, color: context.mc.primary),
+          title: Text(l10n.themeMode),
           items: [
             for (final mode in AppThemeMode.values)
               McPopoverMenuItem(
@@ -604,25 +599,15 @@ class _ThemeModeSection extends ConsumerWidget {
                 icon: mode.icon,
               ),
           ],
-          child: McListTile(
-            leading: Icon(themeMode.icon, color: context.mc.primary),
-            title: Text(l10n.themeMode),
-            titleTextStyle: const TextStyle(fontSize: 16),
-            trailing: Text(
-              _themeModeLabel(themeMode, l10n),
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontSize: 15),
-            ),
-          ),
+          selectedValue: themeMode,
+          onSelected: (mode) =>
+              ref.read(themeModeNotifierProvider.notifier).setMode(mode),
         ),
-        // The menu marks no row for a null value, so null (follow the system)
-        // is an empty language code here.
-        McPopoverMenu<String>(
-          alignment: McPopoverMenuAlignment.end,
-          selectedValue: currentLocale?.languageCode ?? '',
-          onSelected: (code) => ref
-              .read(localeNotifierProvider.notifier)
-              .setLocale(code.isEmpty ? null : Locale(code)),
+        // McMenuTile values cannot be null, so null (follow the system) is an
+        // empty language code here.
+        McMenuTile<String>(
+          leading: Icon(CupertinoIcons.globe, color: context.mc.primary),
+          title: Text(l10n.settingsLanguage),
           items: [
             McPopoverMenuItem(value: '', label: l10n.followSystem),
             for (final locale in supportedLocales)
@@ -631,21 +616,14 @@ class _ThemeModeSection extends ConsumerWidget {
                 label: _localeLabel(locale, l10n),
               ),
           ],
-          child: McListTile(
-            leading: Icon(CupertinoIcons.globe, color: context.mc.primary),
-            title: Text(l10n.settingsLanguage),
-            titleTextStyle: const TextStyle(fontSize: 16),
-            trailing: Text(
-              _localeLabel(currentLocale, l10n),
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontSize: 15),
-            ),
-          ),
+          selectedValue: currentLocale?.languageCode ?? '',
+          onSelected: (code) => ref
+              .read(localeNotifierProvider.notifier)
+              .setLocale(code.isEmpty ? null : Locale(code)),
         ),
         McListTile(
           leading: Icon(CupertinoIcons.sparkles, color: context.mc.primary),
           title: Text(l10n.settingsLiquidGlass),
-          titleTextStyle: const TextStyle(fontSize: 16),
           subtitle: Text(
             isLiquidSupported
                 ? l10n.settingsLiquidGlassDesc
@@ -709,9 +687,8 @@ class _InfoRow extends StatelessWidget {
       final painter = TextPainter(
         text: TextSpan(
           text: text,
-          style: DefaultTextStyle.of(context).style.merge(
-            const TextStyle(fontSize: 16),
-          ),
+          style: DefaultTextStyle.of(context).style
+              .merge(const TextStyle(fontSize: 17)),
         ),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
@@ -733,16 +710,8 @@ class _InfoRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) =>
           _fitsOnOneLine(context, constraints.maxWidth)
-          ? McListTile(
-              title: Text(label),
-              titleTextStyle: const TextStyle(fontSize: 16),
-              trailing: Text(value, style: const TextStyle(fontSize: 15)),
-            )
-          : McListTile(
-              title: Text(label),
-              titleTextStyle: const TextStyle(fontSize: 16),
-              subtitle: Text(value),
-            ),
+          ? McListTile(title: Text(label), trailing: Text(value))
+          : McListTile(title: Text(label), subtitle: Text(value)),
     );
   }
 }
@@ -764,7 +733,6 @@ class _VerificationRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return McListTile(
       title: Text(label),
-      titleTextStyle: const TextStyle(fontSize: 16),
       subtitle: Text(
         isVerified
             ? AppLocalizations.of(context).profileEmailVerified
@@ -846,42 +814,40 @@ class _ProfileEditSheetState extends ConsumerState<_ProfileEditSheet> {
         .takePhoto();
   }
 
-  void _showAvatarOptions() {
-    showCupertinoModalPopup<void>(
+  Future<void> _showAvatarOptions() async {
+    final l10n = AppLocalizations.of(context);
+    final action = await showMcActionSheet<String>(
       context: context,
-      builder: (ctx) => McActionSheet(
-        title: Text(AppLocalizations.of(context).authSelectAvatar),
-        actions: [
-          if (SchoolScope.instance.slug == legacySchoolSlug)
-          McActionSheetAction(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _generateRandomAvatar();
-            },
-            child: Text(AppLocalizations.of(context).authRandomAvatar),
+      title: l10n.authSelectAvatar,
+      cancelText: l10n.cancel,
+      options: [
+        if (SchoolScope.instance.slug == legacySchoolSlug)
+          McActionSheetOption(
+            value: 'random',
+            label: l10n.authRandomAvatar,
+            icon: CupertinoIcons.arrow_2_circlepath,
           ),
-          McActionSheetAction(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _pickFromGallery();
-            },
-            child: Text(AppLocalizations.of(context).authPickFromGallery),
-          ),
-          McActionSheetAction(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _takePhoto();
-            },
-            child: Text(AppLocalizations.of(context).authTakePhoto),
-          ),
-        ],
-        cancelButton: McActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.pop(ctx),
-          child: Text(AppLocalizations.of(context).cancel),
+        McActionSheetOption(
+          value: 'gallery',
+          label: l10n.authPickFromGallery,
+          icon: CupertinoIcons.photo,
         ),
-      ),
+        McActionSheetOption(
+          value: 'camera',
+          label: l10n.authTakePhoto,
+          icon: CupertinoIcons.camera,
+        ),
+      ],
     );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'random':
+        _generateRandomAvatar();
+      case 'gallery':
+        _pickFromGallery();
+      case 'camera':
+        _takePhoto();
+    }
   }
 
   Future<void> _submit() async {
@@ -931,104 +897,99 @@ class _ProfileEditSheetState extends ConsumerState<_ProfileEditSheet> {
     final isSubmitting =
         editState.isSaving || (authState?.isSubmitting ?? false);
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l10n.profileEditProfile,
-              textAlign: TextAlign.center,
-              style: McTextStyles.navTitle(context),
-            ),
-            const SizedBox(height: McSpacing.md),
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.profileEditProfile,
+            textAlign: TextAlign.center,
+            style: McTextStyles.navTitle(context),
+          ),
+          const SizedBox(height: McSpacing.md),
 
-            // Avatar picker
-            Center(
-              child: GestureDetector(
-                onTap: isSubmitting ? null : _showAvatarOptions,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    _AvatarPreview(
-                      file: editState.avatarFile,
-                      url: editState.avatarUrl,
-                      name: _nameController.text,
-                    ),
-                    Positioned(
-                      right: -4,
-                      bottom: -4,
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: context.mc.primary,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          CupertinoIcons.camera,
-                          size: 16,
-                          color: CupertinoColors.white,
-                        ),
+          // Avatar picker
+          Center(
+            child: GestureDetector(
+              onTap: isSubmitting ? null : _showAvatarOptions,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  _AvatarPreview(
+                    file: editState.avatarFile,
+                    url: editState.avatarUrl,
+                    name: _nameController.text,
+                  ),
+                  Positioned(
+                    right: -4,
+                    bottom: -4,
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: context.mc.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        CupertinoIcons.camera,
+                        size: 16,
+                        color: CupertinoColors.white,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: McSpacing.xs),
-            Text(
-              l10n.profileClickToChangeAvatar,
-              textAlign: TextAlign.center,
-              style: McTextStyles.footnote(context),
-            ),
-            const SizedBox(height: McSpacing.md),
+          ),
+          const SizedBox(height: McSpacing.xs),
+          Text(
+            l10n.profileClickToChangeAvatar,
+            textAlign: TextAlign.center,
+            style: McTextStyles.footnote(context),
+          ),
+          const SizedBox(height: McSpacing.md),
 
-            McFormSection(
-              labelWidth: 64,
-              children: [
-                McField.text(
-                  controller: _nameController,
-                  label: l10n.profileNickname,
-                  placeholder: l10n.profileNickname,
-                  maxLength: DtoLimits.userNameMax,
-                  textInputAction: TextInputAction.next,
-                  validator: (v) => optionalMaxValidator(
-                    v,
-                    max: DtoLimits.userNameMax,
-                    maxMessage: l10n.validatorNameTooLong(
-                      DtoLimits.userNameMax,
-                    ),
-                  ),
+          McFormSection(
+            labelWidth: 64,
+            children: [
+              McField.text(
+                controller: _nameController,
+                label: l10n.profileNickname,
+                placeholder: l10n.profileNickname,
+                maxLength: DtoLimits.userNameMax,
+                textInputAction: TextInputAction.next,
+                validator: (v) => optionalMaxValidator(
+                  v,
+                  max: DtoLimits.userNameMax,
+                  maxMessage: l10n.validatorNameTooLong(DtoLimits.userNameMax),
                 ),
-                McField.text(
-                  controller: _infoController,
-                  placeholder: l10n.profileBioPlaceholder,
-                  minLines: 2,
-                  maxLines: 3,
-                  maxLength: DtoLimits.userInfoMax,
-                  validator: (v) => optionalMaxValidator(
-                    v,
-                    max: DtoLimits.userInfoMax,
-                    maxMessage: l10n.profileBioTooLong(DtoLimits.userInfoMax),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: McSpacing.md),
-            McButton.primary(
-              expand: true,
-              loading: isSubmitting,
-              onPressed: _submit,
-              child: Text(
-                isSubmitting ? l10n.profileSaving : l10n.profileSaveChanges,
               ),
+              McField.text(
+                controller: _infoController,
+                placeholder: l10n.profileBioPlaceholder,
+                minLines: 2,
+                maxLines: 3,
+                maxLength: DtoLimits.userInfoMax,
+                validator: (v) => optionalMaxValidator(
+                  v,
+                  max: DtoLimits.userInfoMax,
+                  maxMessage: l10n.profileBioTooLong(DtoLimits.userInfoMax),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: McSpacing.md),
+          McButton.primary(
+            expand: true,
+            loading: isSubmitting,
+            onPressed: _submit,
+            child: Text(
+              isSubmitting ? l10n.profileSaving : l10n.profileSaveChanges,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

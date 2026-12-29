@@ -46,6 +46,7 @@ Future<void> showReportSheet(
                   Semantics(
                     selected: reason == item,
                     child: McListTile(
+                      selected: reason == item,
                       title: Text(labels[item]!),
                       trailing: reason == item
                           ? Icon(

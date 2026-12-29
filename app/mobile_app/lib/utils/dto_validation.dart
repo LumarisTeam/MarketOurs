@@ -3,6 +3,8 @@ class DtoLimits {
 
   static const postTitleMax = 128;
   static const postContentMax = 1024;
+  static const postImagesMax = 9;
+
   static const commentContentMax = 512;
   static const userAccountMax = 128;
   static const userPasswordMin = 6;

@@ -23,6 +23,7 @@ class PostDetailErrorView extends StatelessWidget {
         icon: CupertinoIcons.doc_text,
         onRetry: onRetry,
         retryLabel: AppLocalizations.of(context).reload,
+        card: false,
       ),
     );
   }

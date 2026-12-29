@@ -22,7 +22,6 @@ import 'services/api_service.dart';
 import 'services/app_logger.dart';
 import 'services/image_cache_manager.dart';
 import 'services/push_notification_service.dart';
-import 'ui/app_responsive.dart';
 import 'ui/macos_window.dart';
 
 Future<void> main() async {
@@ -230,7 +229,7 @@ class _MacosWindowLayoutState extends State<_MacosWindowLayout> {
       AppRoutePaths.notifications,
       AppRoutePaths.profile,
     }.contains(path);
-    if (isMainRoute && AppResponsive.isDesktop(context)) return widget.child;
+    if (isMainRoute && McResponsive.isDesktop(context)) return widget.child;
 
     return Column(
       children: [

@@ -44,7 +44,11 @@ class SchoolPickerScreen extends ConsumerWidget {
           Text(strings.chooseHint, style: McTextStyles.footnote(context)),
           ...switch (directory) {
             AsyncData(:final value) when value.isEmpty => [
-              Center(child: Text(strings.none)),
+              McEmpty.placeholder(
+                icon: CupertinoIcons.building_2_fill,
+                title: strings.none,
+                card: false,
+              ),
             ],
             AsyncData(:final value) => [
               McSection(
@@ -52,17 +56,17 @@ class SchoolPickerScreen extends ConsumerWidget {
               ),
             ],
             AsyncError(:final error) => [
-              Text(
-                extractErrorFromException(error),
-                textAlign: TextAlign.center,
-              ),
-              McButton.secondary(
-                expand: true,
-                onPressed: () => ref.invalidate(schoolDirectoryProvider),
-                child: Text(strings.retry),
+              McEmpty.retry(
+                title: extractErrorFromException(error),
+                onRetry: () async {
+                  ref.invalidate(schoolDirectoryProvider);
+                  await ref.read(schoolDirectoryProvider.future);
+                },
+                retryLabel: strings.retry,
+                card: false,
               ),
             ],
-            _ => [const Center(child: CupertinoActivityIndicator())],
+            _ => const [Center(child: McLoading())],
           },
           McSection(
             children: [

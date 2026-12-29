@@ -179,38 +179,35 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       return;
     }
 
-    await showCupertinoModalPopup<void>(
+    final l10n = AppLocalizations.of(context);
+    final action = await showMcActionSheet<String>(
       context: context,
-      builder: (sheetContext) {
-        final l10n = AppLocalizations.of(sheetContext);
-        return McActionSheet(
-          title: Text(l10n.imageActions),
-          message: Text(
-            l10n.imageCurrentPosition(_currentIndex + 1, widget.images.length),
-          ),
-          actions: [
-            McActionSheetAction(
-              onPressed: () async {
-                Navigator.of(sheetContext).pop();
-                await _saveCurrentImage(imageUrl);
-              },
-              child: Text(l10n.saveImageAction),
-            ),
-            McActionSheetAction(
-              onPressed: () async {
-                Navigator.of(sheetContext).pop();
-                await _shareCurrentImage(imageUrl);
-              },
-              child: Text(l10n.forwardImage),
-            ),
-          ],
-          cancelButton: McActionSheetAction(
-            onPressed: () => Navigator.of(sheetContext).pop(),
-            child: Text(l10n.cancel),
-          ),
-        );
-      },
+      title: l10n.imageActions,
+      message: l10n.imageCurrentPosition(
+        _currentIndex + 1,
+        widget.images.length,
+      ),
+      cancelText: l10n.cancel,
+      options: [
+        McActionSheetOption(
+          value: 'save',
+          label: l10n.saveImageAction,
+          icon: CupertinoIcons.down_arrow,
+        ),
+        McActionSheetOption(
+          value: 'share',
+          label: l10n.forwardImage,
+          icon: CupertinoIcons.share,
+        ),
+      ],
     );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'save':
+        await _saveCurrentImage(imageUrl);
+      case 'share':
+        await _shareCurrentImage(imageUrl);
+    }
   }
 
   Future<void> _saveCurrentImage(String imageUrl) async {
@@ -437,8 +434,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                   maxScale: PhotoViewComputedScale.covered * 3,
                   heroAttributes: PhotoViewHeroAttributes(
                     tag:
-                        widget.heroTagBuilder?.call(index, url) ??
-                        'image_$url',
+                        widget.heroTagBuilder?.call(index, url) ?? 'image_$url',
                   ),
                 );
               }
@@ -448,8 +444,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                 minScale: PhotoViewComputedScale.contained,
                 maxScale: PhotoViewComputedScale.covered * 3,
                 heroAttributes: PhotoViewHeroAttributes(
-                  tag:
-                      widget.heroTagBuilder?.call(index, url) ?? 'image_$url',
+                  tag: widget.heroTagBuilder?.call(index, url) ?? 'image_$url',
                 ),
               );
             },

@@ -5,8 +5,6 @@ import 'package:mobile_app/l10n/app_localizations.dart';
 
 import '../../models/notification.dart';
 import '../../services/notification_service.dart';
-import '../../ui/app_responsive.dart';
-import '../../ui/app_slivers.dart';
 
 class PushSettingsScreen extends StatefulWidget {
   final NotificationService service;
@@ -76,11 +74,9 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
     return McPageScaffold(
       title: l10n.notificationPushSettings,
       navigationBarStyle: McNavigationBarStyle.compact,
-      maxContentWidth: AppResponsive.readableMaxWidth(context, fallback: 720),
+      maxContentWidth: McResponsive.readableMaxWidth(context, fallback: 720),
       slivers: _isLoading
-          ? const [
-              AppCenteredSliver(child: CupertinoActivityIndicator(radius: 14)),
-            ]
+          ? [McSliverCenter(child: McLoading(title: l10n.postLoading))]
           : null,
       child: _isLoading
           ? null

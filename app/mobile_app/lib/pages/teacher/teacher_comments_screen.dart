@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luamris_ui/luamris_ui.dart';
-import 'package:material_ui/material_ui.dart' show IconButton, Theme;
+import 'package:material_ui/material_ui.dart' show IconButton;
 import 'package:mobile_app/l10n/app_localizations.dart';
 
 import '../../components/app_avatar.dart';
@@ -18,8 +18,6 @@ import '../../providers/post_feed_provider.dart';
 import '../../router/app_router.dart';
 import '../../services/error_messages.dart';
 import '../../services/teacher_comment_service.dart';
-import '../../ui/app_responsive.dart';
-import '../../ui/app_slivers.dart';
 import '../../utils/date_formatters.dart';
 
 class TeacherCommentsScreen extends ConsumerStatefulWidget {
@@ -317,9 +315,9 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
 
   Widget _buildBox(Widget child, {double top = 0, double bottom = 0}) =>
       SliverToBoxAdapter(
-        child: AppResponsiveCenter(
+        child: McResponsiveCenter(
           maxWidth: _pageMaxWidth,
-          padding: AppResponsive.sliverPagePadding(
+          padding: McResponsive.sliverPagePadding(
             context,
             top: top,
             bottom: bottom,
@@ -328,10 +326,10 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
         ),
       );
 
-  Widget _buildCentered(Widget child) => AppCenteredSliver(
-    child: AppResponsiveCenter(
+  Widget _buildCentered(Widget child) => McSliverCenter(
+    child: McResponsiveCenter(
       maxWidth: _pageMaxWidth,
-      padding: AppResponsive.sliverPagePadding(
+      padding: McResponsive.sliverPagePadding(
         context,
         top: 0,
         bottom: McSpacing.xl,
@@ -359,13 +357,8 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
         ?.id;
     final isEmpty = _isDetail ? _comments.isEmpty : _courses.isEmpty;
     final loadError = _loadError;
-    return Theme(
-      data: Theme.of(
-        context,
-      ).copyWith(scaffoldBackgroundColor: context.mc.background),
-      child: McPageScaffold(
-        backgroundColor: context.mc.background,
-        title: _isDetail ? _courseName ?? '' : l10n.teacherCommentsTitle,
+    return McPageScaffold(
+      title: _isDetail ? _courseName ?? '' : l10n.teacherCommentsTitle,
       navigationBarStyle: _isDetail
           ? McNavigationBarStyle.compact
           : McNavigationBarStyle.large,
@@ -401,7 +394,9 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
             ),
           ),
         if (_isLoading)
-          const AppCenteredSliver(child: CupertinoActivityIndicator(radius: 14))
+          McSliverCenter(
+            child: McLoading(title: AppLocalizations.of(context).postLoading),
+          )
         else ...[
           if (_isDetail && _summary != null && _summary!.totalCount > 0)
             _buildBox(
@@ -418,6 +413,7 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
                       retryLabel: l10n.retry,
                       onRetry: () =>
                           _loadComments(_activeKeyword, append: _failedAppend),
+                      card: false,
                     )
                   : McEmpty.placeholder(
                       icon: CupertinoIcons.book,
@@ -427,6 +423,7 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
                       description: _isDetail
                           ? l10n.courseCommentsAllTeachers
                           : l10n.teacherCommentsSearchFirst,
+                      card: false,
                     ),
             )
           else if (_isDetail) ...[
@@ -495,7 +492,7 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
           if (_isLoadingMore)
             _buildBox(
               bottom: McSpacing.xl,
-              const Center(child: CupertinoActivityIndicator()),
+              const Center(child: McLoading(compact: true)),
             ),
           if (loadError != null && !isEmpty)
             _buildBox(
@@ -527,7 +524,6 @@ class _TeacherCommentsScreenState extends ConsumerState<TeacherCommentsScreen> {
             ),
         ],
       ],
-      ),
     );
   }
 }
@@ -689,69 +685,66 @@ class _SubmitDialogContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.teacherCommentsCreateTitle,
+          textAlign: TextAlign.center,
+          style: McTextStyles.navTitle(context),
+        ),
+        const SizedBox(height: McSpacing.md),
+        if (!isAuthenticated) ...[
           Text(
-            l10n.teacherCommentsCreateTitle,
+            l10n.teacherCommentsCreateSubtitle,
             textAlign: TextAlign.center,
-            style: McTextStyles.navTitle(context),
+            style: McTextStyles.footnote(context),
           ),
           const SizedBox(height: McSpacing.md),
-          if (!isAuthenticated) ...[
-            Text(
-              l10n.teacherCommentsCreateSubtitle,
-              textAlign: TextAlign.center,
-              style: McTextStyles.footnote(context),
-            ),
-            const SizedBox(height: McSpacing.md),
-            McButton.primary(
-              expand: true,
-              onPressed: () => context.go(AppRoutePaths.login),
-              child: Text(l10n.teacherCommentsLoginRequired),
-            ),
-          ] else ...[
-            McFormSection(
-              footer: Text(l10n.teacherCommentsCreateSubtitle),
-              children: [
-                McField.text(
-                  controller: teacherController,
-                  placeholder: l10n.teacherCommentsTeacherPlaceholder,
-                  prefix: const Icon(CupertinoIcons.person),
-                  textInputAction: TextInputAction.next,
-                ),
-                McField.text(
-                  controller: courseController,
-                  placeholder: l10n.teacherCommentsCoursePlaceholder,
-                  prefix: const Icon(CupertinoIcons.book),
-                  textInputAction: TextInputAction.next,
-                ),
-                McFormRow(
-                  prefix: Text(l10n.teacherCommentsStarLabel),
-                  child: _StarRating(value: star, onChanged: onStarChanged),
-                ),
-                McField.text(
-                  controller: commentController,
-                  placeholder: l10n.teacherCommentsCommentPlaceholder,
-                  minLines: 3,
-                  maxLines: 4,
-                  maxLength: 2000,
-                ),
-              ],
-            ),
-            const SizedBox(height: McSpacing.md),
-            McButton.primary(
-              expand: true,
-              loading: isSubmitting,
-              onPressed: onSubmit,
-              child: Text(l10n.teacherCommentsSubmit),
-            ),
-          ],
+          McButton.primary(
+            expand: true,
+            onPressed: () => context.go(AppRoutePaths.login),
+            child: Text(l10n.teacherCommentsLoginRequired),
+          ),
+        ] else ...[
+          McFormSection(
+            footer: Text(l10n.teacherCommentsCreateSubtitle),
+            children: [
+              McField.text(
+                controller: teacherController,
+                placeholder: l10n.teacherCommentsTeacherPlaceholder,
+                prefix: const Icon(CupertinoIcons.person),
+                textInputAction: TextInputAction.next,
+              ),
+              McField.text(
+                controller: courseController,
+                placeholder: l10n.teacherCommentsCoursePlaceholder,
+                prefix: const Icon(CupertinoIcons.book),
+                textInputAction: TextInputAction.next,
+              ),
+              McFormRow(
+                prefix: Text(l10n.teacherCommentsStarLabel),
+                child: _StarRating(value: star, onChanged: onStarChanged),
+              ),
+              McField.text(
+                controller: commentController,
+                placeholder: l10n.teacherCommentsCommentPlaceholder,
+                minLines: 3,
+                maxLines: 4,
+                maxLength: 2000,
+              ),
+            ],
+          ),
+          const SizedBox(height: McSpacing.md),
+          McButton.primary(
+            expand: true,
+            loading: isSubmitting,
+            onPressed: onSubmit,
+            child: Text(l10n.teacherCommentsSubmit),
+          ),
         ],
-      ),
+      ],
     );
   }
 }

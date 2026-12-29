@@ -6,15 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:luamris_ui/luamris_ui.dart';
-import 'package:material_ui/material_ui.dart' show IconButton, Theme;
+import 'package:material_ui/material_ui.dart' show IconButton;
 
 import 'package:mobile_app/l10n/app_localizations.dart';
 
-import '../../components/editable_image_wrap.dart';
+import '../../components/editable_image_entry.dart';
 import '../../components/report_sheet.dart';
 import '../../models/report.dart';
 import '../../components/post_editor_form.dart';
-import '../../components/post_tag_selector.dart';
 import '../../models/api_response.dart';
 import '../../models/comment.dart';
 import '../../models/like_toggle_result.dart';
@@ -31,7 +30,6 @@ import '../../services/image_compression_service.dart';
 import '../../services/share_service.dart';
 import '../../services/user_service.dart';
 import '../../services/error_messages.dart';
-import '../../ui/app_responsive.dart';
 import '../../ui/app_slivers.dart';
 import '../../utils/dto_validation.dart';
 import 'post_detail_drafts.dart';
@@ -85,9 +83,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final user = ref.read(authControllerProvider).asData?.value.user;
     if (user != null) {
       unawaited(
-        SchoolDrafts(
-          user.id,
-        ).attach('comment.${widget.postId}', _commentController),
+        SchoolDrafts(user.id)
+            .attach('comment.${widget.postId}', _commentController),
       );
     }
   }
@@ -427,15 +424,6 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     );
   }
 
-  void _reorderCommentImages(int oldIndex, int newIndex) {
-    setState(() {
-      // Swap: the dragged item takes the drop target's position.
-      final entry = _commentImageEntries[oldIndex];
-      _commentImageEntries[oldIndex] = _commentImageEntries[newIndex];
-      _commentImageEntries[newIndex] = entry;
-    });
-  }
-
   Future<({List<String> images, String? uploadKey})> _uploadImages(
     List<XFile> images, {
     void Function(double fraction)? onProgress,
@@ -703,11 +691,12 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   }
 
   Future<bool?> _confirm(String message) {
-    return McFeedback.confirm(
-      context,
+    return showMcConfirmDialog(
+      context: context,
       message: message,
+      cancelText: AppLocalizations.of(context).cancel,
+      confirmText: AppLocalizations.of(context).delete,
       destructive: true,
-      barrierDismissible: true,
     );
   }
 
@@ -742,93 +731,76 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               });
             }
 
-            final imageCount = existingImages.length + selectedImages.length;
-            final canPick = imageCount < postDetailMaxCommentImages;
+            final l10n = AppLocalizations.of(context);
+            final providers = <ImageProvider>[
+              for (final url in existingImages) urlImageProvider(url),
+              for (final file in selectedImages) localImageProvider(file),
+            ];
 
-            // The keyboard inset stays outside of the scroll view, so that the
-            // caret is scrolled to above the keyboard and not behind it.
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: McTextStyles.navTitle(context),
-                    ),
-                    const SizedBox(height: McSpacing.md),
-                    McFormSection(
-                      children: [
-                        McField.text(
-                          controller: controller,
-                          maxLines: 5,
-                          placeholder: hintText,
-                          maxLength: DtoLimits.commentContentMax,
-                          validator: (v) => optionalMaxValidator(
-                            v,
-                            max: DtoLimits.commentContentMax,
-                            maxMessage: AppLocalizations.of(
-                              context,
-                            ).postCommentTooLong(DtoLimits.commentContentMax),
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: McTextStyles.navTitle(context),
+                  ),
+                  const SizedBox(height: McSpacing.md),
+                  McFormSection(
+                    children: [
+                      McField.text(
+                        controller: controller,
+                        maxLines: 5,
+                        placeholder: hintText,
+                        maxLength: DtoLimits.commentContentMax,
+                        validator: (v) => optionalMaxValidator(
+                          v,
+                          max: DtoLimits.commentContentMax,
+                          maxMessage: l10n.postCommentTooLong(
+                            DtoLimits.commentContentMax,
                           ),
-                        ),
-                        if (imageCount > 0)
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: EditableImageWrap(
-                              existingImages: existingImages,
-                              localImages: selectedImages,
-                              onRemoveExisting: (index) {
-                                setSheetState(
-                                  () => existingImages.removeAt(index),
-                                );
-                              },
-                              onRemoveLocal: (index) {
-                                setSheetState(
-                                  () => selectedImages.removeAt(index),
-                                );
-                              },
-                              tileSize: 72,
-                            ),
-                          ),
-                        McListTile(
-                          enabled: canPick,
-                          leading: Icon(
-                            CupertinoIcons.photo,
-                            color: canPick
-                                ? context.mc.primary
-                                : context.mc.tertiaryLabel,
-                          ),
-                          title: Text(
-                            AppLocalizations.of(context).postCreateAddImages,
-                          ),
-                          trailing: Text(
-                            '$imageCount / $postDetailMaxCommentImages',
-                          ),
-                          onTap: canPick ? pickImages : null,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: McSpacing.md),
-                    McButton.primary(
-                      expand: true,
-                      onPressed: () => Navigator.of(context).pop(
-                        CommentDraft(
-                          content: controller.text,
-                          existingImages: List<String>.from(existingImages),
-                          newImages: List<XFile>.from(selectedImages),
                         ),
                       ),
-                      child: Text(AppLocalizations.of(context).save),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: McImagePickerGrid(
+                          images: providers,
+                          maxCount: postDetailMaxCommentImages,
+                          onAdd: pickImages,
+                          onRemove: (index) {
+                            setSheetState(() {
+                              if (index < existingImages.length) {
+                                existingImages.removeAt(index);
+                              } else {
+                                selectedImages.removeAt(
+                                  index - existingImages.length,
+                                );
+                              }
+                            });
+                          },
+                          addLabel: l10n.postCreateAddImages,
+                          addSemanticLabel: l10n.postCreateAddImages,
+                          removeSemanticLabel: l10n.delete,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: McSpacing.md),
+                  McButton.primary(
+                    expand: true,
+                    onPressed: () => Navigator.of(context).pop(
+                      CommentDraft(
+                        content: controller.text,
+                        existingImages: List<String>.from(existingImages),
+                        newImages: List<XFile>.from(selectedImages),
+                      ),
                     ),
-                  ],
-                ),
+                    child: Text(l10n.save),
+                  ),
+                ],
               ),
             );
           },
@@ -866,11 +838,13 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         return StatefulBuilder(
           builder: (context, setSheetState) {
             Future<void> pickImages() async {
+              final remaining = DtoLimits.postImagesMax - imageEntries.length;
+              if (remaining <= 0) return;
               final picked = await _imagePicker.pickMultiImage();
               if (picked.isEmpty) return;
 
               setSheetState(() {
-                for (final file in picked) {
+                for (final file in picked.take(remaining)) {
                   imageEntries.add(
                     EditableImageEntry(
                       id: ValueKey('new-$imageIdCounter'),
@@ -883,64 +857,40 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               });
             }
 
-            Future<void> selectTag() async {
-              final nextTag = await showPostTagPicker(
-                context,
-                tags: availableTags,
-                selectedTag: selectedTag,
-              );
-              if (!context.mounted) return;
-              setSheetState(() {
-                selectedTag = nextTag;
-              });
-            }
-
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: PostEditorForm(
-                layout: PostEditorLayout.sheet,
-                headerText: AppLocalizations.of(context).postEditTitle,
-                titleController: titleController,
-                contentController: contentController,
-                selectedTag: selectedTag,
-                existingImages: const [],
-                localImages: const [],
-                onPickTag: availableTags.isEmpty ? null : selectTag,
-                onPickImages: pickImages,
-                reorderableEntries: imageEntries,
-                onReorderImages: (oldIndex, newIndex) {
-                  setSheetState(() {
-                    // Swap: the dragged item takes the drop target's position.
-                    final entry = imageEntries[oldIndex];
-                    imageEntries[oldIndex] = imageEntries[newIndex];
-                    imageEntries[newIndex] = entry;
-                  });
-                },
-                onRemoveImageEntry: (id) {
-                  setSheetState(() {
-                    imageEntries.removeWhere((e) => e.id.toString() == id);
-                  });
-                },
-                onSubmit: () {
-                  Navigator.of(context).pop(
-                    PostDraft(
-                      title: titleController.text.trim(),
-                      content: contentController.text.trim(),
-                      reorderedEntries: List<EditableImageEntry>.from(
-                        imageEntries,
-                      ),
-                      tag: selectedTag,
+            return PostEditorForm(
+              layout: PostEditorLayout.sheet,
+              headerText: AppLocalizations.of(context).postEditTitle,
+              titleController: titleController,
+              contentController: contentController,
+              selectedTag: selectedTag,
+              existingImages: const [],
+              localImages: const [],
+              availableTags: availableTags,
+              onTagSelected: (tag) {
+                setSheetState(() => selectedTag = tag);
+              },
+              onPickImages: pickImages,
+              reorderableEntries: imageEntries,
+              onRemoveImageEntry: (id) {
+                setSheetState(() {
+                  imageEntries.removeWhere((e) => e.id.toString() == id);
+                });
+              },
+              onSubmit: () {
+                Navigator.of(context).pop(
+                  PostDraft(
+                    title: titleController.text.trim(),
+                    content: contentController.text.trim(),
+                    reorderedEntries: List<EditableImageEntry>.from(
+                      imageEntries,
                     ),
-                  );
-                },
-                submitLabel: AppLocalizations.of(context)
-                    .notificationSaveSettings,
-                tagEmptyText: availableTags.isEmpty
-                    ? AppLocalizations.of(context).postCreateNoTag
-                    : AppLocalizations.of(context).postCreateNoTag,
-              ),
+                    tag: selectedTag,
+                  ),
+                );
+              },
+              submitLabel: AppLocalizations.of(context)
+                  .notificationSaveSettings,
+              tagEmptyText: AppLocalizations.of(context).postCreateNoTag,
             );
           },
         );
@@ -1163,95 +1113,79 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final trailing = user == null || post == null
         ? null
         : IconButton(
-            onPressed: () {
-              showCupertinoModalPopup<void>(
+            onPressed: () async {
+              final l10n = AppLocalizations.of(context);
+              final action = await showMcActionSheet<String>(
                 context: context,
-                builder: (_) => McActionSheet(
-                  actions: [
-                    if (!isOwner)
-                      McActionSheetAction(
-                        isDestructiveAction: true,
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          showReportSheet(
-                            context,
-                            targetType: ReportTargetType.post,
-                            targetId: post.id,
-                          );
-                        },
-                        child: const Text('举报帖子'),
-                      ),
-                    if (isOwner)
-                      McActionSheetAction(
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          _editPost();
-                        },
-                        child: Text(
-                          AppLocalizations.of(context).postEditTitle,
-                        ),
-                      ),
-                    if (canDelete)
-                      McActionSheetAction(
-                        isDestructiveAction: true,
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          _deletePost();
-                        },
-                        child: Text(
-                          AppLocalizations.of(context).postDeleteTitle,
-                        ),
-                      ),
-                  ],
-                  cancelButton: McActionSheetAction(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(AppLocalizations.of(context).cancel),
-                  ),
-                ),
+                cancelText: l10n.cancel,
+                options: [
+                  if (!isOwner)
+                    const McActionSheetOption(
+                      value: 'report',
+                      label: '举报帖子',
+                      icon: CupertinoIcons.flag,
+                      isDestructive: true,
+                    ),
+                  if (isOwner)
+                    McActionSheetOption(
+                      value: 'edit',
+                      label: l10n.postEditTitle,
+                      icon: CupertinoIcons.pencil,
+                    ),
+                  if (canDelete)
+                    McActionSheetOption(
+                      value: 'delete',
+                      label: l10n.postDeleteTitle,
+                      icon: CupertinoIcons.trash,
+                      isDestructive: true,
+                    ),
+                ],
               );
+              if (!context.mounted || action == null) return;
+              switch (action) {
+                case 'report':
+                  showReportSheet(
+                    context,
+                    targetType: ReportTargetType.post,
+                    targetId: post.id,
+                  );
+                case 'edit':
+                  _editPost();
+                case 'delete':
+                  _deletePost();
+              }
             },
             icon: const Icon(CupertinoIcons.ellipsis, size: 22),
           );
 
-    Widget wrapWhiteScaffold(Widget scaffold) => Theme(
-      data: Theme.of(
-        context,
-      ).copyWith(scaffoldBackgroundColor: context.mc.background),
-      child: scaffold,
-    );
-
     if (_isLoading) {
-      return wrapWhiteScaffold(
-        McPageScaffold(
-          backgroundColor: context.mc.background,
-          title: AppLocalizations.of(context).postDetail,
-          navigationBarStyle: McNavigationBarStyle.compact,
-          trailing: trailing,
-          slivers: const [
-            AppCenteredSliver(child: CupertinoActivityIndicator(radius: 14)),
-          ],
-        ),
+      return McPageScaffold(
+        title: AppLocalizations.of(context).postDetail,
+        navigationBarStyle: McNavigationBarStyle.compact,
+        trailing: trailing,
+        slivers: [
+          McSliverCenter(
+            child: McLoading(title: AppLocalizations.of(context).postLoading),
+          ),
+        ],
       );
     }
 
     if (_errorMessage != null || post == null) {
-      return wrapWhiteScaffold(
-        McPageScaffold(
-          backgroundColor: context.mc.background,
-          title: AppLocalizations.of(context).postDetail,
-          navigationBarStyle: McNavigationBarStyle.compact,
-          trailing: trailing,
-          slivers: [
-            AppCenteredSliver(
-              child: PostDetailErrorView(
-                message:
-                    _errorMessage ??
-                    AppLocalizations.of(context).detailLoadFailed,
-                onRetry: _loadData,
-              ),
+      return McPageScaffold(
+        title: AppLocalizations.of(context).postDetail,
+        navigationBarStyle: McNavigationBarStyle.compact,
+        trailing: trailing,
+        slivers: [
+          McSliverCenter(
+            child: PostDetailErrorView(
+              message:
+                  _errorMessage ??
+                  AppLocalizations.of(context).detailLoadFailed,
+              onRetry: _loadData,
             ),
-          ],
-        ),
+          ),
+        ],
       );
     }
 
@@ -1260,7 +1194,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       color: context.mc.border.withValues(alpha: 0.45),
     );
 
-    final isWide = AppResponsive.isWideTwoPane(context);
+    final isWide = McResponsive.isWideTwoPane(context);
     final actionBar = _buildActionBar(context, post, user != null);
     Widget unfocusOnTap(Widget child) => GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -1309,7 +1243,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                             ),
                             if (_isCommentsLoading && _comments.isNotEmpty) ...[
                               const SizedBox(width: McSpacing.xs),
-                              const CupertinoActivityIndicator(radius: 8),
+                              const McLoading(compact: true),
                             ],
                           ],
                         ),
@@ -1344,9 +1278,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             child: _isCommentsLoading
                 ? const Padding(
                     padding: EdgeInsets.all(McSpacing.xl),
-                    child: Center(
-                      child: CupertinoActivityIndicator(radius: 10),
-                    ),
+                    child: Center(child: McLoading()),
                   )
                 : Padding(
                     padding: const EdgeInsets.all(McSpacing.md),
@@ -1355,6 +1287,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                       title: AppLocalizations.of(context).postNoComments,
                       description: AppLocalizations.of(context)
                           .postEmptyCommentCTA,
+                      card: false,
                     ),
                   ),
           )
@@ -1368,7 +1301,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       ],
     );
 
-    final gap = AppResponsive.twoPaneGap(context);
+    final gap = McResponsive.twoPaneGap(context);
     final body = !isWide
         ? content
         : AppSliverCrossAxisGroup(
@@ -1376,7 +1309,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             slivers: [
               content,
               SliverConstrainedCrossAxis(
-                maxExtent: gap + AppResponsive.sidePaneWidth(context),
+                maxExtent: gap + McResponsive.sidePaneWidth(context),
                 sliver: SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsetsDirectional.only(start: gap),
@@ -1387,29 +1320,23 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             ],
           );
 
-    return wrapWhiteScaffold(
-      McPageScaffold(
-        backgroundColor: context.mc.background,
-        title: AppLocalizations.of(context).postDetail,
-        navigationBarStyle: McNavigationBarStyle.compact,
-        trailing: trailing,
-        onRefresh: _loadData,
-        bottomBar: _buildCommentComposer(context),
-        slivers: [
-          SliverLayoutBuilder(
-            builder: (context, constraints) => SliverPadding(
-              padding: EdgeInsets.symmetric(
-                horizontal: math.max(
-                  0,
-                  (constraints.crossAxisExtent - 720) / 2,
-                ),
-              ),
-              // Built outside, so that scrolling does not rebuild it.
-              sliver: body,
+    return McPageScaffold(
+      title: AppLocalizations.of(context).postDetail,
+      navigationBarStyle: McNavigationBarStyle.compact,
+      trailing: trailing,
+      onRefresh: _loadData,
+      bottomBar: _buildCommentComposer(context),
+      slivers: [
+        SliverLayoutBuilder(
+          builder: (context, constraints) => SliverPadding(
+            padding: EdgeInsets.symmetric(
+              horizontal: math.max(0, (constraints.crossAxisExtent - 720) / 2),
             ),
+            // Built outside, so that scrolling does not rebuild it.
+            sliver: body,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1465,7 +1392,6 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       // unused in reorderable mode
       onSubmit: _submitComment,
       reorderableEntries: _commentImageEntries,
-      onReorderImages: _isWorking ? null : _reorderCommentImages,
       onRemoveImageEntry: _isWorking ? null : _removeCommentImageEntry,
     );
   }

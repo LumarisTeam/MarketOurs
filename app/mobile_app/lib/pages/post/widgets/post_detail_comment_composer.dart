@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:luamris_ui/luamris_ui.dart';
 
 import '../../../../l10n/app_localizations.dart';
-import '../../../components/editable_image_wrap.dart';
-import '../../../ui/app_responsive.dart';
+import '../../../components/editable_image_entry.dart';
+
+import 'package:image_picker/image_picker.dart';
+
 import '../../../utils/dto_validation.dart';
 
 const List<String> _commentComposerEmojis = <String>[
@@ -57,15 +59,14 @@ const List<String> _commentComposerEmojis = <String>[
   '💪',
   '🫶',
   '👀',
-  '💯', 
-  '💥', 
-  '⭐', 
-  '🌈', 
-  '🚀', 
-  '✅', 
+  '💯',
+  '💥',
+  '⭐',
+  '🌈',
+  '🚀',
+  '✅',
   '🎂',
   '☕',
-
 ];
 
 class PostDetailCommentComposer extends StatefulWidget {
@@ -83,12 +84,11 @@ class PostDetailCommentComposer extends StatefulWidget {
     this.onCancelReply,
     // Reorderable mode
     this.reorderableEntries,
-    this.onReorderImages,
     this.onRemoveImageEntry,
   });
 
   final TextEditingController controller;
-  final List<dynamic> localImages;
+  final List<XFile> localImages;
   final bool isWorking;
   final double? uploadProgress;
   final VoidCallback? onPickImages;
@@ -101,7 +101,6 @@ class PostDetailCommentComposer extends StatefulWidget {
 
   // Reorderable mode
   final List<EditableImageEntry>? reorderableEntries;
-  final void Function(int oldIndex, int newIndex)? onReorderImages;
   final ValueChanged<String>? onRemoveImageEntry;
 
   @override
@@ -257,7 +256,7 @@ class _PostDetailCommentComposerState extends State<PostDetailCommentComposer> {
           heightFactor: 1,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: AppResponsive.readableMaxWidth(context, fallback: 820),
+              maxWidth: McResponsive.readableMaxWidth(context, fallback: 820),
               // On small phones all emojis do not fit below the app bar.
               maxHeight: _showEmojiPanel
                   ? math.max(
@@ -310,21 +309,45 @@ class _PostDetailCommentComposerState extends State<PostDetailCommentComposer> {
                   ),
                   const SizedBox(height: McSpacing.xs),
                 ],
-                if (useReorderable)
-                  EditableImageWrap(
-                    reorderable: true,
-                    entries: widget.reorderableEntries,
-                    onReorder: widget.onReorderImages,
-                    onRemoveEntry: widget.onRemoveImageEntry,
-                    tileSize: 72,
-                  )
-                else
-                  EditableImageWrap(
-                    localImages: widget.localImages.cast(),
-                    onRemoveLocal: widget.onRemoveLocal,
-                    tileSize: 72,
+                if (hasImages) ...[
+                  Builder(
+                    builder: (context) {
+                      final l10n = AppLocalizations.of(context);
+                      final entries = widget.reorderableEntries;
+                      final providers = entries != null
+                          ? [
+                              for (final entry in entries)
+                                editableImageProvider(entry),
+                            ]
+                          : [
+                              for (final file in widget.localImages)
+                                localImageProvider(file),
+                            ];
+                      return McImagePickerGrid(
+                        images: providers,
+                        maxCount: providers.length,
+                        enabled: entries == null
+                            ? true
+                            : widget.onRemoveImageEntry != null,
+                        onAdd: widget.onPickImages ?? () {},
+                        onRemove: (index) {
+                          if (entries != null) {
+                            widget.onRemoveImageEntry?.call(
+                              entries[index].id.toString(),
+                            );
+                          } else {
+                            widget.onRemoveLocal(index);
+                          }
+                        },
+                        tileSize: 72,
+                        addLabel: l10n.postCreateAddImages,
+                        addSemanticLabel: l10n.postCreateAddImages,
+                        removeSemanticLabel: l10n.delete,
+                      );
+                    },
                   ),
-                if (hasImages) const SizedBox(height: McSpacing.sm),
+                  const SizedBox(height: McSpacing.sm),
+                ],
                 if (widget.uploadProgress != null) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(McRadii.sm),

@@ -5,7 +5,7 @@ import 'package:luamris_ui/luamris_ui.dart';
 import 'package:mobile_app/l10n/app_localizations.dart';
 import 'package:mobile_app/utils/dto_validation.dart';
 
-import 'editable_image_wrap.dart';
+import 'editable_image_entry.dart';
 import '../models/post.dart';
 import 'post_tag_selector.dart';
 
@@ -25,16 +25,16 @@ class PostEditorForm extends StatelessWidget {
     this.headerText,
     this.titleValidator,
     this.contentValidator,
-    this.onPickTag,
     this.onPickImages,
     this.onRemoveExistingImage,
     this.onRemoveLocalImage,
     this.uploadProgress,
     required this.tagEmptyText,
     this.isSubmitting = false,
+    this.availableTags = const [],
+    this.onTagSelected,
     // Reorderable mode
     this.reorderableEntries,
-    this.onReorderImages,
     this.onRemoveImageEntry,
   });
 
@@ -47,8 +47,9 @@ class PostEditorForm extends StatelessWidget {
   final PostTagDto? selectedTag;
   final List<String> existingImages;
   final List<XFile> localImages;
-  final VoidCallback? onPickTag;
   final VoidCallback? onPickImages;
+  final List<PostTagDto> availableTags;
+  final ValueChanged<PostTagDto?>? onTagSelected;
   final ValueChanged<int>? onRemoveExistingImage;
   final ValueChanged<int>? onRemoveLocalImage;
   final VoidCallback? onSubmit;
@@ -59,7 +60,6 @@ class PostEditorForm extends StatelessWidget {
 
   // Reorderable mode
   final List<EditableImageEntry>? reorderableEntries;
-  final void Function(int oldIndex, int newIndex)? onReorderImages;
   final ValueChanged<String>? onRemoveImageEntry;
 
   @override
@@ -144,8 +144,9 @@ class PostEditorForm extends StatelessWidget {
     const SizedBox(height: McSpacing.xl),
     PostTagSection(
       tag: selectedTag,
+      tags: availableTags,
       emptyText: tagEmptyText,
-      onPressed: onPickTag,
+      onSelected: onTagSelected,
     ),
   ];
 
@@ -198,41 +199,40 @@ class PostEditorForm extends StatelessWidget {
 
   Widget _buildImages(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final useReorderable = reorderableEntries != null;
-    final hasImages = useReorderable
-        ? reorderableEntries!.isNotEmpty
-        : existingImages.isNotEmpty || localImages.isNotEmpty;
+    final entries = reorderableEntries;
+    final providers = entries != null
+        ? [for (final entry in entries) editableImageProvider(entry)]
+        : <ImageProvider>[
+            for (final url in existingImages) urlImageProvider(url),
+            for (final file in localImages) localImageProvider(file),
+          ];
+    final canEditImages = onPickImages != null;
 
     return McSection(
       header: Text(l10n.postCreateImages),
       children: [
-        if (hasImages)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: EditableImageWrap(
-              existingImages: existingImages,
-              localImages: localImages,
-              onRemoveExisting: onRemoveExistingImage,
-              onRemoveLocal: onRemoveLocalImage,
-              reorderable: useReorderable,
-              entries: reorderableEntries,
-              onReorder: onReorderImages,
-              onRemoveEntry: onRemoveImageEntry,
-              tileSize: 90,
-              spacing: McSpacing.sm,
-              runSpacing: McSpacing.sm,
-            ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: McImagePickerGrid(
+            images: providers,
+            maxCount: DtoLimits.postImagesMax,
+            enabled: canEditImages,
+            onAdd: onPickImages ?? () {},
+            onRemove: (index) {
+              if (entries != null) {
+                onRemoveImageEntry?.call(entries[index].id.toString());
+                return;
+              }
+              if (index < existingImages.length) {
+                onRemoveExistingImage?.call(index);
+              } else {
+                onRemoveLocalImage?.call(index - existingImages.length);
+              }
+            },
+            addLabel: l10n.postCreateAddImages,
+            addSemanticLabel: l10n.postCreateAddImages,
+            removeSemanticLabel: l10n.delete,
           ),
-        McListTile(
-          enabled: onPickImages != null,
-          leading: Icon(
-            CupertinoIcons.photo,
-            color: onPickImages == null
-                ? context.mc.tertiaryLabel
-                : context.mc.primary,
-          ),
-          title: Text(l10n.postCreateAddImages),
-          onTap: onPickImages,
         ),
       ],
     );
