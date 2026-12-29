@@ -118,7 +118,7 @@ class ThreadFeedItem extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ColoredBox(
-          color: background ?? context.mc.background,
+          color: background ?? context.mc.groupedBackground,
           child: child,
         ),
       );
@@ -139,7 +139,7 @@ class ThreadFeedItem extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [_buildContent(context), _buildFooter()],
             ),
-      background: isPreview ? context.mc.card : context.mc.background,
+      background: isPreview ? context.mc.card : context.mc.groupedBackground,
     );
     if (!isPreview) return content;
     return ClipRSuperellipse(
