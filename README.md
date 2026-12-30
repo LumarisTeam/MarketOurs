@@ -476,7 +476,45 @@ Flutter 端的 `post.g.dart`、`comment.g.dart` 已重新生成并包含 `ipLoca
 
 ## 服务器部署
 
-以下是自建 Linux 服务器的部署参考流程，并非仓库内置的自动化脚本。生产环境需根据发行版、域名、反向代理、数据库和密钥管理方式灵活调整。
+### GitHub Actions 一键发布 API
+
+[Build and deploy API](.github/workflows/deploy-api.yml) 在 `main` 收到后端、生产 Compose 或工作流变更时自动运行。也可以在 Actions → Build and deploy API → Run workflow 选择 `main` 手动发布。仅修改前端或移动端不会触发。工作流构建 Linux amd64 镜像 `ghcr.io/lumaristeam/marketours-api:<完整提交 SHA>`，通过 SSH 上传 [生产 Compose](deploy/compose.yaml) 并更新 API。
+
+**首次配置**
+
+1. 准备 x86_64 Linux、Docker 和支持 `up --wait` 的 Compose v2。部署账号须能通过 SSH 密钥登录并运行 Docker。准备容器可访问的 PostgreSQL（带 ParadeDB/pg_search）和 Redis。生产 Compose 只启动 API。
+2. 在服务器以部署账号执行 `mkdir -p ~/marketours`，参考 [环境变量模板](api/MarketOurs.WebAPI/.env.example) 创建 `~/marketours/.env` 并执行 `chmod 600 ~/marketours/.env`。工作流不会覆盖它。最少需要以下两项，替换示例地址和密码，容器内的 localhost 指向 API 容器自身。
+
+   ```dotenv
+   SQL='Host=db.internal;Database=marketours;Username=marketours;Password=REPLACE_ME'
+   REDIS='redis.internal:6379,password=REPLACE_ME'
+   ```
+
+   空库首次启动时如需管理员，另设 `USER='用户名,强随机密码'`，密码不能含逗号。按需填写邮件、OAuth 和存储配置。默认监听宿主机 `127.0.0.1:38080`，由同机反向代理提供 HTTPS。可用 `LISTEN_ADDRESS` 和 `API_PORT` 调整。
+3. 在 GitHub Settings → Environments 创建 `production`，限制部署分支为 `main`。添加环境 Secrets `SSH_HOST`、`SSH_USER`、`SSH_PRIVATE_KEY`、`SSH_HOST_FINGERPRINT`。通过可信服务器终端运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256` 核对实际主机密钥的 SHA256 指纹。按需添加 `SSH_PORT`（默认 22）和 `SSH_PASSPHRASE`。GHCR 使用临时 `GITHUB_TOKEN`，仓库需有镜像包读写权限。
+4. 发布前备份数据库和文件。空库会自动初始化，已有库结构不匹配时需先完成迁移。若从旧 `mo_webapi` 切换，先迁移原有 RSA 密钥、上传文件及私有文件到对应卷，并确认端口可用。新工作流不会删除旧容器。请停用旧的 `build.sh` 发布流程。
+
+**检查与回滚**
+
+API 的密钥、日志、公开上传和私有文件分别保存在 Docker 命名卷中。部署最多等待 180 秒，要求 `/api/health` 返回 200。该接口只检查进程响应。单实例替换期间可能短暂中断，失败不会自动回滚。`.release` 记录最近一次成功部署的镜像信息。首次部署失败时需手动指定本次 `IMAGE_OWNER` 和 `IMAGE_TAG`。
+
+```bash
+cd ~/marketours
+docker compose --env-file .env --env-file .release ps
+docker compose --env-file .env --env-file .release logs --tail 100 api
+```
+
+回滚前确认旧镜像与当前数据库、Compose 配置兼容，私有包需先登录 GHCR。将下方 SHA 替换为已发布的旧提交。
+
+```bash
+cd ~/marketours
+export IMAGE_OWNER=lumaristeam IMAGE_TAG='旧提交完整SHA'
+docker compose pull api && docker compose up -d --wait --wait-timeout 180 api
+```
+
+### 手动部署到 Linux
+
+以下步骤适用于使用 systemd 直接运行 API 的服务器。
 
 ### 1. 准备服务器
 
@@ -671,9 +709,6 @@ flutter build ios --release       # 仅 macOS，需 Xcode/签名
 
 `api/MarketOurs.WebAPI/compose.yaml` 包含 API、Redis、Mailpit、PostgreSQL、Prometheus 和 Grafana，但不包含 Web 或 Flutter。当前 Compose 仍应视为参考配置，存在以下局限：
 
-- `build.dockerfile` 路径与当前 Dockerfile 位置组合不一致，需先修正或使用正确构建上下文。
-- `postgres_data` 顶层 volume 声明被注释。
-- `postgres:15-alpine` 不等于支持 ParadeDB/`pg_search`。
 - Compose 依赖 API 目录的 `.env`，并覆盖 Redis、Mailpit 和 SQL 变量。
 - Grafana 示例密码、数据库密码、JWT 密钥和上传目录不要直接用于生产。
 
@@ -683,7 +718,7 @@ flutter build ios --release       # 仅 macOS，需 Xcode/签名
 docker compose -f api/MarketOurs.WebAPI/compose.yaml config
 ```
 
-在未修正上述问题并准备生产 secrets 前，不建议直接执行 `docker compose up` 作为正式部署方案。仓库中的 `Dockerfile` 使用 .NET 10 多阶段构建；若自行构建，应从与 Dockerfile 中 `COPY` 路径匹配的解决方案构建上下文执行，而非盲目照抄 Compose 的当前路径。
+本地构建可在仓库根目录执行 `docker build -t marketours-api api/MarketOurs.WebAPI`。生产环境请使用上面的 [GitHub Actions 一键发布 API](#github-actions-一键发布-api)。
 
 ## 测试、迁移与故障排查
 

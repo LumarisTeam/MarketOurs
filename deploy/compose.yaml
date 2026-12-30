@@ -1,0 +1,40 @@
+name: marketours
+services:
+  api:
+    image: ghcr.io/${IMAGE_OWNER:?Set IMAGE_OWNER}/marketours-api:${IMAGE_TAG:?Set IMAGE_TAG}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      SQL: ${SQL:?Set SQL in .env}
+      REDIS: ${REDIS:?Set REDIS in .env}
+      JWT_RSA_PRIVATE_KEY_PATH: /app/keys/rsa_private.pem
+      JWT_RSA_PUBLIC_KEY_PATH: /app/keys/rsa_public.pem
+      PRIVATE_STORAGE_PATH: /app/private-storage
+    ports:
+      - "${LISTEN_ADDRESS:-127.0.0.1}:${API_PORT:-38080}:8080"
+    volumes:
+      - keys:/app/keys
+      - logs:/app/logs
+      - uploads:/app/wwwroot/uploads
+      - private-storage:/app/private-storage
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r protocol status rest <&3
+          test "$$status" = 200
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+volumes:
+  keys:
+  logs:
+  uploads:
+  private-storage:
