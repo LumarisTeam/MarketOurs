@@ -45,6 +45,7 @@ public sealed class SchoolPasswordLoginRequest
 
 public sealed class ConfirmMembershipRequest
 {
+    [MaxLength(256)] public string? Reason { get; set; }
     [Required, MaxLength(64)] public string Ticket { get; set; } = "";
     [MaxLength(128)] public string? InviteCode { get; set; }
     [MaxLength(16)] public string DeviceType { get; set; } = "Web";
@@ -71,7 +72,7 @@ public sealed class AcceptAdminInvitationRequest
 public sealed record FlowStarted(string FlowId);
 
 [JsonConverter(typeof(JsonStringEnumConverter<AuthOutcomeStatus>))]
-public enum AuthOutcomeStatus { Authenticated, EnrollmentRequired, BoundElsewhere }
+public enum AuthOutcomeStatus { Authenticated, EnrollmentRequired, BoundElsewhere, ReviewPending, ReviewRejected }
 
 public sealed record SchoolSummary(string Slug, string Name);
 
@@ -183,8 +184,12 @@ public sealed partial class SchoolAuthService(
             throw new AuthException(ErrorCode.RegistrationSessionExpired, "账号凭据已变更，请重新验证身份");
         var result = await enrollments.EnrollAsync(new EnrollmentCommand(school.Id, RequestIdOf(request.Ticket), proof, ProfileOf(ticket))
         {
+            AllowReview = true, Reason = request.Reason,
             InviteCode = string.IsNullOrWhiteSpace(request.InviteCode) ? null : request.InviteCode.Trim(), AuditRequestId = requestId
         }, ct);
+        if (result.Review is { } review)
+            return new AuthOutcome(review == JoinReviewStatus.Rejected ? AuthOutcomeStatus.ReviewRejected : AuthOutcomeStatus.ReviewPending,
+                Ticket: request.Ticket, JoinPolicy: SchoolJoinPolicy.InviteOrReview);
         // 提交成功后才签发会话。
         var tokens = await sessions.IssueSchoolAsync(result.AccountId, school.Id, request.DeviceType, ct, ticket.AccountVersion);
         await flows.ShortenAsync(school.Id, request.Ticket, ReplayWindow);
@@ -265,7 +270,8 @@ public sealed partial class SchoolAuthService(
             InviteCode = request.InviteCode.Trim(), AcceptAdminInvitation = true, AuditRequestId = requestId
         }, ct);
         // 筹备中的学校不开放登录，因此接受邀请不签发会话。
-        return new AdminInvitationAccepted(result.MemberId, result.Role, school.Status);
+        return new AdminInvitationAccepted(result.MemberId ?? throw new InvalidOperationException("接受管理员邀请后缺少成员身份"),
+            result.Role, school.Status);
     }
 
     public async Task<FlowStarted> StartPasswordResetAsync(SchoolSendCodeRequest request, CancellationToken ct)
@@ -380,7 +386,14 @@ public sealed partial class SchoolAuthService(
             Proof = match.AccountId == null ? proof : proof with { AccountId = match.AccountId },
             AccountVersion = match.AccountId == null ? null : profile.AccountVersion ?? (await accounts.FindByIdAsync(match.AccountId, ct))?.SessionVersion
         }, TicketLifetime);
-        return new AuthOutcome(AuthOutcomeStatus.EnrollmentRequired, Ticket: ticket, JoinPolicy: school.JoinPolicy);
+        // 登录时告知客户端实际准入要求，内测期间即使配置了直接进入也必须提供邀请。
+        var policy = school.Status == SchoolStatus.Pilot && school.JoinPolicy != SchoolJoinPolicy.Closed
+            ? SchoolJoinPolicy.Invite : school.JoinPolicy;
+        if (policy == SchoolJoinPolicy.InviteOrReview && match.AccountId != null &&
+            await enrollments.ReviewStatusAsync(school.Id, match.AccountId, ct) is { } review)
+            return new AuthOutcome(review == JoinReviewStatus.Rejected ? AuthOutcomeStatus.ReviewRejected : AuthOutcomeStatus.ReviewPending,
+                Ticket: ticket, JoinPolicy: policy);
+        return new AuthOutcome(AuthOutcomeStatus.EnrollmentRequired, Ticket: ticket, JoinPolicy: policy);
     }
 
     private async Task<AccountCredential> VerifyPasswordAsync(SchoolPasswordLoginRequest request, CancellationToken ct)

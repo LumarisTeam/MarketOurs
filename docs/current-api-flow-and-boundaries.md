@@ -94,7 +94,7 @@
 3. **入校判定（`AuthOutcome.status`）**
    - 已有本校有效成员：返回 `Authenticated` + 学校会话 `tokens` + `memberId`。
    - 账号当前绑定其他学校：返回 `BoundElsewhere`，仅带 `currentSchool {slug,name}`，无 token；用户需走转校流程。
-   - 尚未有成员：返回 `EnrollmentRequired` + 15 分钟 `ticket` + `joinPolicy`；再调用 `POST /v2/s/{slug}/memberships/confirm { ticket, inviteCode?, deviceType }` 完成准入/建成员/建账号并签发会话。
+   - 尚未有成员：返回 `EnrollmentRequired` + 15 分钟 `ticket` + `joinPolicy`；再调用 `POST /v2/s/{slug}/memberships/confirm { ticket, inviteCode?, reason?, deviceType }`。直接准入成功后签发会话。已有待审或被拒申请时，登录返回 `ReviewPending` 或 `ReviewRejected` 和新 ticket。
 4. **校内使用**：携带 `Authorization: Bearer <accessToken>`；个人资料/标签/成员/搜索/发帖 → 待审（先审后发时）→ AI/敏感词/人工审核 → 通过后公开 → 评论/点赞点踩/关注/屏蔽/举报 → 通知/推送。\
 5. **附件**：`File/upload/ticket`（10 分钟、最多 9 张）→ `File/upload`（`X-Upload-Ticket` 头）或 `upload/presign` + `upload/confirm` → 2 小时内在帖子/评论/头像中引用；读取 `GET /v2/s/{slug}/File/{id}`（可选 `?variant=thumbnail`）；未引用可 `DELETE /File/{id}` 提前放弃。\
 6. **账号与跨校**：`/v2/account` 统一管理密码、联系方式、第三方绑定、转校申请、离校、申诉；即使学校停用/成员被冻结仍可登录平台账号入口办理。\
@@ -152,12 +152,15 @@
 
 #### 入校确认与管理员邀请
 
-- `POST /v2/s/{slug}/memberships/confirm`（匿名+入校凭证）：`{ticket, inviteCode?, deviceType?}`。\
+- 平台新建学校可选「直接进入」`Open`、「审核或邀请」`InviteOrReview`、「只能邀请」`Invite`（默认）。原有其他策略的学校可保留原设置。内测期仅凭邀请加入，关闭准入时仍拒绝普通入校。
+- `POST /v2/s/{slug}/memberships/confirm`（匿名+入校凭证）：`{ticket, inviteCode?, reason?, deviceType?}`。\
   - ticket 不存在/非 ticket 场景/学校不符 → 401 `RegistrationSessionExpired`；ticket 记录账号代次与当前账号代次不符 → 401 同码。\
   - `EnrollAsync` 事务+锁：请求幂等键为 `enroll:{ticket}`（同一 ticket 重复确认返回同一成员且不重复核销邀请；同 ticket 不同邀请码/参数 → 409 `VersionConflict`）。\
   - 学校必须运营中（`Draft` 仅 `AcceptAdminInvitation` 例外）；账号禁用 403；当前绑定别校 409 `BoundToOtherSchool`；本校成员直接返回不耗邀请；被本校冻结 403 `MemberSuspended`。\
-  - 准入（`AdmitAsync`）：管理员邀请只能由本次验证过的受邀邮箱使用且须定向（RecipientDigest 非空）；普通流程 `Closed` 拒绝 403；带邀请码走 Member 邀请；`Pilot` 学校（非 Active）无邀请一律 403 `SchoolEligibilityRequired`；`Open` 直接通过；`VerifiedDomain` 邮箱域精确匹配；`CampusSSO` 第三方命名空间匹配；否则 403。邀请不区分失败原因统一 `InvitationInvalid`（403），条件核销 `UsedCount < MaxUses`。\
+  - 准入（`AdmitAsync`）：管理员邀请只能由本次验证过的受邀邮箱使用且须定向（RecipientDigest 非空）；普通流程 `Closed` 拒绝 403；带邀请码走 Member 邀请；`Pilot` 学校（非 Active）无邀请一律 403 `SchoolEligibilityRequired`；`Open` 直接通过；`InviteOrReview` 在 Active 时允许无码申请；`VerifiedDomain` 邮箱域精确匹配；`CampusSSO` 第三方命名空间匹配；否则 403。邀请不区分失败原因统一 `InvitationInvalid`（403），条件核销 `UsedCount < MaxUses`。\
   - 建账号：`AccountId` 存在但账号不存在 → 403 `AccessRevoked`；第三方首登邮箱已属于其他账号 → 409 `OAuthAccountAlreadyLinked`；否则新建 User（名字 trim 空则 "User"，记录已验证邮箱/手机号）。\
+  - `InviteOrReview` 无邀请码时只建账号和本校申请，可附 `reason`（最多 256 字）。重复提交返回原状态 `ReviewPending` 或 `ReviewRejected`，不覆盖说明、不占名额、不签发学校会话。无效邀请码直接报错。待审或拒绝后仍可凭有效邀请码加入。
+  - 本校管理员通过 `GET /v2/s/{slug}/admin/join-requests?page=1` 按时间顺序查看待审申请（每页 20 条），通过 `PUT /v2/s/{slug}/admin/join-requests/{id}` 提交 `{"approve":true}` 或 `{"approve":false}`。通过时重新校验准入策略、账号、校籍和名额，在事务内建立普通成员。申请人可再次确认或重新登录取得会话。
   - 成员上限检查（非 Left 成员数 ≥ `MemberLimit` → 403 `SchoolEligibilityRequired` “名额已满”）；找回曾 Left 成员若留有处分记录且未经平台复核 → 403 `MemberSuspended`；重入默认角色按本次命令。\
   - 成功后签发 School 会话，并把 ticket 寿命缩短到 2 分钟供短窗口重放（重放同请求号返回同一成员且重新签发会话）。
 

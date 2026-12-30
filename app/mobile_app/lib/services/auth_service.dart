@@ -62,21 +62,22 @@ class AuthService {
   Future<ApiResponse<TokenDto>> exchangeExternalCode(
     String code, {
     required String codeVerifier,
-  }) =>
-      _authenticate('/Auth/exchange', {
-        'code': code,
-        'codeVerifier': codeVerifier,
-        'deviceType': ApiService.resolveDeviceType(),
-      });
+  }) => _authenticate('/Auth/exchange', {
+    'code': code,
+    'codeVerifier': codeVerifier,
+    'deviceType': ApiService.resolveDeviceType(),
+  });
 
   Future<ApiResponse<TokenDto>> confirmMembership({
     required String ticket,
     String? inviteCode,
+    String? reason,
   }) => _authenticate(
     '/memberships/confirm',
     _withoutNulls({
       'ticket': ticket,
       'inviteCode': inviteCode,
+      'reason': reason,
       'deviceType': ApiService.resolveDeviceType(),
     }),
   );
@@ -167,14 +168,16 @@ class AuthService {
     required String provider,
     required String returnUrl,
     required String codeVerifier,
-  }) => Uri.parse('${ApiService.baseUrl}$_school/Auth/external-login').replace(
-    queryParameters: {
-      'provider': provider,
-      'returnUrl': returnUrl,
-      'codeChallenge': oauthChallenge(codeVerifier),
-      'deviceType': ApiService.resolveDeviceType(),
-    },
-  ).toString();
+  }) => Uri.parse('${ApiService.baseUrl}$_school/Auth/external-login')
+      .replace(
+        queryParameters: {
+          'provider': provider,
+          'returnUrl': returnUrl,
+          'codeChallenge': oauthChallenge(codeVerifier),
+          'deviceType': ApiService.resolveDeviceType(),
+        },
+      )
+      .toString();
 
   /// 第三方登录的发起方校验值（PKCE S256），只保存在发起页面的内存中。
   static String createOAuthVerifier() {

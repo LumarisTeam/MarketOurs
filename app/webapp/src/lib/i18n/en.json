@@ -722,6 +722,7 @@
       "MembersOnly": "Members only"
     },
     "join_short": {
+      "InviteOrReview": "Review or invitation",
       "Closed": "Not accepting members",
       "Open": "Open to join",
       "Invite": "Invitation only",
@@ -729,6 +730,7 @@
       "CampusSSO": "Campus sign-on"
     },
     "join_policy": {
+      "InviteOrReview": "Enter an invitation code to join immediately, or apply for school admin approval.",
       "Closed": "This school is not accepting new members.",
       "Open": "Verify your account to join this school.",
       "Invite": "You need an invitation code to join this school.",
@@ -736,6 +738,11 @@
       "CampusSSO": "Use the campus sign-on to join this school."
     },
     "join_title": "Join {{name}}",
+    "application_reason": "Reason for joining (optional, up to 256 characters)",
+    "apply_join": "Apply to join",
+    "check_review": "Check application status",
+    "ReviewPending": "Your application is pending review. Sign in again after approval.",
+    "ReviewRejected": "Your application was declined. You can still join with a valid invitation code.",
     "join_confirm": "Join",
     "invite_code": "Invitation code",
     "closed_hint": "You can keep browsing public content as a visitor.",

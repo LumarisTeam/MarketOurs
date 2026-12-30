@@ -21,6 +21,8 @@ public sealed record NewAccountProfile(string Name, string PasswordHash, string 
 
 public sealed record EnrollmentCommand(string SchoolId, string RequestId, IdentityProof Proof, NewAccountProfile Profile)
 {
+    public bool AllowReview { get; init; }
+    public string? Reason { get; init; }
     public string? InviteCode { get; init; }
 
     /// <summary>首位或增补管理员接受定向邀请；角色由服务端邀请记录决定。</summary>
@@ -28,7 +30,9 @@ public sealed record EnrollmentCommand(string SchoolId, string RequestId, Identi
     public string? AuditRequestId { get; init; }
 }
 
-public sealed record EnrollmentResult(string AccountId, string MemberId, SchoolMemberRole Role, bool Created);
+public enum JoinReviewStatus { Pending, Rejected }
+
+public sealed record EnrollmentResult(string AccountId, string? MemberId, SchoolMemberRole Role, bool Created, JoinReviewStatus? Review = null);
 
 /// <summary>按已验证身份解析账号的结果。</summary>
 public sealed record AccountMatch(string? AccountId, bool AccountActive, bool ContactBelongsToExistingAccount);
@@ -37,6 +41,8 @@ public interface ISchoolEnrollmentStore
 {
     /// <summary>按已验证身份查找账号。第三方身份只按命名空间与 Subject 匹配，邮箱相同只报告冲突，不合并。</summary>
     Task<AccountMatch> MatchAsync(IdentityProof proof, string? unverifiedEmail = null, CancellationToken cancellationToken = default);
+
+    Task<JoinReviewStatus?> ReviewStatusAsync(string schoolId, string accountId, CancellationToken ct);
 
     Task<EnrollmentResult> EnrollAsync(EnrollmentCommand command, CancellationToken cancellationToken = default);
 }
@@ -58,6 +64,14 @@ public sealed class SchoolEnrollmentStore(MarketContextPool pool) : ISchoolEnrol
         var conflict = unverifiedEmail != null &&
                        await Holders(context, SchoolDigests.NormalizeContact(unverifiedEmail)).AnyAsync(cancellationToken);
         return new AccountMatch(null, false, conflict);
+    }
+
+    public async Task<JoinReviewStatus?> ReviewStatusAsync(string schoolId, string accountId, CancellationToken ct)
+    {
+        await using var context = pool.LeaseLifecycle(schoolId);
+        return await context.SchoolJoinRequests.Where(r => r.AccountId == accountId)
+            .Select(r => (JoinReviewStatus?)(r.Rejected ? JoinReviewStatus.Rejected : JoinReviewStatus.Pending))
+            .SingleOrDefaultAsync(ct);
     }
 
     public async Task<EnrollmentResult> EnrollAsync(EnrollmentCommand command, CancellationToken cancellationToken = default)
@@ -131,7 +145,9 @@ public sealed class SchoolEnrollmentStore(MarketContextPool pool) : ISchoolEnrol
             return new EnrollmentResult(account!.Id, current.Id, current.Role, false);
         }
 
-        var invite = await AdmitAsync(context, school, account, proof, command.InviteCode, command.AcceptAdminInvitation, ct);
+        var review = command.AllowReview && !command.AcceptAdminInvitation && string.IsNullOrWhiteSpace(command.InviteCode)
+                     && school.Status == SchoolStatus.Active && school.JoinPolicy == SchoolJoinPolicy.InviteOrReview;
+        var invite = review ? null : await AdmitAsync(context, school, account, proof, command.InviteCode, command.AcceptAdminInvitation, ct);
 
         var now = DateTime.UtcNow;
         var created = account == null;
@@ -160,6 +176,21 @@ public sealed class SchoolEnrollmentStore(MarketContextPool pool) : ISchoolEnrol
         }
 
         await BackfillProofAsync(context, account, proof, ct);
+        if (review)
+        {
+            var application = await context.SchoolJoinRequests.SingleOrDefaultAsync(r => r.AccountId == account.Id, ct);
+            if (application == null)
+            {
+                application = new SchoolJoinRequestModel { AccountId = account.Id, Reason = Trim(command.Reason?.Trim(), 256) };
+                context.SchoolJoinRequests.Add(application);
+                Audit(context, command.RequestId, "join.apply", school.Id, account.Id, null, "JoinRequest", application.Id,
+                    null, "Pending", null, command.AuditRequestId);
+            }
+            await context.SaveChangesAsync(ct);
+            return new EnrollmentResult(account.Id, null, SchoolMemberRole.Member, created,
+                application.Rejected ? JoinReviewStatus.Rejected : JoinReviewStatus.Pending);
+        }
+
         var memberRole = command.AcceptAdminInvitation ? SchoolMemberRole.SchoolAdmin : SchoolMemberRole.Member;
         var source = invite?.Purpose switch
         {
@@ -196,6 +227,8 @@ public sealed class SchoolEnrollmentStore(MarketContextPool pool) : ISchoolEnrol
         SchoolMemberRole role, SchoolJoinSource source, bool verified, CancellationToken ct, bool sanctionReviewed = false)
     {
         var now = DateTime.UtcNow;
+        // 邀请、转校或审核通过均清理目标学校的旧申请，避免离校后再次被批准。
+        await context.SchoolJoinRequests.Where(r => r.AccountId == account.Id).ExecuteDeleteAsync(ct);
         var member = await context.SchoolMembers.SingleOrDefaultAsync(m => m.AccountId == account.Id, ct);
         // 新成员与重入的原成员占用同一名额；调用方已独占锁定学校。
         if (member is null or { Status: SchoolMemberStatus.Left } && school.MemberLimit is { } limit &&

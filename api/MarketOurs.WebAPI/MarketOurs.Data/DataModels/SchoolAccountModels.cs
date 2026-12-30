@@ -10,6 +10,17 @@ public enum AccountAppealKind { Suspension, HistoricalContent }
 [JsonConverter(typeof(JsonStringEnumConverter<AccountAppealStatus>))]
 public enum AccountAppealStatus { Pending, Approved, Rejected }
 
+[Table("school_join_requests")]
+public class SchoolJoinRequestModel : ISchoolOwned
+{
+    [Key, MaxLength(64)] public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    [MaxLength(64)] public string SchoolId { get; set; } = "";
+    [MaxLength(64)] public string AccountId { get; set; } = "";
+    [MaxLength(256)] public string? Reason { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public bool Rejected { get; set; }
+}
+
 /// <summary>入校结果：同一请求号重复提交返回同一账号与成员，不重复核销邀请。</summary>
 [Table("school_enrollments")]
 public class SchoolEnrollmentModel : ISchoolOwned

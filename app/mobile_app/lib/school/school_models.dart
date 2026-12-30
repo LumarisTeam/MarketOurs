@@ -45,12 +45,14 @@ class SchoolInfo {
 /// 账号已验证，但还不能登录本校：需要确认入校，或已属于其他学校。
 class SchoolEnrollmentRequired implements Exception {
   const SchoolEnrollmentRequired({
+    this.reviewStatus,
     this.ticket,
     this.joinPolicy,
     this.currentSlug,
     this.currentName,
   });
 
+  final String? reviewStatus;
   final String? ticket;
   final String? joinPolicy;
   final String? currentSlug;
@@ -65,6 +67,11 @@ TokenDto tokenFromOutcome(Object? data) {
   if (outcome['status'] == null) return TokenDto.fromJson(outcome);
   final school = outcome['currentSchool'] as JsonMap?;
   throw SchoolEnrollmentRequired(
+    reviewStatus: switch (outcome['status']) {
+      'ReviewPending' => 'ReviewPending',
+      'ReviewRejected' => 'ReviewRejected',
+      _ => null,
+    },
     ticket: outcome['ticket'] as String?,
     joinPolicy: outcome['joinPolicy'] as String?,
     currentSlug: school?['slug'] as String?,

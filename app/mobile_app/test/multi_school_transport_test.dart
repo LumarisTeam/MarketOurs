@@ -38,6 +38,23 @@ void main() {
   late FakeMember alice, bob;
   var ended = 0;
 
+  test('待审和拒绝保留入校凭证，不建立会话', () {
+    for (final status in ['ReviewPending', 'ReviewRejected']) {
+      expect(
+        () => tokenFromOutcome(<String, dynamic>{
+          'status': status,
+          'joinPolicy': 'InviteOrReview',
+          'ticket': 't',
+        }),
+        throwsA(
+          isA<SchoolEnrollmentRequired>()
+              .having((e) => e.reviewStatus, 'reviewStatus', status)
+              .having((e) => e.ticket, 'ticket', 't'),
+        ),
+      );
+    }
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});

@@ -34,7 +34,11 @@ class _Recorder implements HttpClientAdapter {
     final Object data = switch (options.path) {
       '/v2/auth/external-providers' => <String>['Ours'],
       '/v2/auth/verify-captcha' => 'proof',
-      _ => {'status': 'EnrollmentRequired', 'ticket': 't', 'joinPolicy': 'Open'},
+      _ => {
+        'status': 'EnrollmentRequired',
+        'ticket': 't',
+        'joinPolicy': 'Open',
+      },
     };
     return ResponseBody.fromString(
       jsonEncode({'code': 200, 'errorCode': 0, 'message': '', 'data': data}),
@@ -121,7 +125,13 @@ void main() {
     expect(recorder.requests.single.data['codeVerifier'], verifier);
   });
 
-  for (final policy in ['Open', 'VerifiedDomain', 'CampusSSO', 'Invite']) {
+  for (final policy in [
+    'Open',
+    'VerifiedDomain',
+    'CampusSSO',
+    'Invite',
+    'InviteOrReview',
+  ]) {
     testWidgets('F06 $policy 学校的入校页可以填写邀请码', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
@@ -154,6 +164,20 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 100));
+      if (policy == 'Invite') {
+        final button = find.widgetWithText(McButton, '确认加入');
+        expect(tester.widget<McButton>(button).onPressed, isNull);
+        await tester.enterText(find.byType(EditableText), 'code');
+        await tester.pump();
+        expect(tester.widget<McButton>(button).onPressed, isNotNull);
+      }
+      if (policy == 'InviteOrReview') {
+        expect(find.text('提交入校申请'), findsOneWidget);
+        expect(find.byType(EditableText), findsNWidgets(2));
+        await tester.enterText(find.byType(EditableText).first, 'code');
+        await tester.pump();
+        expect(find.text('确认加入'), findsOneWidget);
+      }
       expect(find.byType(EditableText), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));

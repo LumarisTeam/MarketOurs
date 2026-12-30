@@ -10,7 +10,7 @@ public enum SchoolStatus { Draft, Pilot, Active, Suspended, Archived }
 [JsonConverter(typeof(JsonStringEnumConverter<SchoolReadPolicy>))]
 public enum SchoolReadPolicy { Public, MembersOnly }
 [JsonConverter(typeof(JsonStringEnumConverter<SchoolJoinPolicy>))]
-public enum SchoolJoinPolicy { Closed, Open, Invite, VerifiedDomain, CampusSSO }
+public enum SchoolJoinPolicy { Closed, Open, Invite, VerifiedDomain, CampusSSO, InviteOrReview }
 [JsonConverter(typeof(JsonStringEnumConverter<SchoolProvisioningStatus>))]
 public enum SchoolProvisioningStatus { Pending, Running, Ready, Failed }
 [JsonConverter(typeof(JsonStringEnumConverter<SchoolMemberStatus>))]
@@ -18,7 +18,7 @@ public enum SchoolMemberStatus { Active, Suspended, Left }
 [JsonConverter(typeof(JsonStringEnumConverter<SchoolMemberRole>))]
 public enum SchoolMemberRole { Member, Moderator, SchoolAdmin }
 [JsonConverter(typeof(JsonStringEnumConverter<SchoolJoinSource>))]
-public enum SchoolJoinSource { Legacy, Open, Invite, AdminInvite, VerifiedDomain, CampusSSO, Transfer }
+public enum SchoolJoinSource { Legacy, Open, Invite, AdminInvite, VerifiedDomain, CampusSSO, Transfer, Review }
 [JsonConverter(typeof(JsonStringEnumConverter<PlatformRole>))]
 public enum PlatformRole { PlatformAdmin, PlatformAuditor }
 [JsonConverter(typeof(JsonStringEnumConverter<SchoolInvitePurpose>))]

@@ -7,8 +7,8 @@ export function completeAuth(outcome: AuthOutcome, navigate: NavigateFunction, n
   if (outcome.status === "Authenticated" && outcome.tokens) {
     startSession(outcome.tokens, outcome.memberId);
     navigate(next, { replace: true });
-  } else if (outcome.status === "EnrollmentRequired" && outcome.ticket) {
-    navigate("/join", { replace: true, state: { ticket: outcome.ticket, joinPolicy: outcome.joinPolicy, next } });
+  } else if (outcome.ticket && (outcome.status === "EnrollmentRequired" || outcome.status === "ReviewPending" || outcome.status === "ReviewRejected")) {
+    navigate("/join", { replace: true, state: { ticket: outcome.ticket, joinPolicy: outcome.joinPolicy, review: outcome.status === "EnrollmentRequired" ? undefined : outcome.status, next } });
   } else {
     navigate("/bound-elsewhere", { replace: true, state: { school: outcome.currentSchool } });
   }

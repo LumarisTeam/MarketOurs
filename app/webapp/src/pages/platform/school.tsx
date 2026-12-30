@@ -10,7 +10,7 @@ import { SubmitForm } from "@/components/auth/AuthCard";
 import { ActionDialog, Badge, CheckField, ErrorNote, Field, Loading, Panel, SelectField } from "@/components/school/kit";
 import { Button } from "@/components/ui/button";
 import { AuditList } from "./audit";
-import { joinOptions, provisioningNames, readOptions, statusNames, statusTone } from "./labels";
+import { joinOptionsFor, provisioningNames, readOptions, statusNames, statusTone } from "./labels";
 
 const commands = new CommandKeys();
 /** 409 时服务端数据已变化，刷新后由操作人重新判断，不自动重放。 */
@@ -220,7 +220,7 @@ function Settings({ school, run }: { school: PlatformSchool; run: Run }) {
               <Field label="简介" value={form.description} onChange={set("description")} />
               <Field label="徽标地址" type="url" value={form.logoUrl} onChange={set("logoUrl")} />
               <SelectField label="可读范围" value={form.readPolicy} onChange={set("readPolicy")} options={readOptions} />
-              <SelectField label="加入方式" value={form.joinPolicy} onChange={set("joinPolicy")} options={joinOptions} />
+              <SelectField label="加入方式" value={form.joinPolicy} onChange={set("joinPolicy")} options={joinOptionsFor(school.joinPolicy)} />
               {form.joinPolicy === "VerifiedDomain" && <Field label="校园邮箱域名（以逗号分隔）" value={form.domains} onChange={set("domains")} />}
               {form.joinPolicy === "CampusSSO" && <Field label="身份提供方标识（以逗号分隔）" value={form.namespaces} onChange={set("namespaces")} />}
               <Field label="成员上限（留空或 0 为不限）" type="number" min={0} value={form.memberLimit} onChange={set("memberLimit")} />

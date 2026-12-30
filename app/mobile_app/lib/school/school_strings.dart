@@ -41,7 +41,14 @@ class SchoolStrings {
       '账号已验证，确认后即可加入。',
       'Your account is verified. Confirm to join.',
     ),
-    'Invite' => _t('加入该校需要邀请码。', 'You need an invitation code to join.'),
+    'InviteOrReview' => _t(
+      '填写有效邀请码可直接加入。没有邀请码时，可提交申请，由本校管理员审核。',
+      'Enter an invitation code to join immediately, or apply for school admin approval.',
+    ),
+    'Invite' => _t(
+      '该校仅限受邀用户加入，请填写有效邀请码。',
+      'You need an invitation code to join.',
+    ),
     'VerifiedDomain' => _t(
       '请使用该校认可的校园邮箱加入。',
       'Use an approved campus email to join.',
@@ -49,6 +56,17 @@ class SchoolStrings {
     'CampusSSO' => _t('请使用该校的统一身份认证加入。', 'Use the campus sign-on to join.'),
     _ => _t('该校暂不接受新成员加入。', 'This school is not accepting new members.'),
   };
+  String get applicationReason => _t('申请说明（选填）', 'Reason (optional)');
+  String get applyJoin => _t('提交入校申请', 'Apply to join');
+  String get checkReview => _t('查看审核结果', 'Check application status');
+  String get pendingReview => _t(
+    '申请已提交，正在等待本校管理员审核。通过后可重新登录。',
+    'Your application is pending review. Sign in again after approval.',
+  );
+  String get rejectedReview => _t(
+    '申请未通过。你仍可凭有效邀请码加入。',
+    'Your application was declined. You can still join with a valid invitation code.',
+  );
   String get inviteCode => _t('邀请码', 'Invitation code');
   String get join => _t('确认加入', 'Join');
   String get oneSchool => _t(
@@ -117,7 +135,8 @@ class SchoolStrings {
       _t('已提交，审核通过后公开', 'Submitted. It will be public after review.');
   String get feedbackSchool => _t('反馈将标注学校：', 'Feedback is labelled with: ');
   String get changeContact => _t('更换联系方式', 'Change contact');
-  String get changeContactDesc => _t('修改登录邮箱或手机号', 'Update your login email or phone');
+  String get changeContactDesc =>
+      _t('修改登录邮箱或手机号', 'Update your login email or phone');
   String get newContactPlaceholder =>
       _t('新的邮箱或手机号', 'New email or phone number');
   String get contactChanged => _t('联系方式已更新', 'Contact updated');

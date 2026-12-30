@@ -146,8 +146,8 @@ public class MultiSchoolM1V04MigrationTests(Provider provider) : IntegrationTest
         await using var database = await SchoolDatabase.CreateCurrentAsync(provider);
         await using var context = new MarketContext(database.Options);
         var applied = (await context.Database.GetAppliedMigrationsAsync()).ToList();
-        Assert.That(applied, Has.Count.EqualTo(28));
-        Assert.That(applied.Skip(24), Is.EqualTo(new[] { SchoolSchema.ExpansionMigration, SchoolSchema.TightenMigration, SchoolSchema.AccountsMigration, SchoolSchema.BusinessMigration }));
+        Assert.That(applied, Has.Count.EqualTo(29));
+        Assert.That(applied.Skip(24), Is.EqualTo(new[] { SchoolSchema.ExpansionMigration, SchoolSchema.TightenMigration, SchoolSchema.AccountsMigration, SchoolSchema.BusinessMigration, SchoolSchema.JoinRequestsMigration }));
         // 快照由 PostgreSQL 提供程序生成。
         if (provider == Provider.Postgres) Assert.That(context.Database.HasPendingModelChanges(), Is.False);
         Assert.That(await database.QueryAsync("SELECT \"Id\", \"Slug\" FROM \"schools\""),

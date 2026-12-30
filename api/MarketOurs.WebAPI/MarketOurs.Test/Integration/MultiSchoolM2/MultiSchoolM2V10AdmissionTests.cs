@@ -11,6 +11,61 @@ namespace MarketOurs.Test.Integration.MultiSchoolM2;
 public class MultiSchoolM2V10AdmissionTests(Provider provider) : AccountTestBase(provider)
 {
     [Test]
+    public async Task InviteOrReview_RechecksPolicyAndCapacityAtApproval()
+    {
+        var platform = await Host.PlatformAsync();
+        var policy = await Host.SendAsync(HttpMethod.Patch, $"/v2/platform/schools/{BId}", platform,
+            new { expectedVersion = 1, joinPolicy = "InviteOrReview" }, "review");
+        Assert.That(policy.Status, Is.EqualTo(200), policy.Text);
+        var ticket = await Host.RegisterTicketAsync(B, "quota@synthetic.invalid");
+        Assert.That((await Host.ConfirmAsync(B, ticket)).Status, Is.EqualTo(403), "Pilot");
+        await Host.Database.ExecuteAsync($"UPDATE \"schools\" SET \"Status\" = 'Active' WHERE \"Id\" = '{BId}'");
+        Assert.That((await Host.ConfirmAsync(B, ticket)).Str("status"), Is.EqualTo("ReviewPending"));
+        var admin = (await Host.SchoolSessionAsync(B, BAdmin)).Access;
+        var path = $"/v2/s/{B}/admin/join-requests";
+        var url = path + "/" + (await Host.GetAsync(path, admin)).Data[0]!["id"];
+        await Host.Database.ExecuteAsync($"UPDATE \"schools\" SET \"MemberLimit\" = 1 WHERE \"Id\" = '{BId}'");
+        Assert.That((await Host.PutAsync(url, new { approve = true }, admin)).Status, Is.EqualTo(403));
+        await Host.Database.ExecuteAsync($"UPDATE \"schools\" SET \"MemberLimit\" = NULL, \"JoinPolicy\" = 'Invite' WHERE \"Id\" = '{BId}'");
+        Assert.That((await Host.PutAsync(url, new { approve = true }, admin)).Status, Is.EqualTo(403));
+        Assert.That((await Host.GetAsync(path, admin)).Data.AsArray(), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task InviteOrReview_RequiresLocalAdminOrValidInvite()
+    {
+        await Host.Database.ExecuteAsync($"UPDATE \"schools\" SET \"Status\" = 'Active', \"JoinPolicy\" = 'InviteOrReview' WHERE \"Id\" = '{BId}'");
+        var ticket = await Host.RegisterTicketAsync(B, "review@synthetic.invalid");
+        Assert.That((await Host.ConfirmAsync(B, ticket, "invalid")).Status, Is.EqualTo(403));
+        var pending = await Host.PostAsync($"/v2/s/{B}/memberships/confirm", new { ticket, reason = "campus" });
+        Assert.That((pending.Str("status"), pending.HasSession), Is.EqualTo(("ReviewPending", false)), pending.Text);
+        Assert.That((await Host.ConfirmAsync(B, ticket)).Str("status"), Is.EqualTo("ReviewPending"));
+        var admin = (await Host.SchoolSessionAsync(B, BAdmin)).Access;
+        var path = $"/v2/s/{B}/admin/join-requests";
+        var retry = await Host.PostAsync($"/v2/s/{B}/Auth/login", new { account = "review@synthetic.invalid", password = AccountTestHost.Password });
+        Assert.That((retry.Str("status"), retry.HasSession), Is.EqualTo(("ReviewPending", false)), retry.Text);
+        var list = await Host.GetAsync(path, admin);
+        Assert.That(list.Data.AsArray(), Has.Count.EqualTo(1));
+        Assert.That(list.Data[0]!["reason"]!.ToString(), Is.EqualTo("campus"));
+        var url = path + "/" + list.Data[0]!["id"];
+        var approve = new { approve = true };
+        Assert.That((await Host.PutAsync(url, approve, (await Host.SchoolSessionAsync(B, B1)).Access)).Status, Is.EqualTo(403));
+        Assert.That((await Host.PutAsync(url.Replace(B, A), approve, (await Host.SchoolSessionAsync(A, AAdmin)).Access)).Status, Is.EqualTo(404));
+        var done = await Host.PutAsync(url, approve, admin);
+        Assert.That(done.Status, Is.EqualTo(200), done.Text);
+        Assert.That((await Host.PutAsync(url, approve, admin)).Status, Is.EqualTo(404));
+        var login = await Host.PostAsync($"/v2/s/{B}/Auth/login", new { account = "review@synthetic.invalid", password = AccountTestHost.Password });
+        Assert.That(login.Str("status"), Is.EqualTo("Authenticated"), login.Text);
+
+        var second = await Host.RegisterTicketAsync(B, "second@synthetic.invalid");
+        Assert.That((await Host.ConfirmAsync(B, second)).Str("status"), Is.EqualTo("ReviewPending"));
+        var id = (await Host.GetAsync(path, admin)).Data[0]!["id"];
+        Assert.That((await Host.PutAsync(path + "/" + id, new { approve = false }, admin)).Status, Is.EqualTo(200));
+        Assert.That((await Host.ConfirmAsync(B, second)).Str("status"), Is.EqualTo("ReviewRejected"));
+        Assert.That((await Host.ConfirmAsync(B, second, await Host.InviteAsync(B, BAdmin))).Str("status"), Is.EqualTo("Authenticated"));
+    }
+
+    [Test]
     public async Task V10_InviteOnlySchool_EveryFirstLoginNeedsAnInvitation_AndLeavesNoResidue()
     {
         var before = await IdentitySnapshotAsync();

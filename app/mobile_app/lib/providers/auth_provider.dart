@@ -237,7 +237,7 @@ class AuthController extends AsyncNotifier<AuthState> {
     }
   }
 
-  Future<bool> confirmMembership({String? inviteCode}) {
+  Future<bool> confirmMembership({String? inviteCode, String? reason}) {
     final ticket = _pendingEnrollment?.ticket;
     final pending = _pendingEnrollment;
     if (ticket == null) return Future.value(false);
@@ -245,6 +245,7 @@ class AuthController extends AsyncNotifier<AuthState> {
       () => _authService.confirmMembership(
         ticket: ticket,
         inviteCode: inviteCode,
+        reason: reason,
       ),
     ).then((success) {
       // 邀请码有误时凭证仍然有效，可以重试。
@@ -253,7 +254,10 @@ class AuthController extends AsyncNotifier<AuthState> {
     });
   }
 
-  Future<void> sendLoginCode({required String account, String? captchaToken}) async {
+  Future<void> sendLoginCode({
+    required String account,
+    String? captchaToken,
+  }) async {
     try {
       final response = await _authService.sendLoginCode(
         SendCodeRequest(account: account, captchaToken: captchaToken),
@@ -465,10 +469,8 @@ class AuthController extends AsyncNotifier<AuthState> {
 
   Future<bool> handleOAuthCode(String code, {required String codeVerifier}) =>
       _signIn(
-        () => _authService.exchangeExternalCode(
-          code,
-          codeVerifier: codeVerifier,
-        ),
+        () =>
+            _authService.exchangeExternalCode(code, codeVerifier: codeVerifier),
       );
 
   Future<void> clearError() async {
@@ -526,7 +528,9 @@ class AuthController extends AsyncNotifier<AuthState> {
       );
       final token = refreshed.data;
       if (token?.accessToken == null || token?.refreshToken == null) {
-        throw Exception('Token refresh failed: server returned incomplete token data');
+        throw Exception(
+          'Token refresh failed: server returned incomplete token data',
+        );
       }
 
       await _storage.saveTokens(token!);

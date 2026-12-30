@@ -1310,6 +1310,45 @@ namespace MarketOurs.Data.Migrations
                     b.ToTable("school_invite_uses");
                 });
 
+            modelBuilder.Entity("MarketOurs.Data.DataModels.SchoolJoinRequestModel", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("AccountId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("Rejected")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SchoolId")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("SchoolId", "AccountId")
+                        .IsUnique();
+
+                    b.HasIndex("SchoolId", "Rejected", "CreatedAt");
+
+                    b.ToTable("school_join_requests");
+                });
+
             modelBuilder.Entity("MarketOurs.Data.DataModels.SchoolMemberModel", b =>
                 {
                     b.Property<string>("Id")
@@ -2254,6 +2293,21 @@ namespace MarketOurs.Data.Migrations
                         .WithMany()
                         .HasForeignKey("SchoolId", "InviteId")
                         .HasPrincipalKey("SchoolId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketOurs.Data.DataModels.SchoolJoinRequestModel", b =>
+                {
+                    b.HasOne("MarketOurs.Data.DataModels.UserModel", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MarketOurs.Data.DataModels.SchoolModel", null)
+                        .WithMany()
+                        .HasForeignKey("SchoolId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

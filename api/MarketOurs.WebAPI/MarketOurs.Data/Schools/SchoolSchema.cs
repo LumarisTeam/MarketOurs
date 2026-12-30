@@ -19,6 +19,7 @@ public static class SchoolSchema
     public const string ExpansionMigration = "20261226163329_MultiSchoolExpansion";
     public const string TightenMigration = "20261226163350_MultiSchoolTighten";
     public const string AccountsMigration = "20261226172632_MultiSchoolAccounts";
+    public const string JoinRequestsMigration = "20261230011422_SchoolJoinRequests";
     public const string BusinessMigration = "20261226183506_MultiSchoolBusiness";
 
     /// <summary>返回 true 表示刚完成空库安装，调用方可写入初始数据。任何异常都应终止启动。</summary>

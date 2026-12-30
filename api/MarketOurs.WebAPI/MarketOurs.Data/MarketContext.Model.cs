@@ -72,6 +72,14 @@ public partial class MarketContext
 
     private static void ConfigureSchoolData(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<SchoolJoinRequestModel>(entity =>
+        {
+            entity.HasIndex(x => new { x.SchoolId, x.AccountId }).IsUnique();
+            entity.HasIndex(x => new { x.SchoolId, x.Rejected, x.CreatedAt });
+            entity.HasOne<SchoolModel>().WithMany().HasForeignKey(x => x.SchoolId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<UserModel>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<SchoolEnrollmentModel>(entity =>
         {
             entity.HasKey(x => new { x.SchoolId, x.RequestId });

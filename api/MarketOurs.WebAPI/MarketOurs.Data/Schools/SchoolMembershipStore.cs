@@ -10,8 +10,12 @@ public sealed record SchoolMemberView(string Id, string Name, string Avatar, Sch
 
 public sealed record SchoolStatistics(int ActiveMembers, int SuspendedMembers, int Posts, int PendingPosts, int PendingComments, int PendingReports);
 
+public sealed record JoinRequestView(string Id, string Name, string? Reason, DateTime CreatedAt);
+
 public interface ISchoolMembershipStore
 {
+    Task<List<JoinRequestView>> PendingAsync(string schoolId, int page, CancellationToken ct);
+    Task ReviewAsync(SchoolActor actor, string schoolId, string id, bool approve, string requestId, CancellationToken ct);
     Task<IReadOnlyList<SchoolMemberView>> ListAsync(string schoolId, int page, int pageSize, CancellationToken ct = default);
     Task<SchoolStatistics> StatisticsAsync(string schoolId, CancellationToken ct = default);
     Task<SchoolMemberView> SetRoleAsync(SchoolActor actor, string schoolId, string memberId, SchoolMemberRole role, string? requestId, CancellationToken ct = default);
@@ -26,6 +30,44 @@ public interface ISchoolMembershipStore
 /// <summary>本校成员与普通邀请管理。每次操作都在独占学校的事务内重新核对操作者的管理员身份与代次。</summary>
 public sealed class SchoolMembershipStore(MarketContextPool pool) : ISchoolMembershipStore
 {
+    public async Task<List<JoinRequestView>> PendingAsync(string schoolId, int page, CancellationToken ct)
+    {
+        await using var context = pool.LeaseLifecycle(schoolId);
+        return await (from r in context.SchoolJoinRequests
+                      join u in context.Users on r.AccountId equals u.Id
+                      where !r.Rejected
+                      orderby r.CreatedAt, r.Id
+                      select new JoinRequestView(r.Id, u.Name, r.Reason, r.CreatedAt))
+            .Skip((page - 1) * 20).Take(20).ToListAsync(ct);
+    }
+
+    public async Task ReviewAsync(SchoolActor actor, string schoolId, string id, bool approve, string requestId, CancellationToken ct)
+    {
+        await using var context = pool.LeaseLifecycle(schoolId);
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        var school = await LockSchoolAsync(context, schoolId, exclusive: true, ct);
+        await RequireAdminAsync(context, school, actor, ct);
+        var application = await context.SchoolJoinRequests.SingleOrDefaultAsync(r => r.Id == id && !r.Rejected, ct)
+                          ?? throw Fail(SchoolFailure.NotFound, "申请不存在或已处理");
+        if (approve)
+        {
+            if (school.Status != SchoolStatus.Active || school.JoinPolicy != SchoolJoinPolicy.InviteOrReview)
+                throw Fail(SchoolFailure.JoinClosed, "本校当前不允许审核入校");
+            var account = await LockAccountAsync(context, application.AccountId, ct);
+            if (account is not { IsActive: true } || await CurrentMembershipAsync(context, account.Id, ct) != null)
+                throw Fail(SchoolFailure.InvalidTransition, "该账号当前无法加入");
+            await SchoolEnrollmentStore.JoinAsync(context, school, account, SchoolMemberRole.Member, SchoolJoinSource.Review, false, ct);
+        }
+        else
+        {
+            application.Rejected = true;
+        }
+        Audit(context, Guid.NewGuid().ToString("N"), "join.review", schoolId, actor.AccountId, actor.MemberId,
+            "JoinRequest", id, "Pending", approve ? "Approved" : "Rejected", null, requestId);
+        await context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
     public async Task<IReadOnlyList<SchoolMemberView>> ListAsync(string schoolId, int page, int pageSize, CancellationToken ct = default)
     {
         await using var context = pool.LeaseLifecycle(schoolId);

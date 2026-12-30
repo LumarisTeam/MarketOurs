@@ -28,7 +28,7 @@ public class FullPlanFindingInventoryTests : IntegrationTestBase
     /// <summary>M0 冻结的旧迁移数量；多校迁移单独列名核对，不改变旧基线。</summary>
     private const int EffectiveMigrations = 24;
 
-    private static readonly string[] MultiSchoolMigrations = [SchoolSchema.ExpansionMigration, SchoolSchema.TightenMigration, SchoolSchema.AccountsMigration, SchoolSchema.BusinessMigration];
+    private static readonly string[] MultiSchoolMigrations = [SchoolSchema.ExpansionMigration, SchoolSchema.TightenMigration, SchoolSchema.AccountsMigration, SchoolSchema.BusinessMigration, SchoolSchema.JoinRequestsMigration];
 
     /// <summary>已登记的失效迁移：无 Designer、无 [Migration]/[DbContext]，EF 从不执行。禁止补标注。</summary>
     private static readonly string[] RegisteredInertMigrations = ["AddParadeDBSearch"];

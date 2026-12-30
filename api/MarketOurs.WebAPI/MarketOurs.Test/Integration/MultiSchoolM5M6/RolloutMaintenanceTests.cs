@@ -193,7 +193,7 @@ public class RolloutMaintenanceTests(Provider provider) : IntegrationTestBase
         var options = provider == Provider.Sqlite
             ? new DbContextOptionsBuilder<MarketContext>().UseSqlite("Data Source=" + Path.Combine(_directory, "never-created.db")).Options
             : RolloutDatabase.Postgres("Host=db.example.invalid;Port=50000;Database=none", false).Options;
-        Assert.That(OfflineRolloutMaintenance.KnownMigrations(options), Has.Count.EqualTo(28).And.One.EqualTo(Legacy));
+        Assert.That(OfflineRolloutMaintenance.KnownMigrations(options), Has.Count.EqualTo(29).And.One.EqualTo(Legacy));
         Assert.That(OfflineRolloutMaintenance.ModelTables(options), Is.SupersetOf(new[] { "users", "posts", "schools", "school_members", "attachment_references", "school_events" }));
         Assert.That(Directory.GetFiles(_directory), Is.Empty);
 

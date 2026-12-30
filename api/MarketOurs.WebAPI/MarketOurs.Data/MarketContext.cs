@@ -35,6 +35,7 @@ public partial class MarketContext : DbContext
     public DbSet<AttachmentReferenceModel> AttachmentReferences { get; set; }
     public DbSet<SchoolEventModel> SchoolEvents { get; set; }
     public DbSet<DeviceBindingModel> DeviceBindings { get; set; }
+    public DbSet<SchoolJoinRequestModel> SchoolJoinRequests { get; set; }
     public DbSet<SchoolEnrollmentModel> SchoolEnrollments { get; set; }
     public DbSet<PlatformOperationModel> PlatformOperations { get; set; }
     public DbSet<SchoolProvisioningOperationModel> ProvisioningOperations { get; set; }

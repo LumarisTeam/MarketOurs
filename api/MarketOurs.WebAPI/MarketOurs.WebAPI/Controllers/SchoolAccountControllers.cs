@@ -216,7 +216,7 @@ public class SchoolMembershipsController(ISchoolAuthService auth) : ControllerBa
     /// <summary>以入校凭证与准入证明完成加入。相同凭证重复提交返回同一成员，不重复核销邀请。</summary>
     [HttpPost("confirm")]
     public async Task<ApiResponse<AuthOutcome>> Confirm([FromBody] ConfirmMembershipRequest request) => ApiResponse<AuthOutcome>.Success(
-        await auth.ConfirmAsync(HttpContext.RequireSchool(), request, HttpContext.TraceIdentifier, HttpContext.RequestAborted), "加入成功");
+        await auth.ConfirmAsync(HttpContext.RequireSchool(), request, HttpContext.TraceIdentifier, HttpContext.RequestAborted), "入校请求已处理");
 }
 
 /// <summary>定向管理员邀请的接受手续，是筹备中学校唯一开放的入口。</summary>
@@ -299,6 +299,23 @@ public class SchoolMemberAdminController(ISchoolMembershipStore members, ISchool
 {
     private CancellationToken Aborted => HttpContext.RequestAborted;
     private string SchoolId => school.Current!.SchoolId!;
+
+    [HttpGet("join-requests")]
+    public async Task<ApiResponse<List<JoinRequestView>>> Pending([FromQuery, Range(1, 1000000)] int page = 1)
+    {
+        await viewers.RequireAdminAsync(User, Aborted);
+        return ApiResponse<List<JoinRequestView>>.Success(await members.PendingAsync(SchoolId, page, Aborted), "获取成功");
+    }
+
+    public sealed record Decision([Required] bool? Approve);
+
+    [HttpPut("join-requests/{id}")]
+    public async Task<ApiResponse<bool>> Review(string id, [FromBody] Decision decision)
+    {
+        await viewers.RequireAdminAsync(User, Aborted);
+        await members.ReviewAsync(school.RequireActor(), SchoolId, id, decision.Approve!.Value, HttpContext.TraceIdentifier, Aborted);
+        return ApiResponse<bool>.Success(true, "审核完成");
+    }
 
     [HttpGet("members")]
     public async Task<ApiResponse<IReadOnlyList<SchoolMemberView>>> List([FromQuery] int page = 1, [FromQuery] int pageSize = 20)

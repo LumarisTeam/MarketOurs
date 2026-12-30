@@ -27,10 +27,12 @@ class JoinSchoolScreen extends ConsumerStatefulWidget {
 
 class _JoinSchoolScreenState extends ConsumerState<JoinSchoolScreen> {
   final _inviteController = TextEditingController();
+  final _reasonController = TextEditingController();
   bool _submitting = false;
 
   @override
   void dispose() {
+    _reasonController.dispose();
     _inviteController.dispose();
     super.dispose();
   }
@@ -41,11 +43,18 @@ class _JoinSchoolScreenState extends ConsumerState<JoinSchoolScreen> {
     final notifier = ref.read(authControllerProvider.notifier);
     final success = await notifier.confirmMembership(
       inviteCode: code.isEmpty ? null : code,
+      reason: code.isEmpty && _reasonController.text.trim().isNotEmpty
+          ? _reasonController.text.trim()
+          : null,
     );
     if (!mounted) return;
     setState(() => _submitting = false);
     if (success) {
       context.go(AppRoutePaths.home);
+      return;
+    }
+    if (notifier.pendingEnrollment?.reviewStatus != null &&
+        ref.read(authControllerProvider).asData?.value.errorMessage == null) {
       return;
     }
     await McFeedback.showError(
@@ -64,6 +73,9 @@ class _JoinSchoolScreenState extends ConsumerState<JoinSchoolScreen> {
         ref.watch(currentSchoolProvider).asData?.value.name ??
         SchoolScope.instance.slug;
     final policy = pending?.joinPolicy;
+    final applying =
+        policy == 'InviteOrReview' && _inviteController.text.trim().isEmpty;
+    final review = pending?.reviewStatus;
     final bound = pending?.currentSlug;
     final back = McButton.ghost(
       expand: true,
@@ -104,6 +116,12 @@ class _JoinSchoolScreenState extends ConsumerState<JoinSchoolScreen> {
         spacing: McSpacing.md,
         children: [
           Text(strings.joinPolicy(policy)),
+          if (review != null)
+            Text(
+              review == 'ReviewPending'
+                  ? strings.pendingReview
+                  : strings.rejectedReview,
+            ),
           // 内测学校无论准入方式都凭邀请加入，因此始终可以填写。
           if (policy != 'Closed')
             McFormSection(
@@ -111,7 +129,14 @@ class _JoinSchoolScreenState extends ConsumerState<JoinSchoolScreen> {
                 McField.text(
                   controller: _inviteController,
                   label: strings.inviteCode,
+                  onChanged: (_) => setState(() {}),
                 ),
+                if (applying && review == null)
+                  McField.text(
+                    controller: _reasonController,
+                    maxLength: 256,
+                    label: strings.applicationReason,
+                  ),
               ],
             ),
           Text(strings.oneSchool, style: McTextStyles.footnote(context)),
@@ -119,10 +144,18 @@ class _JoinSchoolScreenState extends ConsumerState<JoinSchoolScreen> {
             expand: true,
             loading: _submitting,
             onPressed:
-                _submitting || pending?.ticket == null || policy == 'Closed'
+                _submitting ||
+                    pending?.ticket == null ||
+                    policy == 'Closed' ||
+                    (policy == 'Invite' &&
+                        _inviteController.text.trim().isEmpty)
                 ? null
                 : _join,
-            child: Text(strings.join),
+            child: Text(
+              applying
+                  ? (review == null ? strings.applyJoin : strings.checkReview)
+                  : strings.join,
+            ),
           ),
         ],
       ),

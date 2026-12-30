@@ -721,20 +721,27 @@
       "MembersOnly": "仅成员可见"
     },
     "join_short": {
+      "InviteOrReview": "审核或邀请",
       "Closed": "暂不开放加入",
-      "Open": "自由加入",
-      "Invite": "邀请加入",
+      "Open": "直接进入",
+      "Invite": "只能邀请",
       "VerifiedDomain": "校园邮箱加入",
       "CampusSSO": "统一身份认证"
     },
     "join_policy": {
+      "InviteOrReview": "填写有效邀请码可直接加入。没有邀请码时，可提交申请，由本校管理员审核。",
       "Closed": "该校暂不接受新成员加入。",
       "Open": "验证账号后即可加入该校。",
-      "Invite": "加入该校需要邀请码。",
+      "Invite": "该校仅限受邀用户加入，请填写有效邀请码。",
       "VerifiedDomain": "请使用该校认可的校园邮箱加入。",
       "CampusSSO": "请使用该校的统一身份认证加入。"
     },
     "join_title": "加入{{name}}",
+    "application_reason": "申请说明（选填，最多 256 字）",
+    "apply_join": "提交入校申请",
+    "check_review": "查看审核结果",
+    "ReviewPending": "申请已提交，正在等待本校管理员审核。通过后可重新登录。",
+    "ReviewRejected": "申请未通过。你仍可凭有效邀请码加入。",
     "join_confirm": "确认加入",
     "invite_code": "邀请码",
     "closed_hint": "你可以继续以游客身份浏览公开内容。",

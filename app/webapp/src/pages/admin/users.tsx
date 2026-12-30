@@ -21,6 +21,7 @@ export default function AdminUsersPage() {
         <h1 className="text-3xl font-bold tracking-tight">成员管理</h1>
         <p className="mt-1 text-muted-foreground">学校必须始终保留一位可用的校管理员；移交管理权时，先任命新管理员，再调整原管理员。</p>
       </header>
+      <JoinRequests onApproved={reload} />
       <ErrorNote error={error} onRetry={reload} />
       {loading && <Loading />}
       {data && (data.length === 0 ? <Empty>没有更多成员</Empty> : (
@@ -50,6 +51,40 @@ export default function AdminUsersPage() {
       ))}
       <Pager page={page} hasNext={data?.length === PAGE_SIZE} onChange={setPage} />
     </div>
+  )
+}
+
+function JoinRequests({ onApproved }: { onApproved: () => void }) {
+  const [page, setPage] = useState(1)
+  const { data, error, reload } = useLoad(`join-requests:${page}`, () => schoolService.joinRequests(page))
+  if (!error && page === 1 && !data?.length) return null
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-semibold">待审核的入校申请</h2>
+      <ErrorNote error={error} onRetry={reload} />
+      {data?.map(request => (
+        <div key={request.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4">
+          <div className="min-w-0 flex-1 break-words">
+            <p className="font-medium">{request.name}</p>
+            <p className="text-sm">{request.reason || "未填写申请说明"}</p>
+            <p className="text-xs text-muted-foreground">{formatLocalDate(request.createdAt)}</p>
+          </div>
+          <div className="flex gap-2">
+            {[true, false].map(approve => {
+              const label = approve ? "通过" : "拒绝"
+              return <ActionDialog key={label} trigger={label} title={`${label} ${request.name} 的入校申请？`}
+                danger={!approve} reason={false} onConfirm={async () => {
+                  await schoolService.reviewJoin(request.id, approve)
+                  if (page > 1 && data.length === 1) setPage(page - 1)
+                  else reload()
+                  if (approve) onApproved()
+                }} />
+            })}
+          </div>
+        </div>
+      ))}
+      {(page > 1 || data?.length === PAGE_SIZE) && <Pager page={page} hasNext={data?.length === PAGE_SIZE} onChange={setPage} />}
+    </section>
   )
 }
 
