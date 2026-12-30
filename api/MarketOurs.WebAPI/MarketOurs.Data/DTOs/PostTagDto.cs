@@ -26,8 +26,3 @@ public class PostTagUpdateDto
 
     public bool IsActive { get; set; } = true;
 }
-
-public class UpdatePostTagRequest
-{
-    public string? TagId { get; set; }
-}

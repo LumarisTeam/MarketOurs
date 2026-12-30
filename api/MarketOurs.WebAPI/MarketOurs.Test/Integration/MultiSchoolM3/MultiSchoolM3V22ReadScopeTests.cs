@@ -56,22 +56,10 @@ public class MultiSchoolM3V22ReadScopeTests(Provider provider) : BusinessTestBas
             Assert.That((real.Status, real.Json!["errorCode"]!.ToString(), real.Json["message"]!.ToString()), Is.EqualTo((fake.Status, fake.Json!["errorCode"]!.ToString(), fake.Json["message"]!.ToString())), path);
         }
 
-        // 同一 ID 查旧接口：旧路由只认 xauat。
+        // 旧版无学校入口已彻底移除。
         foreach (var token in new[] { null, foreign })
-        {
-            foreach (var path in new[] { "/Post/fx-b-post-1", "/Post/fx-b-post-1/comments", "/Comment/fx-b-c-root", "/User/public/" + B1Member })
+            foreach (var path in new[] { "/Post/fx-b-post-1", "/Post/fx-b-post-1/comments", "/Comment/fx-b-c-root", "/User/public/" + B1Member, "/Notification", "/User/profile" })
                 Assert.That((await Host.GetAsync(path, token)).Status, Is.EqualTo(404), path);
-            foreach (var path in new[] { "/TeacherComment/user/" + B1Member, "/Post/user/" + B1Member, $"/Follow/users/{B1Member}/followers", $"/Follow/users/{B1Member}/following" })
-            {
-                var reply = await Host.GetAsync(path, token);
-                Assert.That(Items(reply), Is.Empty, path + reply.Text);
-            }
-        }
-
-        // 旧接口不接受乙校会话：需要登录的返回 401，公开列表只按游客给出甲校内容。
-        foreach (var path in new[] { "/Notification", "/User/profile", "/TeacherComment/mine", "/Follow/block" })
-            Assert.That((await Host.GetAsync(path, member)).Status, Is.EqualTo(401), path);
-        Assert.That(Ids(await Host.GetAsync("/Post", member)), Is.EquivalentTo(new[] { "fx-a-post-1", "fx-a-post-2" }));
         // 列表与总数不含待审。
         Assert.That((await Host.GetAsync($"/v2/s/{B}/Post", member)).Data["total"]!.GetValue<int>(), Is.EqualTo(3));
         // 通知只属于本人。
@@ -100,17 +88,16 @@ public class MultiSchoolM3V22ReadScopeTests(Provider provider) : BusinessTestBas
 
         Assert.That((await Host.GetAsync($"/v2/s/{A}/members/{A2}", member)).Data["isFollowing"]!.GetValue<bool>(), Is.True);
 
-        // 旧接口：审核后游客看不到审核人，管理员仍可见。
-        Assert.That((await Host.PutAsync("/Post/fx-a-post-1/review", new { isReview = true }, foreign)).Status, Is.EqualTo(200));
-        Assert.That((await Host.PutAsync("/Comment/fx-a-c-root/review", new { isReview = true }, foreign)).Status, Is.EqualTo(200));
-        foreach (var path in new[] { "/Post/fx-a-post-1", "/Post", "/Post/hot", "/Post/search?keyword=A1", "/Post/user/" + A1, "/Post/fx-a-post-1/comments", "/Comment", "/Comment/fx-a-c-root", "/TeacherComment/search" })
+        // 审核后游客看不到审核人。
+        Assert.That((await Host.PutAsync($"/v2/s/{A}/Post/fx-a-post-1/review", new { approved = true }, foreign)).Status, Is.EqualTo(200));
+        Assert.That((await Host.PutAsync($"/v2/s/{A}/Comment/fx-a-c-root/review", new { approved = true }, foreign)).Status, Is.EqualTo(200));
+        foreach (var path in new[] { $"/v2/s/{A}/Post/fx-a-post-1", $"/v2/s/{A}/Post", $"/v2/s/{A}/Post/hot", $"/v2/s/{A}/Post/search?keyword=A1", $"/v2/s/{A}/Post/fx-a-post-1/comments", $"/v2/s/{A}/PostTag", $"/v2/s/{A}/TeacherComment/search" })
         {
             var guest = await Host.GetAsync(path);
             Assert.That(guest.Status, Is.EqualTo(200), path + guest.Text);
             Assert.That(guest.Text, Does.Not.Contain(AAdmin).And.Not.Contain("@synthetic"), path);
         }
-
-        Assert.That((await Host.GetAsync("/Post/fx-a-post-1", foreign)).Str("reviewedBy"), Is.EqualTo(AAdmin));
+        Assert.That((await Host.GetAsync($"/v2/s/{A}/Post/fx-a-post-1", foreign)).Text, Does.Not.Contain("reviewedBy"));
     }
 
     /// <summary>乙校改为公开后，外校管理员按游客读取；评价与成员资料仍仅限校内。</summary>

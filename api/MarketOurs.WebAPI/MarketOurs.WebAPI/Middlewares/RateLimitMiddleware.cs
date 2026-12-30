@@ -38,6 +38,8 @@ public class RateLimitMiddleware(
         {
             logger.LogWarning("Blocked request from blacklisted IP: {ClientIp}", clientIp);
             context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            await context.Response.WriteAsJsonAsync(ApiResponse.Fail(429, ErrorCode.IpBlacklisted,
+                "当前 IP 已被限制访问", requestId: context.TraceIdentifier));
             return;
         }
 
@@ -61,8 +63,8 @@ public class RateLimitMiddleware(
             context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
             context.Response.Headers["Retry-After"] = (result.ResetTime - DateTimeOffset.Now).TotalSeconds.ToString("0", CultureInfo.InvariantCulture);
 
-            await context.Response.WriteAsJsonAsync(ApiResponse<string>.Fail(ErrorCode.TooManyRequests,
-                "请求频率过高，请稍后再试"));
+            await context.Response.WriteAsJsonAsync(ApiResponse<string>.Fail(429, ErrorCode.TooManyRequests,
+                "请求频率过高，请稍后再试", requestId: context.TraceIdentifier));
         }
     }
 

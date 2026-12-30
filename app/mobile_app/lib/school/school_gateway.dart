@@ -1,13 +1,11 @@
 import 'package:dio/dio.dart';
 
-import 'school_scope.dart';
-
 typedef JsonMap = Map<String, dynamic>;
 typedef _Map = Object? Function(Object? data);
 
 /// 各服务沿用的校内路径与冻结的 `/v2/s/{slug}` 合同之间的唯一映射。
 ///
-/// 没有对应 v2 接口的旧路径只服务西建大；在其他学校使用时直接拒绝，不会发出请求。
+/// 没有对应 v2 接口的旧路径在所有学校（含西建大）都直接拒绝，不会发出请求。
 class SchoolGateway {
   SchoolGateway(this._fetch);
 
@@ -16,14 +14,9 @@ class SchoolGateway {
 
   static const _mapperKey = 'schoolMapper';
 
-  /// 滑块验证与第三方登录列表是匿名的平台能力，没有学校路径。
-  static final _shared = RegExp(
-    r'^/Auth/(captcha-challenge|verify-captcha|external-providers)$',
-  );
-
   Future<void> translate(RequestOptions options, String slug) async {
     final path = options.path;
-    if (path.startsWith('/v2/') || _shared.hasMatch(path)) return;
+    if (path.startsWith('/v2/')) return;
     for (final route in _routes) {
       if (route.method != options.method) continue;
       final match = route.pattern.firstMatch(path);
@@ -33,18 +26,16 @@ class SchoolGateway {
       if (mapper != null) options.extra[_mapperKey] = mapper;
       return;
     }
-    if (slug != legacySchoolSlug) {
-      throw DioException(
+    throw DioException(
+      requestOptions: options,
+      error: 'No school API for ${options.method} $path',
+      response: Response(
         requestOptions: options,
-        error: 'No school API for ${options.method} $path',
-        response: Response(
-          requestOptions: options,
-          statusCode: 404,
-          data: {'code': 404, 'errorCode': 5111, 'message': ''},
-        ),
-        type: DioExceptionType.badResponse,
-      );
-    }
+        statusCode: 404,
+        data: {'code': 404, 'errorCode': 5111, 'message': ''},
+      ),
+      type: DioExceptionType.badResponse,
+    );
   }
 
   void mapResponse(Response<dynamic> response) {
@@ -261,9 +252,7 @@ class SchoolGateway {
       r'^/User/public/([^/]+)$',
       (r) => r.to('/members/${r[1]}', map: _object(_profile)),
     ),
-    // 西建大沿用旧资料接口，其中含有本人的邮箱与验证状态。
     _Route('GET', r'^/(?:User/profile|Auth/info)$', (r) async {
-      if (r.slug == legacySchoolSlug) return null;
       final me = await r.fetch('/v2/s/${r.slug}/Auth/me');
       final role = me['role'] as String?;
       return r.to(
@@ -273,17 +262,13 @@ class SchoolGateway {
     }),
     _Route('PUT', r'^/User/profile$', (r) {
       final body = r.options.data as JsonMap;
-      // 登录标识属于平台账号；只有西建大仍可经旧接口修改。
+      // 登录标识与联系方式属于平台账号，经 /v2/account 管理。
       final avatar = body['avatar'] as String?;
       final external =
           avatar != null && avatar.isNotEmpty && !avatar.startsWith('/v2/');
-      if (r.slug == legacySchoolSlug &&
-          (external || body['email'] != null || body['phone'] != null)) {
-        return null;
-      }
       r.options.data = {
-        'name': body['name'],
-        'info': body['info'] ?? '',
+        if (body['name'] != null) 'name': body['name'],
+        if (body['info'] != null) 'info': body['info'],
         'avatar': external ? null : avatar,
       };
       return r.to(

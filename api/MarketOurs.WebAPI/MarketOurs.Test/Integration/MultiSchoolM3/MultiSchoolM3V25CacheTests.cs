@@ -1,3 +1,6 @@
+using MarketOurs.Data.Schools;
+using MarketOurs.DataAPI.Services;
+using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json.Nodes;
 using MarketOurs.Test.Integration.MultiSchoolM1;
 using MarketOurs.Test.Integration.MultiSchoolM2;
@@ -30,10 +33,10 @@ public class MultiSchoolM3V25CacheTests(Provider provider) : BusinessTestBase(pr
         for (var i = 0; i < 2; i++)
             foreach (var get in new Func<string, string?, Task<Reply>>[] { Host.GetAsync, Peer })
             {
-                Assert.That(Ids(await get("/Post/hot?count=10", null)), Is.EquivalentTo(new[] { "fx-a-post-1", "fx-a-post-2" }));
+                Assert.That(Ids(await get($"/v2/s/{A}/Post/hot?count=10", null)), Is.EquivalentTo(new[] { "fx-a-post-1", "fx-a-post-2" }));
                 Assert.That(Ids(await get($"/v2/s/{A}/Post/hot", null)), Is.EquivalentTo(new[] { "fx-a-post-1", "fx-a-post-2" }));
                 Assert.That(Ids(await get($"/v2/s/{B}/Post/hot", b1)), Is.EquivalentTo(new[] { "fx-b-post-1", "fx-b-post-2", "fx-b-post-3" }));
-                var detail = await get("/Post/fx-a-post-1", null);
+                var detail = await get($"/v2/s/{A}/Post/fx-a-post-1", null);
                 Assert.That((detail.Str("title")!.Contains("A1"), detail.Data["likes"]!.GetValue<int>()), Is.EqualTo((true, 0)), detail.Text);
                 Assert.That(detail.Data["watch"]!.GetValue<int>(), Is.LessThan(100));
             }
@@ -47,7 +50,7 @@ public class MultiSchoolM3V25CacheTests(Provider provider) : BusinessTestBase(pr
         Assert.That((await Host.PostAsync($"/v2/s/{A}/Post/fx-a-post-1/like", null, a1)).Status, Is.EqualTo(200));
         Assert.That((await Peer($"/v2/s/{A}/Post/fx-a-post-1", a1)).Data["isLiked"]!.GetValue<bool>(), Is.True);
         Assert.That((await Peer($"/v2/s/{A}/Post/fx-a-post-1")).Data["isLiked"], Is.Null);
-        Assert.That((await Peer("/Post/fx-a-post-1")).Data["likes"]!.GetValue<int>(), Is.EqualTo(1));
+        Assert.That((await Peer($"/v2/s/{A}/Post/fx-a-post-1")).Data["likes"]!.GetValue<int>(), Is.EqualTo(1));
         Assert.That((await RedisDb.HashGetAsync($"mo:v2:s:{AId}:post_dist_fx-a-post-1", "data")).ToString(), Does.Not.Contain("\"IsLiked\":true"));
 
         // 锁按校区分：同名目标在甲校被占用不影响乙校。
@@ -60,10 +63,10 @@ public class MultiSchoolM3V25CacheTests(Provider provider) : BusinessTestBase(pr
         Assert.That((await Host.PutAsync($"/v2/s/{A}/Post/fx-a-post-1/review", new { approved = false, reason = "synthetic" }, modA)).Status, Is.EqualTo(200));
         foreach (var get in new Func<string, string?, Task<Reply>>[] { Host.GetAsync, Peer })
         {
-            Assert.That((await get("/Post/fx-a-post-1", null)).Status, Is.EqualTo(404));
-            Assert.That((await get("/Post/fx-a-post-1/comments", null)).Status, Is.EqualTo(404));
             Assert.That((await get($"/v2/s/{A}/Post/fx-a-post-1", null)).Status, Is.EqualTo(404));
-            Assert.That(Ids(await get("/Post/hot?count=10", null)), Is.EqualTo(new[] { "fx-a-post-2" }));
+            Assert.That((await get($"/v2/s/{A}/Post/fx-a-post-1/comments", null)).Status, Is.EqualTo(404));
+            Assert.That((await get($"/v2/s/{A}/Post/fx-a-post-1", null)).Status, Is.EqualTo(404));
+            Assert.That(Ids(await get($"/v2/s/{A}/Post/hot?count=10", null)), Is.EqualTo(new[] { "fx-a-post-2" }));
             Assert.That(Ids(await get($"/v2/s/{A}/Post/hot", null)), Is.EqualTo(new[] { "fx-a-post-2" }));
         }
 
@@ -72,13 +75,16 @@ public class MultiSchoolM3V25CacheTests(Provider provider) : BusinessTestBase(pr
         await ConfigureAsync(platform, AId, new JsonObject { ["readPolicy"] = "MembersOnly" });
         foreach (var get in new Func<string, string?, Task<Reply>>[] { Host.GetAsync, Peer })
         {
-            foreach (var path in new[] { "/Post/hot?count=10", "/Post", "/Post/fx-a-post-2", "/Comment/fx-a-c-root", "/PostTag", "/TeacherComment/search", "/User/public/" + A1, $"/Follow/users/{A1}/followers", $"/v2/s/{A}/Post/hot" })
+            foreach (var path in new[] { $"/v2/s/{A}/Post/hot", $"/v2/s/{A}/Post", $"/v2/s/{A}/PostTag", $"/v2/s/{A}/TeacherComment/search", $"/v2/s/{A}/members/{A1}/followers" })
                 Assert.That((await get(path, null)).Status, Is.EqualTo(401), path);
+            Assert.That((await get($"/v2/s/{A}/Post/fx-a-post-2", null)).Status, Is.EqualTo(404));
+            Assert.That((await get($"/v2/s/{A}/Comment/fx-a-c-root", null)).Status, Is.EqualTo(404));
+            Assert.That((await get($"/v2/s/{A}/members/{A1}", null)).Status, Is.EqualTo(404));
             Assert.That((await get($"/v2/s/{A}/Post/fx-a-post-2", b2)).Status, Is.EqualTo(404));
-            Assert.That((await get("/Post/hot?count=10", a1)).Status, Is.EqualTo(200));
+            Assert.That((await get($"/v2/s/{A}/Post/hot", a1)).Status, Is.EqualTo(200));
         }
 
-        Assert.That((await Host.PostAsync("/Auth/login", new { account = AccountTestHost.Email(A1), password = AccountTestHost.Password })).Status, Is.EqualTo(200), "sign-in stays reachable");
+        Assert.That((await Host.PostAsync($"/v2/s/{A}/Auth/login", new { account = AccountTestHost.Email(A1), password = AccountTestHost.Password })).Status, Is.EqualTo(200), "sign-in stays reachable");
         Assert.That((await Host.GetAsync($"/v2/s/{B}/Post/hot", b1)).Status, Is.EqualTo(200));
     }
 
@@ -88,19 +94,19 @@ public class MultiSchoolM3V25CacheTests(Provider provider) : BusinessTestBase(pr
         await Host.Database.ExecuteAsync("UPDATE \"posts\" SET \"CreatedAt\" = CURRENT_TIMESTAMP");
         var (a1, b1) = (await TokenAsync(A, A1), await TokenAsync(B, B1));
         Assert.That((await Host.PostAsync($"/v2/s/{B}/Post/fx-b-post-1/like", null, b1)).Status, Is.EqualTo(200));
-        await Host.GetAsync("/Post/hot?count=10");
+        await Host.GetAsync($"/v2/s/{A}/Post/hot?count=10");
         Host.Redis.Break();
         try
         {
             Assert.That((await Host.GetAsync($"/v2/s/{A}/Post/fx-a-post-1")).Status, Is.EqualTo(200), "public reads come from the database");
-            Assert.That((await Host.GetAsync("/Post/hot?count=10")).Status, Is.EqualTo(200));
+            Assert.That((await Host.GetAsync($"/v2/s/{A}/Post/hot?count=10")).Status, Is.EqualTo(200));
             // 会话无法确认时只剩游客身份：列表 401，具体对象与不存在相同。
             Assert.That((await Host.GetAsync($"/v2/s/{B}/Post", b1)).Status, Is.EqualTo(401), "an unconfirmed session is refused");
             Assert.That((await Host.GetAsync($"/v2/s/{B}/Post/fx-b-post-1", b1)).Status, Is.EqualTo(404));
             Assert.That((await Host.PostAsync($"/v2/s/{A}/Post/fx-a-post-1/like", null, a1)).Status, Is.EqualTo(401));
             // 中断期间撤审（数据库直接变更模拟另一实例）仍对公开读取立即生效。
             await Host.Database.ExecuteAsync("UPDATE \"posts\" SET \"IsReview\" = (1 = 0) WHERE \"Id\" = 'fx-a-post-2'");
-            Assert.That(Ids(await Host.GetAsync("/Post/hot?count=10")), Is.EqualTo(new[] { "fx-a-post-1" }));
+            Assert.That(Ids(await Host.GetAsync($"/v2/s/{A}/Post/hot?count=10")), Is.EqualTo(new[] { "fx-a-post-1" }));
         }
         finally
         {
@@ -135,5 +141,46 @@ public class MultiSchoolM3V25CacheTests(Provider provider) : BusinessTestBase(pr
         Assert.That(await CountAsync("\"PostModelUserModel\""), Is.EqualTo(4));
         Assert.That(await CountAsync("\"PostModelUserModel1\""), Is.Zero);
         Assert.That(await RedisDb.SetLengthAsync($"mo:v2:s:{BId}:post:fx-b-post-1:likes"), Is.EqualTo(4));
+    }
+
+    [Test]
+    public async Task ReactionsWithoutRedis_ReadTheirOwnWrites()
+    {
+        using var scope = Host.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ISchoolContextAccessor>().Bind(SchoolContext.ForBackground(BId));
+        var likes = ActivatorUtilities.CreateInstance<LikeManager>(scope.ServiceProvider,
+            Array.Empty<IConnectionMultiplexer>(), new RedisLockService([]));
+        foreach (var post in new[] { true, false })
+        {
+            Task<LikeToggleResult> Like() => post ? likes.SetPostLikeAsync("fx-b-post-2", B1Member) : likes.SetCommentLikeAsync("fx-b-c-root", B1Member);
+            Task<LikeToggleResult> Dislike() => post ? likes.SetPostDislikeAsync("fx-b-post-2", B1Member) : likes.SetCommentDislikeAsync("fx-b-c-root", B1Member);
+            Assert.That(await Like(), Is.EqualTo(new LikeToggleResult(true, false, 1, 0)));
+            Assert.That(await Like(), Is.EqualTo(new LikeToggleResult(false, false, 0, 0)));
+            await Like();
+            Assert.That(await Dislike(), Is.EqualTo(new LikeToggleResult(false, true, 0, 1)));
+            Assert.That(await Dislike(), Is.EqualTo(new LikeToggleResult(false, false, 0, 0)));
+        }
+    }
+
+    [Test]
+    public async Task CacheCleaning_PreservesOperationalState_AndRequiresExplicitSessionRevocation()
+    {
+        var platform = await Host.PlatformAsync();
+        var user = await TokenAsync(B, B1);
+        var prefix = $"mo:v2:s:{BId}:";
+        var cache = prefix + "post_dist_test";
+        var protectedKeys = new[] { "other:app", prefix + "lock:like:x", prefix + "quota:requests:x", prefix + "post:x:likes", "mo:v2:flow-throttle:test" };
+        foreach (var key in protectedKeys.Append(cache)) await RedisDb.StringSetAsync(key, "value");
+        const string root = "/v2/platform/cache/clean";
+        var result = await Host.GetAsync(root, platform);
+        Assert.That(result.Status, Is.EqualTo(200), result.Text);
+        Assert.That(await RedisDb.KeyExistsAsync(cache), Is.False);
+        foreach (var key in protectedKeys) Assert.That(await RedisDb.KeyExistsAsync(key), Is.True, key);
+        Assert.That((await Host.PostAsync(root + "-sessions", null, platform)).Status, Is.EqualTo(400));
+        Assert.That((await Host.GetAsync("/v2/account", user)).Status, Is.EqualTo(200));
+        Assert.That((await Host.PostAsync(root + "-sessions?confirmed=true", null, platform)).Status, Is.EqualTo(200));
+        var denied = await Host.GetAsync("/v2/account", user);
+        Assert.That(denied.Status, Is.EqualTo(401));
+        Assert.That(denied.Json?["code"]?.GetValue<int>(), Is.EqualTo(401), denied.Text);
     }
 }

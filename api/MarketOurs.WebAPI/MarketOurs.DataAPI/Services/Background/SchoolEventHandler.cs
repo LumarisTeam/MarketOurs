@@ -239,30 +239,7 @@ public sealed class SchoolEventHandler(
             // 成员互动在请求时已授权；此后被冻结或离校不再新增互动，撤销仍然执行。
             var state = payload.State != null && !await IsActiveMemberAsync(context, memberId, ct) ? null : payload.State;
             var (id, like, dislike) = (item.TargetId, state == ActionType.Like, state == ActionType.Dislike);
-            if (isPost)
-            {
-                var liked = await context.PostLikes.AnyAsync(l => l.PostId == id && l.MemberId == memberId, ct);
-                var disliked = await context.PostDislikes.AnyAsync(l => l.PostId == id && l.MemberId == memberId, ct);
-                if (like && !liked) context.PostLikes.Add(new PostLikeModel { PostId = id, MemberId = memberId });
-                if (dislike && !disliked) context.PostDislikes.Add(new PostDislikeModel { PostId = id, MemberId = memberId });
-                if (!like && liked) await context.PostLikes.Where(l => l.PostId == id && l.MemberId == memberId).ExecuteDeleteAsync(ct);
-                if (!dislike && disliked) await context.PostDislikes.Where(l => l.PostId == id && l.MemberId == memberId).ExecuteDeleteAsync(ct);
-                var (up, down) = (Delta(liked, like), Delta(disliked, dislike));
-                if (up != 0 || down != 0)
-                    await context.Posts.Where(p => p.Id == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Likes, p => p.Likes + up).SetProperty(p => p.Dislikes, p => p.Dislikes + down), ct);
-            }
-            else
-            {
-                var liked = await context.CommentLikes.AnyAsync(l => l.CommentId == id && l.MemberId == memberId, ct);
-                var disliked = await context.CommentDislikes.AnyAsync(l => l.CommentId == id && l.MemberId == memberId, ct);
-                if (like && !liked) context.CommentLikes.Add(new CommentLikeModel { CommentId = id, MemberId = memberId });
-                if (dislike && !disliked) context.CommentDislikes.Add(new CommentDislikeModel { CommentId = id, MemberId = memberId });
-                if (!like && liked) await context.CommentLikes.Where(l => l.CommentId == id && l.MemberId == memberId).ExecuteDeleteAsync(ct);
-                if (!dislike && disliked) await context.CommentDislikes.Where(l => l.CommentId == id && l.MemberId == memberId).ExecuteDeleteAsync(ct);
-                var (up, down) = (Delta(liked, like), Delta(disliked, dislike));
-                if (up != 0 || down != 0)
-                    await context.Commits.Where(c => c.Id == id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Likes, c => c.Likes + up).SetProperty(c => c.Dislikes, c => c.Dislikes + down), ct);
-            }
+            await ReactionWriter.ApplyAsync(context, isPost, id, memberId, state, false, ct);
 
             await CompleteAsync(context, item, null, ct);
             await context.SaveChangesAsync(ct);
@@ -280,8 +257,6 @@ public sealed class SchoolEventHandler(
                     logger.LogWarning("Reaction cache could not be reconciled ({ErrorType})", ex.GetType().Name);
                 }
         }
-
-        static int Delta(bool before, bool after) => (after ? 1 : 0) - (before ? 1 : 0);
     }
 
     #endregion

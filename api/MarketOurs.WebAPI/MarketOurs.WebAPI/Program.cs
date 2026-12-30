@@ -11,8 +11,8 @@ using MarketOurs.DataAPI.Services;
 using MarketOurs.WebAPI.Controllers;
 using MarketOurs.WebAPI.Extensions;
 using MarketOurs.WebAPI.Filters;
-using MarketOurs.WebAPI.IdentityModels;
 using MarketOurs.WebAPI.Middlewares;
+using MarketOurs.WebAPI.IdentityModels;
 using MarketOurs.WebAPI.Schools;
 using MarketOurs.WebAPI.Services;
 using Microsoft.AspNetCore.Authentication;
@@ -33,8 +33,6 @@ using Prometheus;
 using Scalar.AspNetCore;
 using Serilog;
 using StackExchange.Redis;
-using FluentValidation;
-using FluentValidation.AspNetCore;
 
 // 独立的结构迁移工具：不加载 .env，不启动 Web 服务，只接受显式给出的数据库。
 if (args is ["school-migrate", ..])
@@ -105,10 +103,6 @@ builder.Services.AddControllers()
             return new BadRequestObjectResult(response);
         };
     });
-builder.Services.AddFluentValidationAutoValidation();
-builder.Services.AddFluentValidationClientsideAdapters();
-builder.Services.AddValidatorsFromAssemblyContaining<Program>();
-
 builder.Services.AddOpenApi(opt => { opt.AddDocumentTransformer<BearerSecuritySchemeTransformer>(); });
 
 #endregion
@@ -624,7 +618,6 @@ else
 
 builder.Services.AddHttpClient();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<GlobalAuthorizationFilter>();
 
 // 使用扩展方法注册服务
 builder.Services.RegisterRepositoriesAndServices();

@@ -157,11 +157,9 @@ export class MockApi {
     if (on === 'GET /v2/auth/captcha-challenge') return { token: id(), backgroundImage: PNG.toString('base64'), puzzleImage: PNG.toString('base64'), puzzleWidth: 50, puzzleHeight: 50, puzzleY: 40, width: 300, height: 160 };
     if (on === 'POST /v2/auth/verify-captcha') return 'captcha-proof';
     if (on === 'GET /v2/auth/external-providers') return this.providers;
-    if (on === 'POST /Auth/refresh') return this.refresh(body, 'School', 'xauat');
     if (on === 'GET /v2/schools') return [...this.schools.values()].filter((s) => s.status === 'Active').map(this.publicSchool);
     if (path.startsWith('/v2/account')) return this.accountRoute(on.replace('/v2/account', ''), body, session);
     if (path.startsWith('/v2/platform')) return this.platformRoute(method, path.replace('/v2/platform', ''), query, body, session, req);
-    if (path.startsWith('/Logs')) { if (session?.kind !== 'Platform') fail(session ? 403 : 401, session ? 2100 : 2000); return path === '/Logs/distribution' ? [] : path === '/Logs/statistics' ? { totalCount: 0, levelCounts: {} } : { data: [], totalCount: 0, pageIndex: 1, pageSize: 20, totalPages: 0 }; }
     const match = /^\/v2\/s\/([^/]+)(\/.*)$/.exec(path);
     if (!match) fail(404, 1101);
     return this.schoolRoute(method, match[1], match[2], query, body, session, req, raw);
@@ -295,7 +293,7 @@ export class MockApi {
     }
 
     // 成员、通知、举报、评价
-    if (on === 'PUT /members/me') { need(); Object.assign(me, { name: body.name, info: body.info }); if (body.avatar === '') me.avatar = ''; else if (body.avatar) [me.avatar] = attach([body.avatar], `avatar:${me.id}`); return this.profile(me, me); }
+    if (on === 'PUT /members/me') { need(); if (body.name != null) me.name = body.name; if (body.info != null) me.info = body.info; if (body.avatar === '') me.avatar = ''; else if (body.avatar) [me.avatar] = attach([body.avatar], `avatar:${me.id}`); return this.profile(me, me); }
     if (on === 'GET /members/me/blocks') { need(); return paged([]); }
     if ((m = /^\/members\/([^/]+)(?:\/(posts|followers|following))?$/.exec(path)) && method === 'GET') {
       readableObject();
@@ -392,7 +390,33 @@ export class MockApi {
     if (!session || session.kind === 'Platform') fail(401, 2000);
     const account = [...this.accounts.values()].find((a) => a.id === session.accountId), member = this.current(account);
     if (on === 'POST /logout') { session.revoked = true; return null; }
-    if (on === 'GET ') return { currentSchool: member ? { slug: member.slug, name: this.schools.get(member.slug).name } : null, memberStatus: member?.status ?? null, identities: account.identities };
+    if (on === 'PUT /password') {
+      if (body.oldPassword !== account.password) fail(400, 3005);
+      const next = String(body.newPassword ?? '');
+      if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{6,128}$/.test(next)) fail(400, 1003);
+      account.password = next;
+      for (const other of this.sessions.values()) if (other.accountId === account.id && other !== session) other.revoked = true;
+      return null;
+    }
+    if (on === 'POST /contact/send-code') return this.flow('contact', { login: body.contact });
+    if (on === 'POST /contact') {
+      this.takeFlow('contact', { ...body, account: body.contact }, undefined);
+      if (body.contact.includes('@')) account.email = body.contact;
+      else account.phone = body.contact;
+      return null;
+    }
+    if (on === 'GET ') {
+      const login = account.email ?? account.login;
+      const at = login.indexOf('@');
+      const maskedEmail = at > 0 ? `${login.slice(0, Math.min(2, at - 1))}****${login.slice(at)}` : null;
+      return {
+        currentSchool: member ? { slug: member.slug, name: this.schools.get(member.slug).name } : null,
+        memberStatus: member?.status ?? null,
+        identities: account.identities,
+        maskedEmail,
+        maskedPhone: account.phone ? account.phone.slice(0, 3) + '****' + account.phone.slice(-4) : null,
+      };
+    }
     if (on === 'POST /identities/bind') {
       if (!/^[\w-]{43}$/.test(body.codeChallenge ?? '')) fail(400, 1001);
       const intent = id();
@@ -438,6 +462,14 @@ export class MockApi {
     if (on === 'POST /auth/logout') { session.revoked = true; return null; }
     if (on === 'GET /audit') return this.audit;
     if (role !== 'PlatformAdmin') fail(403, 2100);
+    if (path === '/logs') return { data: [], totalCount: 0, pageIndex: 1, pageSize: 10, totalPages: 0 };
+    if (path === '/logs/statistics') return { totalCount: 0, levelCounts: {} };
+    if (path === '/logs/distribution') return [];
+    if (method === 'POST' && path === '/logs/cleanup') return {};
+    if (path === '/ip-blacklist/stats') return { totalIps: 0, totalCidrRanges: 0, cacheHits: 0, cacheMisses: 0, blacklistHits: 0, lastRefreshTime: now() };
+    if (/^\/ip-blacklist\/(add|remove|refresh)$/.test(path)) return 'ok';
+    if (path.startsWith('/ip-blacklist/check/')) return { ip: path.split('/').pop(), isBlacklisted: false, checkTime: now() };
+    if (path === '/cache/clean') return 'cache cleared';
     const key = req.headers['idempotency-key'];
     const command = (action) => {
       if (!key) fail(400, 1003);

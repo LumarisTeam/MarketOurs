@@ -124,7 +124,7 @@ public sealed class SchoolTestHost : IAsyncDisposable
         services.AddAuthentication(SyntheticAuthentication.Scheme)
             .AddScheme<AuthenticationSchemeOptions, SyntheticAuthentication>(SyntheticAuthentication.Scheme, null);
         services.AddAuthorization();
-        services.AddControllers().AddApplicationPart(typeof(PostController).Assembly);
+        services.AddControllers().AddApplicationPart(typeof(SchoolsController).Assembly);
 
         var app = builder.Build();
         app.UseMiddleware<GlobalExceptionMiddleware>();

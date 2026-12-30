@@ -39,7 +39,10 @@ class UserService {
   }
 
   Future<ApiResponse> changePassword(ChangePasswordRequest request) async {
-    final response = await _api.put('/User/password', data: request.toJson());
+    final response = await _api.put(
+      '/v2/account/password',
+      data: request.toJson(),
+    );
     return ApiResponse.fromJson(_asMap(response.data), (json) => json);
   }
 }

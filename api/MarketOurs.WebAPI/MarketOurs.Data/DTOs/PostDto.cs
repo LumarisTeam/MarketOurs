@@ -199,8 +199,3 @@ public class PostUpdateDto
     [MaxLength(64, ErrorMessage = "标签ID长度不能超过64位")]
     public string? TagId { get; set; }
 }
-
-public class UpdatePostReviewRequest
-{
-    public bool IsReview { get; set; }
-}

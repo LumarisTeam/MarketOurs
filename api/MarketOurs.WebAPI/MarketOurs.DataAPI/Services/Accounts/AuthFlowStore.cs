@@ -67,6 +67,7 @@ public interface IAuthFlowStore
     /// <summary>入校成功后缩短凭证寿命：仅保留短暂窗口供同一请求重放。</summary>
     Task ShortenAsync(string scope, string flowId, TimeSpan lifetime);
 
+    Task CheckPasswordAttemptAsync(string accountId);
     Task ThrottleAsync(string scope, string scene, string recipient);
 }
 
@@ -132,6 +133,19 @@ public sealed class AuthFlowStore(IEnumerable<IConnectionMultiplexer> redisConne
 
     public Task ShortenAsync(string scope, string flowId, TimeSpan lifetime) =>
         GuardAsync(db => db.KeyExpireAsync(SchoolCacheKeys.Flow(scope, flowId), lifetime, ExpireWhen.LessThanCurrentExpiry));
+
+    // 在密码验证之前原子计数，防止并发请求绕过限制。
+    public async Task CheckPasswordAttemptAsync(string accountId)
+    {
+        const string script = """
+            local count = redis.call('INCR', KEYS[1])
+            if count == 1 then redis.call('EXPIRE', KEYS[1], 300) end
+            return count
+            """;
+        var key = SchoolCacheKeys.FlowThrottle("change-password", accountId);
+        if ((long)await GuardAsync(db => db.ScriptEvaluateAsync(script, [key])) > 5)
+            throw new BusinessException(ErrorCode.TooManyRequests, "修改密码尝试过于频繁，请稍后重试", 429, null);
+    }
 
     public async Task ThrottleAsync(string scope, string scene, string recipient)
     {

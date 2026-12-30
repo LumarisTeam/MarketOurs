@@ -74,7 +74,6 @@ void main() {
       'SYNTH-CAPTCHA',
       'SYNTH-VERIFY-TOKEN',
       'SYNTH-VERIFY-CODE',
-      'SYNTH-REGISTRATION',
     ];
 
     Future<void> exercise() async {
@@ -126,16 +125,22 @@ void main() {
         ),
       );
       await call(
-        () => auth.sendRegistrationCode(
-          'SYNTH-REGISTRATION',
-          captchaToken: 'SYNTH-CAPTCHA',
+        () => auth.forgotPassword(
+          ForgotPasswordRequest(
+            account: 'synthetic-account',
+            captchaToken: 'SYNTH-CAPTCHA',
+          ),
         ),
       );
       // Credentials carried by the query string.
       await call(
-        () => auth.verifyEmail(
-          token: 'SYNTH-VERIFY-TOKEN',
-          code: 'SYNTH-VERIFY-CODE',
+        () => ApiService().dio.get<dynamic>(
+          '/v2/synthetic-query',
+          queryParameters: {
+            'token': 'SYNTH-VERIFY-TOKEN',
+            'code': 'SYNTH-VERIFY-CODE',
+          },
+          options: ApiService.anonymousOptions(),
         ),
       );
     }
@@ -157,6 +162,10 @@ void main() {
       await exercise();
       expect(adapter.requests, hasLength(7));
       expectClean();
+      expect(
+        adapter.requests.last.uri.queryParameters['token'],
+        'SYNTH-VERIFY-TOKEN',
+      );
     });
 
     test('on client and server errors, including echoed bodies', () async {
@@ -178,10 +187,6 @@ void main() {
       await exercise();
       final login = adapter.requests.first.data as Map<String, dynamic>;
       expect(login['password'], 'SYNTH-LOGIN-PW');
-      expect(
-        adapter.requests.last.uri.queryParameters['token'],
-        'SYNTH-VERIFY-TOKEN',
-      );
     });
 
     test('AppLogger redacts nested and JSON-encoded context by field', () {

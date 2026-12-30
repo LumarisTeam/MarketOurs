@@ -91,44 +91,28 @@ public class MultiSchoolM1V08RoutingTests(Provider provider) : IntegrationTestBa
     }
 
     [Test]
-    public async Task V08_LegacyWhitelist_IsPinnedToXauat()
+    public async Task V08_LegacyRoutesAreRemoved_AndEveryControllerIsClassified()
     {
         await using var database = await SchoolDatabase.CreateCurrentAsync(provider);
         await DualSchoolDatabase.SeedAsync(database, publicB: true);
         await using var host = await SchoolTestHost.StartAsync(database);
 
-        var list = await host.SendAsync(HttpMethod.Get, "/Post?slug=pilot-b&schoolId=school-pilot-b", null, null, ("X-School", "pilot-b"));
-        Assert.That(list.Status, Is.EqualTo(200), list.Text);
-        Assert.That(list.Json!["data"]!["totalCount"]!.GetValue<int>(), Is.EqualTo(2));
-        Assert.That(list.Text, Does.Contain("fx-a-post-1").And.Not.Contain("fx-b-"));
-        var own = await host.SendAsync(HttpMethod.Get, "/Post/fx-a-post-1");
-        Assert.That(own.Status, Is.EqualTo(200), own.Text);
-        Assert.That(own.Json!["data"]!["userId"]!.GetValue<string>(), Is.EqualTo(A1), "legacy userId keeps meaning the author");
-        Assert.That((await host.SendAsync(HttpMethod.Get, "/Post/fx-b-post-1")).Status, Is.EqualTo(404));
-        Assert.That((await host.SendAsync(HttpMethod.Get, "/Post/fx-b-post-1/comments")).Status, Is.EqualTo(404));
+        // 旧版无学校入口已彻底移除，不再回退或按 xauat 解释。
+        foreach (var path in new[] { "/Post", "/Post/fx-a-post-1", "/Auth/info", "/User/profile", "/Admin/overview" })
+            Assert.That((await host.SendAsync(HttpMethod.Get, path)).Status, Is.EqualTo(404), path);
+        Assert.That((await host.SendAsync(HttpMethod.Post, "/Post", new TestIdentity(A1), new { title = "legacy write", content = "c" })).Status,
+            Is.EqualTo(404));
 
-        // 旧入口写入归入 xauat，消息带有归属；B 校账号在旧入口等同于不存在。
-        var post = await host.SendAsync(HttpMethod.Post, "/Post", new TestIdentity(A1), new { title = "legacy write", content = "c", userId = "forged", schoolId = "school-pilot-b" });
-        Assert.That(post.Status, Is.EqualTo(200), post.Text);
-        Assert.That(await database.QueryAsync("SELECT \"SchoolId\", \"UserId\" FROM \"posts\" WHERE \"Title\" = 'legacy write'"),
-            Is.EqualTo(new[] { $"{XauatSchool.Id} | {A1}" }));
-        await foreach (var message in host.ReviewQueue.DequeueAllAsync(CancellationToken.None))
-        {
-            Assert.That(message.SchoolId, Is.EqualTo(XauatSchool.Id));
-            break;
-        }
-
-        var foreign = await host.SendAsync(HttpMethod.Post, "/Post", new TestIdentity(DualSchoolFixtureFactory.B1AccountId), new { title = "b", content = "c", userId = "x" });
-        Assert.That(foreign.Status, Is.EqualTo(404), foreign.Text);
-
-        // 每个控制器都有明确归类，新增控制器不会静默获得默认学校。
-        var platform = new[] { typeof(CacheController), typeof(LogsController), typeof(IpBlacklistController) };
-        var controllers = typeof(PostController).Assembly.GetTypes().Where(t => t is { IsAbstract: false } && t.IsSubclassOf(typeof(ControllerBase))).ToList();
+        // 每个控制器都有明确归类：校内控制器绑定路由 slug，平台/账号控制器显式标记。
+        var controllers = typeof(SchoolsController).Assembly.GetTypes()
+            .Where(t => t is { IsAbstract: false } && t.IsSubclassOf(typeof(ControllerBase))).ToList();
         var routed = controllers.Where(t => t.IsDefined(typeof(SchoolRouteAttribute), false)).ToList();
         Assert.That(routed, Is.SupersetOf(new[] { typeof(SchoolPostController), typeof(SchoolCommentController) }));
         var unbound = controllers.Where(t => t.IsDefined(typeof(PlatformRouteAttribute), false)).ToList();
         Assert.That(routed.Intersect(unbound), Is.Empty);
-        Assert.That(controllers.Except(routed).Except(unbound).Except(platform), Is.EquivalentTo(SchoolResolutionMiddleware.LegacyXauatControllers));
+        Assert.That(controllers.Except(routed).Except(unbound), Is.Empty);
+        Assert.That(controllers.Select(t => t.Name), Has.None.EqualTo("AdminController").And.None.EqualTo("AuthController")
+            .And.None.EqualTo("PostController").And.None.EqualTo("UserController").And.None.EqualTo("FileController"));
     }
 
     [Test]

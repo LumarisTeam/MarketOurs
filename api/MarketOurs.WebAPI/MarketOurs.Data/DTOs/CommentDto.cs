@@ -173,8 +173,3 @@ public class CommentUpdateDto
     [MaxLength(64, ErrorMessage = "上传密钥长度不能超过64位")]
     public string? UploadKey { get; set; }
 }
-
-public class UpdateCommentReviewRequest
-{
-    public bool IsReview { get; set; }
-}

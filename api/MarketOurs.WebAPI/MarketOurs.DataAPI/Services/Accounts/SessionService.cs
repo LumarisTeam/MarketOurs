@@ -55,6 +55,7 @@ public interface ISessionService
     /// <summary>会话是否仍有效且属于该账号；用于第三方绑定回调复核发起会话。</summary>
     Task<bool> IsActiveAsync(string sessionId, string accountId, CancellationToken ct = default);
 
+    Task KeepAfterPasswordChangeAsync(string sessionId, string accountId, int version);
     Task RevokeAsync(string sessionId);
 }
 
@@ -73,7 +74,7 @@ public sealed class SessionService(
         local raw = redis.call('GET', KEYS[1])
         if not raw then return 0 end
         local session = cjson.decode(raw)
-        if session.RefreshHash ~= ARGV[1] then return 0 end
+        if session.RefreshHash ~= ARGV[1] or session.Session.AccountVersion ~= tonumber(ARGV[4]) then return 0 end
         redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
         return 1
         """;
@@ -128,7 +129,7 @@ public sealed class SessionService(
             // 代次不变才能轮换，刷新不会吸收撤权后的新状态，也不能改变学校。
             var next = NewRefreshToken(sessionId);
             var rotated = (int)await db.ScriptEvaluateAsync(RotateScript, [SchoolCacheKeys.Session(sessionId)],
-                [hash, Serialize(new StoredSession(stored.Session, Hash(next))), (long)Lifetime(stored.Session.Device).TotalSeconds]);
+                [hash, Serialize(new StoredSession(stored.Session, Hash(next))), (long)Lifetime(stored.Session.Device).TotalSeconds, stored.Session.AccountVersion]);
             if (rotated != 1) throw InvalidRefresh();
             return new TokenDto { AccessToken = await jwt.CreateSessionToken(stored.Session), RefreshToken = next };
         }
@@ -144,7 +145,10 @@ public sealed class SessionService(
         try
         {
             var raw = await Database().StringGetAsync(SchoolCacheKeys.Session(claimed.SessionId));
-            if (!raw.HasValue || Parse(raw!) is not { } stored || stored.Session != claimed) return null;
+            if (!raw.HasValue || Parse(raw!) is not { } stored || claimed.AccountVersion > stored.Session.AccountVersion ||
+                stored.Session != (claimed with { AccountVersion = stored.Session.AccountVersion })) return null;
+            // 同一 sid 改密后，已签发的访问令牌仍携带旧代次。只信任服务端保存的代次。
+            claimed = stored.Session;
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException or BusinessException)
         {
@@ -167,6 +171,30 @@ public sealed class SessionService(
         catch (Exception ex) when (ex is RedisException or TimeoutException)
         {
             throw Unavailable(ex);
+        }
+    }
+
+    public async Task KeepAfterPasswordChangeAsync(string sessionId, string accountId, int version)
+    {
+        // 只推进发起改密的会话，保留原有过期时间和并发轮换后的刷新凭据，绝不重建已注销的会话。
+        const string script = """
+            local raw = redis.call('GET', KEYS[1])
+            if not raw then return 0 end
+            local stored = cjson.decode(raw)
+            local session = stored.Session
+            if session.AccountId ~= ARGV[1] or session.AccountVersion ~= tonumber(ARGV[2]) then return 0 end
+            session.AccountVersion = session.AccountVersion + 1
+            redis.call('SET', KEYS[1], cjson.encode(stored), 'KEEPTTL')
+            return 1
+            """;
+        try
+        {
+            await Database().ScriptEvaluateAsync(script, [SchoolCacheKeys.Session(sessionId)], [accountId, version]);
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            // 数据库已提交，旧代次已失效，不能向客户端报告改密失败。
+            logger.LogWarning(ex, "Password changed but the current session could not be retained");
         }
     }
 

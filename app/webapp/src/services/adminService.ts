@@ -40,35 +40,35 @@ export const adminService = {
     if (searchTerm) params.append('searchTerm', searchTerm);
     if (levelFilter) params.append('levelFilter', levelFilter);
     if (timeRange) params.append('timeRange', timeRange);
-    return apiClient.get<PaginatedResponse<LogEntry>>(`/Logs?${params.toString()}`);
+    return apiClient.get<PaginatedResponse<LogEntry>>(`/v2/platform/logs?${params.toString()}`);
   },
 
   getLogStatistics: () =>
-    apiClient.get<LogStatistics>('/Logs/statistics'),
+    apiClient.get<LogStatistics>('/v2/platform/logs/statistics'),
 
   cleanupLogs: (days: number = 7) =>
-    apiClient.post<unknown>(`/Logs/cleanup?days=${days}`),
+    apiClient.post<unknown>(`/v2/platform/logs/cleanup?days=${days}`),
 
   getLogDistribution: (timeRange: string = 'today') =>
-    apiClient.get<LogDistribution[]>(`/Logs/distribution?timeRange=${timeRange}`),
+    apiClient.get<LogDistribution[]>(`/v2/platform/logs/distribution?timeRange=${timeRange}`),
 
   getBlacklistStats: () =>
-    apiClient.get<BlacklistStats>('/IpBlacklist/stats'),
+    apiClient.get<BlacklistStats>('/v2/platform/ip-blacklist/stats'),
 
   addIpToBlacklist: (data: AddIpRequest) =>
-    apiClient.post<string>('/IpBlacklist/add', data),
+    apiClient.post<string>('/v2/platform/ip-blacklist/add', data),
 
   removeIpFromBlacklist: (data: RemoveIpRequest) =>
-    apiClient.post<string>('/IpBlacklist/remove', data),
+    apiClient.post<string>('/v2/platform/ip-blacklist/remove', data),
 
   refreshBlacklist: () =>
-    apiClient.post<string>('/IpBlacklist/refresh'),
+    apiClient.post<string>('/v2/platform/ip-blacklist/refresh'),
 
   checkIp: (ip: string) =>
-    apiClient.get<IpCheckResult>(`/IpBlacklist/check/${ip}`),
+    apiClient.get<IpCheckResult>(`/v2/platform/ip-blacklist/check/${ip}`),
 
   cleanCache: () =>
-    apiClient.get<string>('/clean'),
+    apiClient.get<string>('/v2/platform/cache/clean'),
 
   /** 待审队列；合同不提供已通过评论与评价的全量管理列表。 */
   getPosts: (page: number, pageSize: number, pending: boolean, keyword = '') => {

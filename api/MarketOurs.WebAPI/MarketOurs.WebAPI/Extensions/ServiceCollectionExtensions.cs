@@ -21,7 +21,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IPostTagRepo, PostTagRepo>();
         services.AddScoped<ICommentRepo, CommentRepo>();
         services.AddScoped<INotificationRepo, NotificationRepo>();
-        services.AddScoped<IAdminRepo, AdminRepo>();
         services.AddScoped<ISensitiveWordRepo, SensitiveWordRepo>();
         services.AddScoped<IReportRepo, ReportRepo>();
         services.AddScoped<ITeacherCommentRepo, TeacherCommentRepo>();
@@ -55,7 +54,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ILoginService, LoginService>();
         services.AddScoped<IAIService, AIService>();
         services.AddScoped<IReviewService, ReviewService>();
-        services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<ISensitiveWordService, SensitiveWordService>();
         services.AddScoped<IReportService, ReportService>();
         services.AddScoped<ITeacherCommentService, TeacherCommentService>();

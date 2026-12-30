@@ -207,7 +207,7 @@ void main() {
       () => location(tester) != '/post/create',
       '发布后离开编辑页',
     );
-    expect(location(tester), '/post/${post['id']}');
+    expect(location(tester), '/');
     await settle(tester);
     expect(find.text('出售台灯'), findsWidgets);
     final me = auth(tester).user!.id;
@@ -318,7 +318,7 @@ void main() {
     expect(auth(tester).user!.id, alice.id, reason: '回到原校后恢复原登录状态');
     expect(
       server.requests
-          .where((r) => r.path == '/Auth/info')
+          .where((r) => r.path == '/v2/s/xauat/Auth/me')
           .map((r) => (r.tokenOwner, r.status)),
       contains(('xauat', 200)),
       reason: '恢复学校后重新向服务端鉴权',
@@ -376,17 +376,21 @@ void main() {
     });
     await start(tester);
     expect([scope.slug, location(tester)], ['xauat', '/']);
-    expect(auth(tester).user!.email, 'alice@a.test');
+    expect(auth(tester).user!.email, isNull);
     expect(find.byType(SchoolSwitchTile), findsNothing);
     router(tester).go('/profile');
     await settle(tester);
     expect(find.text('西建大'), findsOneWidget);
+    expect(find.text('al****@a.test'), findsOneWidget);
   });
 
   testWidgets('V33 登出清除本人草稿与会话，换号后没有上一账号的数据', (tester) async {
     server.addMember('xauat', server.addAccount('carol@a.test'));
     await signedIn('xauat', alice);
     await start(tester);
+    router(tester).go('/profile');
+    await settle(tester);
+    expect(find.text('al****@a.test'), findsOneWidget);
     router(tester).push('/post/create');
     await settle(tester);
     await tester.enterText(find.byType(EditableText).at(0), 'alice 的草稿');
@@ -409,6 +413,10 @@ void main() {
 
     await login(tester, 'carol@a.test');
     expect(auth(tester).user!.name, 'carol');
+    router(tester).go('/profile');
+    await settle(tester);
+    expect(find.text('ca****@a.test'), findsOneWidget);
+    expect(find.text('al****@a.test'), findsNothing);
     router(tester).push('/post/create');
     await settle(tester);
     expect(location(tester), '/post/create');

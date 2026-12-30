@@ -1,11 +1,9 @@
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Exceptions;
-using MarketOurs.DataAPI.Services;
+using MarketOurs.WebAPI.Schools;
 using MarketOurs.WebAPI.Controllers;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
-using StackExchange.Redis;
 
 namespace MarketOurs.Test.Controllers;
 
@@ -116,8 +114,8 @@ public class AuthExternalProvidersTests
             // Weixin 未注册，应被过滤掉
         });
 
-        var controller = CreateController(config);
-        var response = await controller.GetExternalProviders(schemeProvider.Object);
+        var controller = new PlatformCapabilityController(null!, null!, schemeProvider.Object, config);
+        var response = await controller.Providers();
 
         Assert.That(response.Code, Is.EqualTo(200));
         Assert.That(response.Data, Is.EqualTo(new[] { ExternalAuthProviders.GitHub, ExternalAuthProviders.Google }));
@@ -137,28 +135,10 @@ public class AuthExternalProvidersTests
             new AuthenticationScheme("Ours", "Ours", typeof(IAuthenticationHandler))
         });
 
-        var controller = CreateController(config);
-
         var ex = Assert.ThrowsAsync<BusinessException>(async () =>
-            await controller.ExternalLogin(schemeProvider.Object, "Ours", "/"));
+            await ExternalAuthFlow.RequireSchemeAsync(schemeProvider.Object, "Ours", config));
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ErrorCode.OAuthProviderNotSupported));
     }
 
-    private static AuthController CreateController(ExternalOAuthConfig config)
-    {
-        var luckyVerify = new LuckyVerifyClient(
-            new HttpClient(),
-            LuckyVerifyOptions.FromEnvironment(true),
-            Array.Empty<IConnectionMultiplexer>(),
-            NullLogger<LuckyVerifyClient>.Instance);
-
-        return new AuthController(
-            new Mock<ILoginService>().Object,
-            new Mock<IUserService>().Object,
-            new Mock<ICaptchaService>().Object,
-            luckyVerify,
-            NullLogger<AuthController>.Instance,
-            config);
-    }
 }

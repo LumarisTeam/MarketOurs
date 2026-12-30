@@ -191,7 +191,7 @@ const routes: [string, RegExp, Handler][] = [
     const me = await c.call<{ memberId: string; role: string }>("GET", "/Auth/me");
     return map(c.call<V2Profile>("GET", `/members/${me.data.memberId}`), (p) => toUser(p, me.data.role));
   }],
-  ["PUT", /^\/User\/profile$/, (c) => map(c.call<V2Profile>("PUT", "/members/me", { name: c.body.name, info: c.body.info ?? "", avatar: c.body.avatar ?? null }), (p) => toUser(p, p.role ?? "Member"))],
+  ["PUT", /^\/User\/profile$/, (c) => map(c.call<V2Profile>("PUT", "/members/me", { name: c.body.name, info: c.body.info, avatar: c.body.avatar ?? null }), (p) => toUser(p, p.role ?? "Member"))],
 
   // 凭证放在请求头，绑定学校与成员且只能使用一次。
   ["POST", /^\/File\/upload\/key$/, (c) => map(c.call<{ ticket: string; expiresIn: number }>("POST", "/File/upload/ticket"), (t) => ({ key: t.ticket, expiresIn: t.expiresIn }))],
@@ -203,17 +203,14 @@ const routes: [string, RegExp, Handler][] = [
     return map(c.call<{ url: string }[]>("POST", "/File/upload", c.raw, { headers: { "X-Upload-Ticket": ticket.data.ticket } }), (list) => urls(list)[0]);
   }],
 
-  ["*", /^\/(?:info|admin\/|invitations|Auth\/|memberships\/|admin-invitations\/)/, (c) => c.call(c.method, c.path + (c.query.size ? `?${c.query}` : ""), c.raw)],
+  ["*", /^\/(?:info|admin\/|invitations|Auth\/(?:register(?:\/verify)?|send-login-code|login-by-code|login|exchange|refresh|logout|me|external-login)$|memberships\/|admin-invitations\/)/, (c) => c.call(c.method, c.path + (c.query.size ? `?${c.query}` : ""), c.raw)],
 ];
 
-/** 滑块验证与第三方登录列表是匿名的平台能力，不带令牌。 */
-export const ANONYMOUS_SHARED = /^\/Auth\/(captcha-challenge|verify-captcha|external-providers)$/;
 const ANONYMOUS_AUTH = /^\/(?:info$|Auth\/(?!me$|logout$)|memberships\/|admin-invitations\/)/;
 
 export async function schoolRequest<T>(client: GatewayClient, slug: string, method: string, target: string, raw: unknown, options: SendOptions = {}): Promise<Envelope<T>> {
   const [path, search = ""] = target.split("?");
   method = method.toUpperCase();
-  if (ANONYMOUS_SHARED.test(path)) return client.json<T>(method, target, { ...options, body: raw, auth: false });
   const query = new URLSearchParams(search);
   for (const [verb, pattern, handler] of routes) {
     const match = verb === "*" || verb === method ? pattern.exec(path) : null;

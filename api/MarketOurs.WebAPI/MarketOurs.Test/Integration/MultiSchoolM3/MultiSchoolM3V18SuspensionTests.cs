@@ -61,18 +61,18 @@ public class MultiSchoolM3V18SuspensionTests(Provider provider) : BusinessTestBa
         Assert.That(await Host.Database.QueryAsync("SELECT \"Likes\" FROM \"posts\" WHERE \"Id\" = 'fx-b-post-1'"), Is.EqualTo(new[] { rows.ToString() }));
     }
 
-    /// <summary>甲校停校同样关闭旧入口，平台端点不受影响。</summary>
+    /// <summary>甲校停校同样关闭校内入口，平台端点不受影响。</summary>
     [Test]
-    public async Task V18_SuspendingXauat_ClosesTheOldRoutes()
+    public async Task V18_SuspendingXauat_ClosesTheSchoolRoutes()
     {
         var platform = await Host.PlatformAsync();
         var a1 = await TokenAsync(A, A1);
-        Assert.That((await Host.GetAsync("/Post/hot")).Status, Is.EqualTo(200));
+        Assert.That((await Host.GetAsync($"/v2/s/{A}/Post/hot")).Status, Is.EqualTo(200));
         await TransitionAsync(platform, AId, "suspend");
-        foreach (var (path, token) in new[] { ("/Post/hot", null), ("/Post", a1), ("/User/public/" + A1, null), ("/Notification", a1) })
+        foreach (var (path, token) in new[] { ($"/v2/s/{A}/Post/hot", (string?)null), ($"/v2/s/{A}/Post", a1), ($"/v2/s/{A}/members/{A1}", (string?)null), ($"/v2/s/{A}/Notification", a1) })
             Assert.That((await Host.GetAsync(path, token)).Status, Is.EqualTo(403), path);
-        Assert.That((await Host.PostAsync("/Auth/login", new { account = AccountTestHost.Email(A1), password = AccountTestHost.Password })).Status, Is.EqualTo(403));
-        Assert.That((await Host.GetAsync("/User?pageIndex=1&pageSize=5", platform)).Status, Is.EqualTo(200));
+        Assert.That((await Host.PostAsync($"/v2/s/{A}/Auth/login", new { account = AccountTestHost.Email(A1), password = AccountTestHost.Password })).Status, Is.EqualTo(403));
+        Assert.That((await Host.GetAsync("/v2/platform/schools", platform)).Status, Is.EqualTo(200));
         Assert.That((await Host.GetAsync($"/v2/s/{B}/Post", await TokenAsync(B, B1))).Status, Is.EqualTo(200));
     }
 }

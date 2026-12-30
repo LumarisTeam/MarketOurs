@@ -1,5 +1,4 @@
 using MarketOurs.Test.Integration.MultiSchoolM1;
-using StackExchange.Redis;
 
 namespace MarketOurs.Test.Integration.MultiSchoolM2;
 
@@ -32,27 +31,9 @@ public class MultiSchoolM2V13SessionTests(Provider provider) : AccountTestBase(p
         Assert.That((await RefreshAsync($"/v2/s/{A}/Auth/refresh", a.Refresh)).Status, Is.EqualTo(401), "other device");
         Assert.That((await RefreshAsync("/v2/account/refresh", a.Refresh, "Mobile")).Status, Is.EqualTo(401), "other kind");
         Assert.That((await RefreshAsync("/v2/platform/auth/refresh", a.Refresh, "Mobile")).Status, Is.EqualTo(401), "other kind");
-        // 上述拒绝不消耗令牌；旧入口对 xauat 会话使用同一轮换。
-        Assert.That((await RefreshAsync("/Auth/refresh", a.Refresh, "Mobile")).Status, Is.EqualTo(200));
-        var b = await Host.SchoolSessionAsync(B, B1);
-        Assert.That((await RefreshAsync("/Auth/refresh", b.Refresh)).Status, Is.EqualTo(401), "legacy route never refreshes school B");
-    }
-
-    [Test]
-    public async Task V13_LegacyRefreshToken_ExchangesOnceForAnXauatSessionOnly()
-    {
-        await using var redis = await ConnectionMultiplexer.ConnectAsync(TestAssemblySetup.RedisConnectionString!);
-        var db = redis.GetDatabase();
-        foreach (var (token, account) in new[] { ("old-a_Web", A1), ("old-b_Web", B1), ("old-nodevice", A1), ("old-left_Web", "legacy-xauat-u-left") })
-            await db.StringSetAsync("refresh_token:" + token, account, TimeSpan.FromMinutes(5));
-        Assert.That((await RefreshAsync("/Auth/refresh", "old-a_Web", "Mobile")).Status, Is.EqualTo(401), "device must match");
-        Assert.That((await RefreshAsync("/Auth/refresh", "old-nodevice")).Status, Is.EqualTo(401), "unbound tokens require a new login");
-        Assert.That((await RefreshAsync("/Auth/refresh", "old-b_Web")).Status, Is.EqualTo(403));
-        Assert.That((await RefreshAsync("/Auth/refresh", "old-left_Web")).Status, Is.EqualTo(403));
-        Assert.That((await RefreshAsync($"/v2/s/{A}/Auth/refresh", "old-a_Web")).Status, Is.EqualTo(401), "legacy tokens are not school sessions");
-        var results = await RaceAsync(Enumerable.Range(0, 5).Select(_ => (Func<Task<Reply>>)(() => RefreshAsync("/Auth/refresh", "old-a_Web"))).ToArray());
-        Assert.That(results.Select(r => r.Status).Order(), Is.EqualTo(new[] { 200, 401, 401, 401, 401 }));
-        Assert.That((await MeAsync(A, results.Single(r => r.Status == 200).Pair)).Str("schoolSlug"), Is.EqualTo(A));
+        // 旧入口已移除，不再换发或刷新任何会话。
+        Assert.That((await RefreshAsync("/Auth/refresh", a.Refresh, "Mobile")).Status, Is.EqualTo(404));
+        Assert.That((await RefreshAsync("/Auth/refresh", "old-a_Web")).Status, Is.EqualTo(404));
     }
 
     [Test]
@@ -66,9 +47,6 @@ public class MultiSchoolM2V13SessionTests(Provider provider) : AccountTestBase(p
         Assert.That((await Host.PostAsync($"/v2/s/{B}/Auth/logout", null, logout.Access)).Status, Is.EqualTo(200));
         await AssertDeadAsync(B, logout, "logout");
         Assert.That((await MeAsync(B, parallel)).Status, Is.EqualTo(200), "logout revokes one session only");
-        var legacy = (await Host.PostAsync("/Auth/login", new { account = AccountTestHost.Email(A1), password = AccountTestHost.Password })).Pair;
-        Assert.That((await Host.PostAsync("/Auth/logout", null, legacy.Access)).Status, Is.EqualTo(200));
-        await AssertDeadAsync(A, legacy, "legacy logout");
 
         // 校级冻结与恢复：旧会话都不复活。
         var member = $"/v2/s/{B}/admin/members/{B1Member}";
@@ -95,13 +73,14 @@ public class MultiSchoolM2V13SessionTests(Provider provider) : AccountTestBase(p
         Assert.That((await Host.PutAsync($"/v2/platform/accounts/{B1}/status", new { isActive = true, reason = "synthetic" }, platform)).Status, Is.EqualTo(200));
         await AssertDeadAsync(B, active, "re-enabled");
 
-        // 平台重置密码；旧入口修改密码。
+        // 平台重置密码撤销会话；登录态改密保留当前会话。
         active = await Host.SchoolSessionAsync(B, B1);
         Assert.That((await Host.PutAsync($"/v2/platform/accounts/{B1}/password", new { newPassword = "Reset-Pass-9", reason = "synthetic" }, platform)).Status, Is.EqualTo(200));
         await AssertDeadAsync(B, active, "reset");
         var a2 = await Host.SchoolSessionAsync(A, A2);
-        Assert.That((await Host.PutAsync("/User/password", new { oldPassword = AccountTestHost.Password, newPassword = "Changed-Pass-9" }, a2.Access)).Status, Is.EqualTo(200));
-        await AssertDeadAsync(A, a2, "changed");
+        Assert.That((await Host.PutAsync("/v2/account/password", new { oldPassword = AccountTestHost.Password, newPassword = "Changed-Pass-9" }, a2.Access)).Status, Is.EqualTo(200));
+        Assert.That((await MeAsync(A, a2)).Status, Is.EqualTo(200), "password change keeps the current session");
+        Assert.That((await Host.LoginAsync(A, A2)).Status, Is.EqualTo(401), "old password no longer works");
 
         // 平台角色撤销。
         await Host.Database.ExecuteAsync("UPDATE \"platform_roles\" SET \"RevokedAt\" = \"GrantedAt\"");

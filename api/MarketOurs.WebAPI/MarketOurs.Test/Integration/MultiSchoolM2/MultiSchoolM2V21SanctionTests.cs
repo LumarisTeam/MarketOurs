@@ -71,7 +71,6 @@ public class MultiSchoolM2V21SanctionTests(Provider provider) : AccountTestBase(
         Assert.That((await Host.GetAsync($"/v2/s/{A}/Auth/me", back.Tokens.Access)).Str("role"), Is.EqualTo("Member"));
         Assert.That((await Host.GetAsync($"/v2/s/{A}/admin/members", back.Tokens.Access)).Status, Is.EqualTo(403));
         Assert.That((await Host.GetAsync($"/v2/s/{A}/Post/pending", back.Tokens.Access)).Status, Is.EqualTo(403));
-        Assert.That((await Host.GetAsync("/Admin/overview", back.Tokens.Access)).Status, Is.EqualTo(403));
         Assert.That((await Host.GetAsync($"/v2/s/{A}/admin/members", admin.Access)).Status, Is.EqualTo(401), "tokens from before leaving never revive");
         Assert.That(await CountAsync($"\"school_members\" WHERE \"AccountId\" = '{AAdmin}'"), Is.EqualTo(1));
     }

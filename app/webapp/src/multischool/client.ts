@@ -210,7 +210,7 @@ export class ScopedClient {
     if (current.refresh !== stale.refresh) return current;
     let response: Response;
     try {
-      response = await this.deps.fetch(this.deps.baseUrl + this.refreshPath(current), {
+      response = await this.deps.fetch(this.deps.baseUrl + this.refreshPath(), {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
         body: JSON.stringify({ refreshToken: current.refresh, deviceType: "Web" }),
       });
@@ -220,7 +220,7 @@ export class ScopedClient {
 
     const data = await response.json().catch(() => null) as Envelope<{ accessToken?: string; refreshToken?: string }> | null;
     if (response.ok && data?.data?.accessToken && data.data.refreshToken)
-      return this.deps.sessions.update(this.scope, current.epoch, { access: data.data.accessToken, refresh: data.data.refreshToken, legacy: undefined });
+      return this.deps.sessions.update(this.scope, current.epoch, { access: data.data.accessToken, refresh: data.data.refreshToken });
     // 限流与服务故障不代表会话失效。
     if (response.status === 429 || response.status >= 500) throw this.toError(response, data);
     this.deps.sessions.clear(this.scope, current.epoch);
@@ -228,8 +228,7 @@ export class ScopedClient {
     return null;
   }
 
-  private refreshPath(session: StoredSession) {
-    if (session.legacy) return "/Auth/refresh";
+  private refreshPath() {
     return this.scope.kind === "school" ? `/v2/s/${this.scope.slug}/Auth/refresh` : this.scope.kind === "platform" ? "/v2/platform/auth/refresh" : "/v2/account/refresh";
   }
 

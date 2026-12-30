@@ -111,8 +111,9 @@ public sealed record SchoolMemberProfileDto(string Id, string Name, string Avata
 
 public sealed class SchoolProfileRequest
 {
-    [Required, MaxLength(128)] public string Name { get; set; } = "";
-    [Required(AllowEmptyStrings = true), MaxLength(1024)] public string Info { get; set; } = "";
+    /// <summary>为空时保留原昵称，支持局部更新。</summary>
+    [MaxLength(128)] public string? Name { get; set; }
+    [MaxLength(1024)] public string? Info { get; set; }
 
     /// <summary>附件 ID 或其 Url；为空保留，空字符串移除。</summary>
     [MaxLength(128)] public string? Avatar { get; set; }

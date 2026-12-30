@@ -86,8 +86,7 @@ test('V34 旧会话移入西建大并在首次刷新时换发，旧键与资料�
   t.sessions.migrateLegacy();
   assert.deepEqual(['accessToken', 'refreshToken', 'authUser'].map((k) => storage.getItem(k)), [null, null, null]);
   assert.equal((await t.call('GET', '/User/profile')).data.id, aliceMember.id);
-  assert.equal(api.log[0].path, '/Auth/refresh');
-  assert.equal(t.client.session.legacy, undefined);
+  assert.equal(api.log[0].path, '/v2/s/xauat/Auth/refresh');
   assert.equal(tab(school('beta'), storage).client.session, null, '旧会话不得出现在其他学校');
 });
 
@@ -195,7 +194,9 @@ test('V34 请求与响应按合同转换，未登记的旧路径被拒绝', asyn
   assert.equal(tree[0].repliedComments[0].content, '二');
   const page = (await t.call('GET', '/Post?PageIndex=1&PageSize=1')).data;
   assert.deepEqual([page.totalCount, page.pageIndex, page.hasNextPage], [1, 1, false]);
-  for (const path of ['/User/search', '/Admin/overview', '/Logs', '/IpBlacklist/stats', '/clean', '/User/push-token'])
+  await t.call('PUT', '/User/profile', { info: '保留简介' });
+  assert.equal((await t.call('PUT', '/User/profile', { name: '新昵称' })).data.info, '保留简介');
+  for (const path of ['/Auth/captcha-challenge', '/Auth/external-providers', '/Auth/verify-captcha', '/User/search', '/Admin/overview', '/Logs', '/IpBlacklist/stats', '/clean', '/User/push-token'])
     await assert.rejects(async () => t.call('GET', path), /不可用/);
   assert.ok(api.log.every((r) => r.path.startsWith('/v2/s/beta/')));
 });

@@ -1,3 +1,5 @@
+using MarketOurs.Data;
+using Microsoft.EntityFrameworkCore;
 using MarketOurs.DataAPI.Configs;
 using MarketOurs.DataAPI.Exceptions;
 using StackExchange.Redis;
@@ -101,7 +103,8 @@ public class LikeManager(
     ILockService lockService,
     ILogger<LikeManager> logger,
     ISchoolContextAccessor? school = null,
-    ISchoolOutbox? outbox = null) : ILikeManager
+    ISchoolOutbox? outbox = null,
+    IDbContextFactory<MarketContext>? factory = null) : ILikeManager
 {
     private SchoolKeys Keys => SchoolKeys.For(school);
 
@@ -442,8 +445,18 @@ public class LikeManager(
 
             if (_redis == null)
             {
-                await PersistAsync(new LikeMessage(target, action, targetId, userId, SchoolId));
-                return new LikeToggleResult(isLike, !isLike, 0, 0);
+                if (factory != null) return await ToggleInDatabaseAsync(factory, target, action, targetId, userId);
+
+                // 直接构造、仅注入仓储和队列时也按实际关系生成取消和互斥操作。
+                var primary = await primaryDbFetcher() ?? [];
+                var opposite = await oppositeDbFetcher() ?? [];
+                var added = !primary.Any(u => u.Id == userId);
+                var removed = opposite.Any(u => u.Id == userId);
+                if (removed) await PersistAsync(new LikeMessage(target, oppositeCancelAction, targetId, userId, SchoolId));
+                await PersistAsync(new LikeMessage(target, added ? action : cancelAction, targetId, userId, SchoolId));
+                var up = primary.Count + (added ? 1 : -1);
+                var down = opposite.Count - (removed ? 1 : 0);
+                return new LikeToggleResult(isLike && added, !isLike && added, isLike ? up : down, isLike ? down : up);
             }
 
             var db = _redis.GetDatabase();
@@ -500,27 +513,38 @@ public class LikeManager(
                 DislikeCount: dislikeCount
             );
         }
-        catch (Exception ex) when (ex is not CustomException)
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
         {
-            // Redis 操作失败时，记录日志并回退到仅 DB 模式
-            // 注意：不再盲目入队 action，避免在 toggle-off 路径中产生重复点赞
-            logger.LogWarning(ex, "Redis error toggling {Action} for {Target} {TargetId}, falling back to DB-only", action, target, targetId);
-
-            // DB 层的 SetLikesAsync/DeleteLikesAsync 有幂等性保护，所以仅入队原始 action 是安全的
-            // 如果 Redis 全部不可用，依赖 DB 层做去重
-            await PersistAsync(new LikeMessage(target, action, targetId, userId, SchoolId));
-
-            return new LikeToggleResult(
-                IsLiked: action == ActionType.Like,
-                IsDisliked: action == ActionType.Dislike,
-                LikeCount: 0,
-                DislikeCount: 0
-            );
+            // Lua 超时时操作可能已经完成，不重放一次切换。
+            throw new BusinessException(ErrorCode.CacheUnavailable, "互动服务暂时不可用", 503, null, ex);
         }
         finally
         {
             await lockService.ReleaseAsync(lockKey, lockValue);
         }
+    }
+
+    private static async Task<LikeToggleResult> ToggleInDatabaseAsync(IDbContextFactory<MarketContext> factory,
+        TargetType target, ActionType action, string id, string memberId)
+    {
+        await using var context = await factory.CreateDbContextAsync();
+        await using var write = await context.BeginGuardedWriteAsync();
+        var post = target == TargetType.Post;
+        var posts = context.Posts.Where(p => p.Id == id);
+        var comments = context.Commits.Where(c => c.Id == id);
+        // SQLite 写事务已串行。PostgreSQL 在读取关系前锁住本校目标行。
+        if (context.Database.IsNpgsql())
+        {
+            if (post) await posts.ExecuteUpdateAsync(s => s.SetProperty(p => p.Likes, p => p.Likes));
+            else await comments.ExecuteUpdateAsync(s => s.SetProperty(c => c.Likes, c => c.Likes));
+        }
+        var (like, dislike) = await ReactionWriter.ApplyAsync(context, post, id, memberId, action, true, default);
+        await context.SaveChangesAsync();
+        var counts = post
+            ? await posts.Select(p => new { p.Likes, p.Dislikes }).SingleAsync()
+            : await comments.Select(c => new { c.Likes, c.Dislikes }).SingleAsync();
+        await write!.CommitAsync();
+        return new LikeToggleResult(like, dislike, counts.Likes, counts.Dislikes);
     }
 
     /// <summary>有持久事件时与请求身份同事务保存，进程重启不丢失；否则沿用进程内队列。</summary>

@@ -104,6 +104,12 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
                 maxLength: DtoLimits.userPasswordMax,
                 textInputAction: TextInputAction.next,
                 validator: (value) {
+                  if (value != null &&
+                      value.isNotEmpty &&
+                      !RegExp(r'^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{6,}$')
+                          .hasMatch(value)) {
+                    return l10n.authPasswordRequirement;
+                  }
                   return passwordLengthValidator(
                     value,
                     emptyMessage: l10n.enterNewPassword,

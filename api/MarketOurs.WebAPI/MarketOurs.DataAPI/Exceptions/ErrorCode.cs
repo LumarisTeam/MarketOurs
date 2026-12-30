@@ -18,7 +18,7 @@ public static class ErrorCode
     public const int ParameterFormatError = 1001;
     /// <summary>请求参数超出范围</summary>
     public const int ParameterOutOfRange = 1002;
-    /// <summary>请求参数验证失败（FluentValidation）</summary>
+    /// <summary>请求参数验证失败</summary>
     public const int ParameterValidationFailed = 1003;
     /// <summary>请求体缺失</summary>
     public const int RequestBodyMissing = 1004;

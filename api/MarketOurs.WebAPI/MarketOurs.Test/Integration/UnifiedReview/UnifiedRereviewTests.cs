@@ -57,13 +57,6 @@ public class UnifiedRereviewR01UnverifiedHistoryTests(Provider provider) : Rollo
         return await Host.PostAsync("/v2/s/xauat/Auth/login-by-code", new { flowId = sent.Str("flowId"), account, code = Host.Delivery.LastCode(account) });
     }
 
-    private async Task<Reply> LegacyCodeAsync(string account)
-    {
-        await ClearThrottleAsync();
-        Assert.That((await Host.PostAsync("/Auth/send-login-code", new { account, captchaToken = Captcha })).Status, Is.EqualTo(200));
-        return await Host.PostAsync("/Auth/login-by-code", new { account, code = Host.Delivery.LastCode(account) });
-    }
-
     private async Task<Reply> OAuthAsync(Dictionary<string, string> user)
     {
         Host.Provider.User = user;
@@ -89,8 +82,6 @@ public class UnifiedRereviewR01UnverifiedHistoryTests(Provider provider) : Rollo
         var results = new List<(string Name, Reply Reply)>();
         foreach (var contact in new[] { Mail, Phone })
         {
-            results.Add(("legacy code " + contact, await LegacyCodeAsync(contact)));
-            results.Add(("legacy register " + contact, await Host.PostAsync("/Auth/register", new { account = contact, password = Claimed, name = "n" })));
             results.Add(("v2 code " + contact, await CodeAsync(contact)));
             await ClearThrottleAsync();
             var started = await Host.PostAsync("/v2/s/xauat/Auth/register", new { account = contact, password = Claimed, name = "n", captchaToken = Captcha });
@@ -111,15 +102,15 @@ public class UnifiedRereviewR01UnverifiedHistoryTests(Provider provider) : Rollo
         foreach (var (contact, member) in new[] { (Mail, "h-mail"), (Phone, "h-phone") })
         {
             Assert.That((await SignInAsync(contact)).Str("memberId"), Is.EqualTo(member));
-            Assert.That((await SignInAsync(contact, path: "/Auth/login")).Status, Is.EqualTo(200));
+            Assert.That((await SignInAsync(contact, path: "/Auth/login")).Status, Is.EqualTo(404), "legacy login route is removed");
         }
 
-        // 旧入口三步注册在预注册之后才出现未验证账号时，最后一步同样拒绝。
-        var late = await Host.PostAsync("/Auth/register", new { account = "late@campus.localhost", password = Claimed, name = "late" });
-        var regToken = late.Json!["data"]!.GetValue<string>();
-        await Host.PostAsync("/Auth/send-registration-code", new { regToken, captchaToken = Captcha });
+        // 注册流程开始后才出现未验证账号时，验证步骤同样拒绝。
+        await ClearThrottleAsync();
+        var late = await Host.PostAsync("/v2/s/xauat/Auth/register", new { account = "late@campus.localhost", password = Claimed, name = "late", captchaToken = Captcha });
+        Assert.That(late.Status, Is.EqualTo(200), late.Text);
         await Host.Database.ExecuteAsync("UPDATE \"users\" SET \"Email\" = 'late@campus.localhost' WHERE \"id\" = 'h-ticket'");
-        Assert.That((await Host.PostAsync("/Auth/verify-registration", new { registrationToken = regToken, code = Host.Delivery.LastCode("late@campus.localhost") })).Status, Is.EqualTo(409));
+        Assert.That((await Host.PostAsync("/v2/s/xauat/Auth/register/verify", new { flowId = late.Str("flowId"), account = "late@campus.localhost", code = Host.Delivery.LastCode("late@campus.localhost") })).Status, Is.EqualTo(409));
     }
 
     [Test]
@@ -144,34 +135,37 @@ public class UnifiedRereviewR01UnverifiedHistoryTests(Provider provider) : Rollo
         Assert.That(await CountAsync("\"device_bindings\" WHERE \"AccountId\" = 'h-mail'"), Is.Zero);
         Assert.That(await CountAsync("\"audit_events\" WHERE \"Action\" = 'account.claim-contact' AND \"TargetId\" = 'h-mail'"), Is.EqualTo(1));
 
-        foreach (var path in new[] { "/Auth/login", "/v2/s/xauat/Auth/login", "/v2/account/login" })
+        foreach (var path in new[] { "/v2/s/xauat/Auth/login", "/v2/account/login" })
             Assert.That((await SignInAsync(Mail, path: path)).Status, Is.EqualTo(401), "the old password is dead: " + path);
+        Assert.That((await SignInAsync(Mail, path: "/Auth/login")).Status, Is.EqualTo(404), "legacy login route is removed");
         Assert.That((await Host.GetAsync($"/v2/s/{A}/Auth/me", old.Access)).Status, Is.EqualTo(401));
         Assert.That((await Host.PostAsync($"/v2/s/{A}/Auth/refresh", new { refreshToken = old.Refresh, deviceType = "Web" })).Status, Is.EqualTo(401));
-        Assert.That((await Host.PostAsync("/Auth/refresh", new { refreshToken = "pre-upgrade_Web", deviceType = "Web" })).Status, Is.EqualTo(401), "a pre-upgrade refresh token");
+        Assert.That((await Host.PostAsync("/Auth/refresh", new { refreshToken = "pre-upgrade_Web", deviceType = "Web" })).Status, Is.EqualTo(404), "legacy refresh route is removed");
         Assert.That((await OAuthAsync(new() { ["id"] = "ours-history" })).Str("status"), Is.EqualTo("EnrollmentRequired"), "the earlier third-party identity no longer opens the account");
 
         Assert.That((await SignInAsync(Mail, Claimed)).Str("memberId"), Is.EqualTo("h-mail"));
-        Assert.That((await SignInAsync(Mail, Claimed, "/Auth/login")).Status, Is.EqualTo(200));
+        Assert.That((await SignInAsync(Mail, Claimed, "/Auth/login")).Status, Is.EqualTo(404));
         Assert.That((await CodeAsync(Mail)).Str("memberId"), Is.EqualTo("h-mail"));
-        Assert.That((await LegacyCodeAsync(Mail)).Status, Is.EqualTo(200));
+        Assert.That((await Host.PostAsync("/Auth/send-login-code", new { account = Mail, captchaToken = Captcha })).Status, Is.EqualTo(404), "legacy login code route is removed");
 
-        // 旧找回入口执行同一认领。
+        // 找回入口执行同一认领。
         var phone = (await SignInAsync(Phone)).Tokens;
         await ClearThrottleAsync();
-        Assert.That((await Host.PostAsync("/Auth/forgot-password", new { account = Phone, captchaToken = Captcha })).Status, Is.EqualTo(200));
+        var forgot = await Host.PostAsync("/v2/account/password/forgot", new { account = Phone, captchaToken = Captcha });
+        Assert.That(forgot.Status, Is.EqualTo(200), forgot.Text);
+        var resetCode = Host.Delivery.LastCode(Phone);
         // 旧密码的登录与认领同时到达：先后不论，认领之后旧密码得到的会话全部无效。
-        var paths = new[] { "/Auth/login", "/v2/s/xauat/Auth/login", "/v2/account/login" };
-        var race = await RaceAsync(Enumerable.Range(0, 9).Select(i => (Func<Task<Reply>>)(async () =>
+        var paths = new[] { "/v2/s/xauat/Auth/login", "/v2/account/login" };
+        var race = await RaceAsync(Enumerable.Range(0, 8).Select(i => (Func<Task<Reply>>)(async () =>
         {
             await Task.Delay(i * 15);
-            return await SignInAsync(Phone, path: paths[i % 3]);
-        })).Append(() => Host.PostAsync("/Auth/reset-password", new { account = Phone, token = Host.Delivery.LastCode(Phone), newPassword = Claimed })).ToArray());
+            return await SignInAsync(Phone, path: paths[i % 2]);
+        })).Append(() => Host.PostAsync("/v2/account/password/reset", new { flowId = forgot.Str("flowId"), account = Phone, code = resetCode, newPassword = Claimed })).ToArray());
         Assert.That(race[^1].Status, Is.EqualTo(200), race[^1].Text);
         foreach (var (reply, i) in race[..^1].Select((r, i) => (r, i)).Where(x => x.r.Status == 200))
         {
-            var access = i % 3 == 1 ? reply.Tokens.Access : reply.Pair.Access;
-            Assert.That((await Host.GetAsync(i % 3 == 2 ? "/v2/account" : $"/v2/s/{A}/Auth/me", access)).Status, Is.EqualTo(401), "a session of the old password survived");
+            var access = i % 2 == 0 ? reply.Tokens.Access : reply.Pair.Access;
+            Assert.That((await Host.GetAsync(i % 2 == 1 ? "/v2/account" : $"/v2/s/{A}/Auth/me", access)).Status, Is.EqualTo(401), "a session of the old password survived");
         }
 
         var issuer = Assert.ThrowsAsync<MarketOurs.DataAPI.Exceptions.AuthException>(async () =>
@@ -195,8 +189,9 @@ public class UnifiedRereviewR01UnverifiedHistoryTests(Provider provider) : Rollo
             Assert.That(refused.Status, Is.EqualTo(409), contact + refused.Text);
             Assert.That((await CodeAsync(contact)).Status, Is.EqualTo(409), contact);
             await ClearThrottleAsync();
-            Assert.That((await Host.PostAsync("/Auth/forgot-password", new { account = contact, captchaToken = Captcha })).Status, Is.EqualTo(200), "nothing is disclosed before proof");
-            Assert.That((await Host.PostAsync("/Auth/reset-password", new { account = contact, token = Host.Delivery.LastCode(contact), newPassword = Claimed })).Status, Is.EqualTo(409), contact);
+            var fuzzy = await Host.PostAsync("/v2/account/password/forgot", new { account = contact, captchaToken = Captcha });
+            Assert.That(fuzzy.Status, Is.EqualTo(200), "nothing is disclosed before proof");
+            Assert.That((await Host.PostAsync("/v2/account/password/reset", new { flowId = fuzzy.Str("flowId"), account = contact, code = Host.Delivery.LastCode(contact), newPassword = Claimed })).Status, Is.EqualTo(409), contact);
         }
 
         // 其他账号验证同一地址，不能挤掉未验证的历史持有人。
@@ -241,198 +236,6 @@ public class UnifiedRereviewR01UnverifiedHistoryTests(Provider provider) : Rollo
         foreach (var (name, count) in new[] { ("accounts-email-unverified", 6), ("accounts-phone-unverified", 4), ("contacts-unverified-ambiguous", 1) })
             Assert.That(report, Does.Match($"\"{name}\":\\s*{count}\\b"), name + report[..Math.Min(report.Length, 200)]);
         Assert.That(report, Does.Not.Contain("campus.localhost"), "only counts are reported");
-    }
-}
-
-[TestFixture(Provider.Sqlite)]
-[TestFixture(Provider.Postgres)]
-[Category("Integration")]
-public class UnifiedRereviewR02LegacyCodeTests(Provider provider) : UnifiedReviewBase(provider)
-{
-    private static string Wrong(string code, int offset) => (100000 + (int.Parse(code) - 100000 + offset) % 900000).ToString();
-
-    private async Task<string> StartAsync(string channel)
-    {
-        await Host.Database.ExecuteAsync($"UPDATE \"users\" SET \"Phone\" = '13900001234', \"IsEmailVerified\" = (1 = 0), \"IsPhoneVerified\" = (1 = 0) WHERE \"id\" = '{A1}'");
-        return await TokenAsync(A, A1);
-    }
-
-    private static string Contact(string channel) => channel == "email" ? AccountTestHost.Email(A1) : "13900001234";
-    private Task<Reply> SendAsync(string channel, string token) => Host.PostAsync($"/Auth/send-{channel}-code", null, token);
-
-    private async Task<string> CodeAsync(string channel, string token)
-    {
-        await ClearThrottleAsync();
-        var sent = await SendAsync(channel, token);
-        Assert.That(sent.Status, Is.EqualTo(200), sent.Text);
-        return Host.Delivery.LastCode(Contact(channel));
-    }
-
-    /// <summary>手机没有单独的登录校验地址：旧客户端带会话调用 verify-phone。</summary>
-    private Task<Reply> VerifyAsync(string channel, string code, string? token) => channel == "email"
-        ? token == null ? Host.GetAsync("/Auth/verify-email?token=x&code=" + code) : Host.PostAsync("/Auth/verify-email-code", new { code }, token)
-        : Host.PostAsync("/Auth/verify-phone?token=x&code=" + code, null, token);
-
-    private Task<long> VerifiedAsync(string channel) => CountAsync($"\"users\" WHERE \"id\" = '{A1}' AND \"{(channel == "email" ? "IsEmailVerified" : "IsPhoneVerified")}\"");
-
-    [TestCase("email")]
-    [TestCase("phone")]
-    public async Task R02_OnlyTheLatestCodeWorks_AndSendingIsLimited(string channel)
-    {
-        var token = await StartAsync(channel);
-        var first = await CodeAsync(channel, token);
-        var mails = Host.Delivery.Sent.Count;
-        Assert.That((await SendAsync(channel, token)).Status, Is.EqualTo(429));
-        Assert.That(Host.Delivery.Sent, Has.Count.EqualTo(mails));
-        var second = await CodeAsync(channel, token);
-        foreach (var caller in new[] { token, null })
-            Assert.That((await VerifyAsync(channel, first, caller)).Status, Is.EqualTo(401), "a superseded code");
-        Assert.That((await VerifyAsync(channel, second, token)).Status, Is.EqualTo(200));
-        Assert.That(await VerifiedAsync(channel), Is.EqualTo(1));
-        foreach (var caller in new[] { token, null }) Assert.That((await VerifyAsync(channel, second, caller)).Status, Is.EqualTo(401), "one-time");
-    }
-
-    [Test]
-    public async Task R02_FiveWrongGuesses_VoidTheCode_ForSessionsAndAnonymousLinks([Values("email", "phone")] string channel, [Values] bool anonymous)
-    {
-        var token = await StartAsync(channel);
-        var caller = anonymous ? null : token;
-        var code = await CodeAsync(channel, token);
-        for (var i = 1; i <= 5; i++) Assert.That((await VerifyAsync(channel, Wrong(code, i), caller)).Status, Is.EqualTo(401));
-        Assert.That((await VerifyAsync(channel, code, caller)).Status, Is.EqualTo(401));
-        Assert.That(await VerifiedAsync(channel), Is.Zero);
-        code = await CodeAsync(channel, token);
-        for (var i = 1; i <= 4; i++) await VerifyAsync(channel, Wrong(code, i), caller);
-        Assert.That((await VerifyAsync(channel, code, caller)).Status, Is.EqualTo(200), "a fresh code tolerates four mistakes");
-    }
-
-    [Test]
-    public async Task R02_CodesAreBoundToAccountAndContact_AndConsumedOnceUnderConcurrency([Values("email", "phone")] string channel)
-    {
-        var token = await StartAsync(channel);
-        var code = await CodeAsync(channel, token);
-        Assert.That((await VerifyAsync(channel, code, await TokenAsync(A, A2))).Status, Is.EqualTo(401), "another account");
-        await Host.Database.ExecuteAsync($"UPDATE \"users\" SET \"Email\" = 'changed@synthetic.invalid', \"Phone\" = '13900009999' WHERE \"id\" = '{A1}'");
-        foreach (var caller in new[] { token, null }) Assert.That((await VerifyAsync(channel, code, caller)).Status, Is.EqualTo(401), "the contact changed");
-        Assert.That(await VerifiedAsync(channel), Is.Zero);
-        await Host.Database.ExecuteAsync($"UPDATE \"users\" SET \"Email\" = '{AccountTestHost.Email(A1)}', \"Phone\" = '13900001234' WHERE \"id\" = '{A1}'");
-        code = await CodeAsync(channel, token);
-        var race = await RaceAsync(() => VerifyAsync(channel, code, token), () => VerifyAsync(channel, code, null), () => VerifyAsync(channel, code, token));
-        Assert.That(race.Select(r => r.Status).Order(), Is.EqualTo(new[] { 200, 401, 401 }), string.Join("\n", race.Select(r => r.Text)));
-        Assert.That(await VerifiedAsync(channel), Is.EqualTo(1));
-    }
-
-    [Test]
-    public async Task R02_LegacyResetAndLoginCodes_AreLimitedToo()
-    {
-        var account = AccountTestHost.Email(A1);
-        Task<Reply> Forgot() => Host.PostAsync("/Auth/forgot-password", new { account, captchaToken = Captcha });
-        Task<Reply> Reset(string token, string? contact) => Host.PostAsync("/Auth/reset-password", new { account = contact, token, newPassword = "another-pass-1" });
-        foreach (var contact in new[] { account, null })
-        {
-            await ClearThrottleAsync();
-            Assert.That((await Forgot()).Status, Is.EqualTo(200));
-            var first = Host.Delivery.LastCode(account);
-            await Forgot();
-            var code = Host.Delivery.LastCode(account);
-            Assert.That((await Reset(first, contact)).Status, Is.EqualTo(401), "superseded");
-            for (var i = 1; i <= 4; i++) Assert.That((await Reset(Wrong(code, i), contact)).Status, Is.EqualTo(401));
-            Assert.That((await Reset(code, contact)).Status, Is.EqualTo(401), "five wrong guesses");
-        }
-
-        var statuses = new List<int>();
-        for (var i = 0; i < 8; i++) statuses.Add((await Forgot()).Status);
-        Assert.That(statuses, Does.Contain(429));
-        Assert.That((await LoginRawAsync("/Auth/login", account)).Status, Is.EqualTo(200), "the password never changed");
-
-        await ClearThrottleAsync();
-        await Host.PostAsync("/Auth/send-login-code", new { account, captchaToken = Captcha });
-        var login = Host.Delivery.LastCode(account);
-        for (var i = 1; i <= 5; i++) Assert.That((await Host.PostAsync("/Auth/login-by-code", new { account, code = Wrong(login, i) })).Status, Is.EqualTo(401));
-        Assert.That((await Host.PostAsync("/Auth/login-by-code", new { account, code = login })).Status, Is.EqualTo(401));
-
-        var registered = await Host.PostAsync("/Auth/register", new { account = "fresh@synthetic.invalid", password = AccountTestHost.Password, name = "fresh" });
-        var regToken = registered.Json!["data"]!.GetValue<string>();
-        await Host.PostAsync("/Auth/send-registration-code", new { regToken, captchaToken = Captcha });
-        var registration = Host.Delivery.LastCode("fresh@synthetic.invalid");
-        for (var i = 1; i <= 5; i++) Assert.That((await Host.PostAsync("/Auth/verify-registration", new { registrationToken = regToken, code = Wrong(registration, i) })).Status, Is.EqualTo(401));
-        Assert.That((await Host.PostAsync("/Auth/verify-registration", new { registrationToken = regToken, code = registration })).Status, Is.EqualTo(401));
-    }
-}
-
-[TestFixture(Provider.Sqlite)]
-[TestFixture(Provider.Postgres)]
-[Category("Integration")]
-public class UnifiedRereviewR03LegacyResetTests(Provider provider) : UnifiedReviewBase(provider)
-{
-    [Test]
-    public async Task R03_LegacyReset_AcceptsEverySpellingOfTheSameAddress_AndNoOther()
-    {
-        const string account = "Foo@Example.invalid";
-        var registered = await Host.PostAsync("/Auth/register", new { account, password = AccountTestHost.Password, name = "Foo" });
-        var regToken = registered.Json!["data"]!.GetValue<string>();
-        await Host.PostAsync("/Auth/send-registration-code", new { regToken, captchaToken = Captcha });
-        Assert.That((await Host.PostAsync("/Auth/verify-registration", new { registrationToken = regToken, code = Host.Delivery.LastCode(account) })).Status, Is.EqualTo(200));
-        await Host.Database.ExecuteAsync($"UPDATE \"users\" SET \"Email\" = 'Old.User@Synthetic.invalid' WHERE \"id\" = '{A1}'");
-
-        var n = 0;
-        foreach (var address in new[] { account, "Old.User@Synthetic.invalid" })
-            foreach (var spelling in new[] { address, address.ToLowerInvariant(), address.ToUpperInvariant() })
-            {
-                await ClearThrottleAsync();
-                var secret = $"spelling-{++n}";
-                Assert.That((await Host.PostAsync("/Auth/forgot-password", new { account = spelling, captchaToken = Captcha })).Status, Is.EqualTo(200));
-                var token = Host.Delivery.LastCode(spelling);
-                Assert.That((await Host.PostAsync("/Auth/reset-password", new { account = AccountTestHost.Email(A2), token, newPassword = secret })).Status, Is.EqualTo(401), "another account");
-                var reset = await Host.PostAsync("/Auth/reset-password", new { account = spelling, token, newPassword = secret });
-                Assert.That(reset.Status, Is.EqualTo(200), spelling + reset.Text);
-                foreach (var login in new[] { address, address.ToLowerInvariant() })
-                    Assert.That((await Host.PostAsync("/Auth/login", new { account = login, password = secret })).Status, Is.EqualTo(200), login);
-            }
-
-        Assert.That((await LoginRawAsync("/Auth/login", AccountTestHost.Email(A2))).Status, Is.EqualTo(200));
-    }
-}
-
-[TestFixture(Provider.Sqlite)]
-[TestFixture(Provider.Postgres)]
-[Category("Integration")]
-public class UnifiedRereviewR04LegacyCreationTests(Provider provider) : UnifiedReviewBase(provider)
-{
-    private Task<Reply> CreateAsync(string? token, string account, string role, string? reason) =>
-        Host.PostAsync("/User" + (reason == null ? "" : "?reason=" + reason), new { account, password = AccountTestHost.Password, name = account.Split('@')[0], role }, token);
-
-    [Test]
-    public async Task R04_PlatformCreation_IsAuditedWithItsRole_InTheSameTransaction()
-    {
-        var platform = await Host.PlatformAsync();
-        var before = await IdentitySnapshotAsync();
-        foreach (var token in new[] { await TokenAsync(A, AAdmin), await TokenAsync(A, AMod), await TokenAsync(B, BAdmin) })
-            Assert.That((await CreateAsync(token, "denied@synthetic.invalid", "Admin", "x")).Status, Is.AnyOf(401, 403));
-        Assert.That((await CreateAsync(null, "denied@synthetic.invalid", "User", "x")).Status, Is.EqualTo(401));
-        Assert.That((await CreateAsync(platform, "noreason@synthetic.invalid", "Admin", null)).Status, Is.EqualTo(400), "granting a school administrator needs a reason");
-        Assert.That((await CreateAsync(platform, AccountTestHost.Email(B1).ToUpperInvariant(), "User", "x")).Status, Is.EqualTo(409), "taken in another school");
-
-        await Host.Database.ExecuteAsync("ALTER TABLE \"audit_events\" RENAME TO \"audit_events_away\"");
-        foreach (var role in new[] { "User", "Admin" })
-            Assert.That((await CreateAsync(platform, $"lost-{role}@synthetic.invalid", role, "x")).Status, Is.GreaterThanOrEqualTo(400));
-        await Host.Database.ExecuteAsync("ALTER TABLE \"audit_events_away\" RENAME TO \"audit_events\"");
-        Assert.That(await IdentitySnapshotAsync(), Is.EqualTo(before), "neither accounts nor members survive a failed audit");
-
-        foreach (var (name, role, memberRole) in new[] { ("ordinary", "User", "Member"), ("manager", "Admin", "SchoolAdmin") })
-        {
-            var created = await CreateAsync(platform, name + "@Synthetic.invalid", role, "approved-" + name);
-            Assert.That(created.Status, Is.EqualTo(200), created.Text);
-            var id = created.Str("id")!;
-            Assert.That(await Host.Database.QueryAsync($"SELECT \"Role\", \"SchoolId\" FROM \"school_members\" WHERE \"AccountId\" = '{id}'"), Is.EqualTo(new[] { $"{memberRole} | {AId}" }));
-            Assert.That(await Host.Database.QueryAsync($"SELECT \"ActorAccountId\", \"SchoolId\", \"AfterState\", \"Reason\", \"Result\" FROM \"audit_events\" WHERE \"Action\" = 'account.create' AND \"TargetId\" = '{id}'"),
-                Is.EqualTo(new[] { $"{PlatformAccount} | {AId} | {memberRole} | approved-{name} | Succeeded" }));
-            Assert.That((await LoginRawAsync($"/v2/s/{A}/Auth/login", name + "@synthetic.invalid")).Str("status"), Is.EqualTo("Authenticated"));
-        }
-
-        Assert.That(await CountAsync("\"platform_roles\""), Is.EqualTo(1), "no platform permission is granted");
-        var race = await RaceAsync(() => CreateAsync(platform, "race@synthetic.invalid", "User", "a"), () => CreateAsync(platform, "RACE@synthetic.invalid", "User", "b"));
-        Assert.That(race.Select(r => r.Status).Order(), Is.EqualTo(new[] { 200, 409 }), string.Join("\n", race.Select(r => r.Text)));
     }
 }
 
@@ -507,15 +310,11 @@ public class UnifiedRereviewR05BindingTests(Provider provider) : UnifiedReviewBa
     }
 
     [Test]
-    public async Task R05_LegacyEntrance_UsesTheSameConfirmation()
+    public async Task R05_LegacyBindingEntrance_IsRemoved()
     {
         var a1 = await TokenAsync(A, A1);
-        Host.Provider.User = new() { ["id"] = "legacy" };
-        var start = $"/Auth/external-login?provider=Ours&purpose=bind&returnUrl={Uri.EscapeDataString(Done)}";
-        Assert.That((await Host.OAuthAsync(start, a1)).Location.ToString(), Does.StartWith("status:400"), "clients without a verifier must upgrade");
-        var query = HttpUtility.ParseQueryString((await Host.OAuthAsync(start + "&codeChallenge=" + Challenge, a1)).Location.Query);
+        var start = $"/Auth/external-login?provider=Ours&purpose=bind&returnUrl={Uri.EscapeDataString(Done)}&codeChallenge={Challenge}";
+        Assert.That((await Host.GetAsync(start)).Status, Is.EqualTo(404));
         Assert.That(await BoundAsync("legacy"), Is.Zero);
-        Assert.That((await ConfirmAsync(a1, query["bindCode"], Verifier)).Status, Is.EqualTo(200));
-        Assert.That(await BoundAsync("legacy"), Is.EqualTo(1));
     }
 }

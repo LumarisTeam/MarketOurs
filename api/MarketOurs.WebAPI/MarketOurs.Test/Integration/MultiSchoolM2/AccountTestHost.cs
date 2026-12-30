@@ -291,7 +291,7 @@ public sealed class AccountTestHost : IAsyncDisposable
                 };
             });
         services.AddAuthorization();
-        services.AddControllers().AddApplicationPart(typeof(PostController).Assembly);
+        services.AddControllers().AddApplicationPart(typeof(SchoolsController).Assembly);
         configure?.Invoke(services);
 
         var app = builder.Build();

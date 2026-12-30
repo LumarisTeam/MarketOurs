@@ -19,6 +19,9 @@ public interface IAccountStore
     /// <summary>重置密码并撤销该账号的全部会话。不改变学校绑定、角色或账号启停状态。</summary>
     Task ResetPasswordAsync(string accountId, string passwordHash, string reason, string? actorAccountId, string? requestId, CancellationToken ct = default);
 
+    /// <summary>登录态修改密码：核对代次并撤销旧凭据。</summary>
+    Task ChangePasswordAsync(string accountId, int expectedVersion, string newPasswordHash, string? requestId, CancellationToken ct = default);
+
     /// <summary>显式绑定：身份已属于其他账号时拒绝，不做任何合并。</summary>
     Task BindIdentityAsync(string accountId, string ns, string subject, string? requestId, CancellationToken ct = default);
 
@@ -199,6 +202,15 @@ public sealed class AccountStore(MarketContextPool pool) : IAccountStore
         {
             if (actorAccountId != null) await RequirePlatformAsync(context, actorAccountId, ct);
             account.Password = passwordHash;
+            SchoolMembershipStore.RevokeAccount(account);
+        }, ct);
+
+    public Task ChangePasswordAsync(string accountId, int expectedVersion, string newPasswordHash, string? requestId, CancellationToken ct = default) =>
+        ChangeAsync(accountId, "account.change-password", accountId, null, requestId, async (context, account) =>
+        {
+            if (!account.IsActive) throw Fail(SchoolFailure.AccountDisabled, "账号已被停用");
+            if (account.SessionVersion != expectedVersion) throw Fail(SchoolFailure.PreconditionFailed, "账号凭据已变更，请重新登录");
+            account.Password = newPasswordHash;
             SchoolMembershipStore.RevokeAccount(account);
         }, ct);
 

@@ -80,6 +80,29 @@ class SchoolService {
             as Map<String, dynamic>,
       );
 
+  /// 向新的联系方式发送验证码，返回流程标识。
+  Future<String> sendContactCode(String contact, {String? accountToken}) async =>
+      (await _send(
+            'POST',
+            '/v2/account/contact/send-code',
+            accountToken: accountToken,
+            data: {'contact': contact},
+          )
+          as Map<String, dynamic>)['flowId']
+          as String;
+
+  Future<void> changeContact({
+    required String flowId,
+    required String contact,
+    required String code,
+    String? accountToken,
+  }) => _send(
+    'POST',
+    '/v2/account/contact',
+    accountToken: accountToken,
+    data: {'flowId': flowId, 'contact': contact, 'code': code},
+  );
+
   Future<List<TransferRequest>> transfers({String? accountToken}) async {
     final data = await _send(
       'GET',

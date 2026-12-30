@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Authentication;
 
 namespace MarketOurs.WebAPI.Schools;
 
-/// <summary>新旧第三方登录入口共用的校验。</summary>
+/// <summary>第三方登录和绑定入口共用的校验。</summary>
 public static class ExternalAuthFlow
 {
     public const string CookieScheme = "OAuth2";
@@ -14,10 +14,10 @@ public static class ExternalAuthFlow
     public const string ProviderItem = "mo_provider";
     private const string CallbackPath = "/v2/auth/external-callback";
 
-    public static async Task<string> RequireSchemeAsync(IAuthenticationSchemeProvider schemes, string provider)
+    public static async Task<string> RequireSchemeAsync(IAuthenticationSchemeProvider schemes, string provider, ExternalOAuthConfig? oauth = null)
     {
         var name = ExternalAuthProviders.Normalize(provider);
-        var scheme = name == null ? null : (await schemes.GetAllSchemesAsync()).FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+        var scheme = name == null || oauth?.IsEnabled(name) == false ? null : (await schemes.GetAllSchemesAsync()).FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
         return scheme?.Name ?? throw new BusinessException(ErrorCode.OAuthProviderNotSupported, "当前未启用该第三方登录", 400, null);
     }
 

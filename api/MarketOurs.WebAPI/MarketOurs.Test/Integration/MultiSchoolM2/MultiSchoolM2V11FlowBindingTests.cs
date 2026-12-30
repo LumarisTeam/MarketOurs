@@ -84,10 +84,8 @@ public class MultiSchoolM2V11FlowBindingTests(Provider provider) : AccountTestBa
             var done = await Host.OAuthAsync($"/v2/s/{A}/Auth/external-login?provider=Ours&codeChallenge={Challenge}&returnUrl={Done}");
             var exchanged = await Host.PostAsync($"/v2/s/{A}/Auth/exchange", new { code = HttpUtility.ParseQueryString(done.Location.Query)["authCode"], codeVerifier = Verifier });
             Assert.That((exchanged.Status, exchanged.HasSession), Is.EqualTo((409, false)), exchanged.Text);
-            var legacy = await Host.OAuthAsync($"/Auth/external-login?provider=Ours&codeChallenge={Challenge}&returnUrl={Done}");
-            Assert.That(legacy.Location.Query, Does.Not.Contain("accessToken"));
-            var legacyResult = await Host.PostAsync($"/v2/s/{A}/Auth/exchange", new { code = HttpUtility.ParseQueryString(legacy.Location.Query)["authCode"], codeVerifier = Verifier });
-            Assert.That((legacyResult.Status, legacyResult.HasSession), Is.EqualTo((409, false)), legacyResult.Text);
+            Assert.That((await Host.GetAsync($"/Auth/external-login?provider=Ours&codeChallenge={Challenge}&returnUrl={Done}")).Status,
+                Is.EqualTo(404), "legacy login route is removed");
         }
 
         Assert.That(await IdentitySnapshotAsync(), Is.EqualTo(before));
@@ -107,7 +105,7 @@ public class MultiSchoolM2V11FlowBindingTests(Provider provider) : AccountTestBa
         Assert.That(await Host.Database.QueryAsync("SELECT \"AccountId\" FROM \"external_identities\" WHERE \"Subject\" = 'bound-1'"), Is.EqualTo(new[] { A1 }));
         Assert.That((await Host.OAuthAsync(intent)).Location.ToString(), Does.StartWith("status:401"), "one-time intent");
         // 绑定后可用该身份登录原账号。
-        var login = await Host.OAuthAsync($"/Auth/external-login?provider=Ours&codeChallenge={Challenge}&returnUrl={Done}");
+        var login = await Host.OAuthAsync($"/v2/s/{A}/Auth/external-login?provider=Ours&codeChallenge={Challenge}&returnUrl={Done}");
         Assert.That(login.Location.Query, Does.Not.Contain("accessToken"));
         Assert.That((await Host.PostAsync($"/v2/s/{A}/Auth/exchange", new { code = HttpUtility.ParseQueryString(login.Location.Query)["authCode"], codeVerifier = Verifier })).Str("memberId"), Is.EqualTo(A1));
 
@@ -122,8 +120,8 @@ public class MultiSchoolM2V11FlowBindingTests(Provider provider) : AccountTestBa
         var late = await IntentAsync(other.Access);
         await Host.PostAsync($"/v2/s/{A}/Auth/logout", null, other.Access);
         Assert.That((await Host.OAuthAsync(late)).Location.Query, Does.Contain("errorCode=2000"));
-        // 旧入口未登录不能发起绑定。
-        Assert.That((await Host.OAuthAsync($"/Auth/external-login?provider=Ours&purpose=bind&returnUrl={Done}")).Location.ToString(), Does.StartWith("status:401"));
+        // 旧入口已移除，未登录不能发起绑定。
+        Assert.That((await Host.GetAsync($"/Auth/external-login?provider=Ours&purpose=bind&returnUrl={Done}")).Status, Is.EqualTo(404));
         Assert.That(await CountAsync("\"external_identities\" WHERE \"Subject\" = 'late'"), Is.Zero);
 
         // 解绑需要本次验证码；流程属于发起账号；只剩第三方登录的账号不能解绑。
@@ -179,8 +177,6 @@ public class MultiSchoolM2V11FlowBindingTests(Provider provider) : AccountTestBa
         // 停用账号不能借重置或邮箱验证自行恢复。
         var platform = await Host.PlatformAsync();
         Assert.That((await Host.PutAsync($"/v2/platform/accounts/{A2}/status", new { isActive = false, reason = "synthetic" }, platform)).Status, Is.EqualTo(200));
-        await Host.PostAsync("/Auth/resend-verification", new { account = AccountTestHost.Email(A2) });
-        await Host.SendAsync(HttpMethod.Get, "/Auth/verify-email?token=x&code=" + Host.Delivery.LastCode(AccountTestHost.Email(A2)));
         var reset = await Host.PostAsync("/v2/account/password/forgot", new { account = AccountTestHost.Email(A2), captchaToken = "synthetic-captcha" });
         await Host.PostAsync("/v2/account/password/reset", Body(reset.Str("flowId"), AccountTestHost.Email(A2), Host.Delivery.LastCode(AccountTestHost.Email(A2))));
         Assert.That((await Host.PostAsync($"/v2/s/{A}/Auth/login", new { account = AccountTestHost.Email(A2), password = "Another-Pass-2" })).Status, Is.EqualTo(403));

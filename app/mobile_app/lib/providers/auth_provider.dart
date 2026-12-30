@@ -406,10 +406,7 @@ class AuthController extends AsyncNotifier<AuthState> {
     state = AsyncData(current.copyWith(isSubmitting: true, clearError: true));
     try {
       final response = await _userService.updateProfile(request);
-      // 校内资料不含邮箱等账号信息；西建大从旧接口重新读取。
-      final user = SchoolScope.instance.slug == legacySchoolSlug
-          ? (await _userService.getProfile()).data
-          : response.data;
+      final user = response.data;
       if (user == null) {
         throw Exception(response.message ?? 'Profile update failed');
       }
@@ -466,28 +463,6 @@ class AuthController extends AsyncNotifier<AuthState> {
     }
   }
 
-  Future<void> sendEmailCode({String purpose = 'verification'}) async {
-    await _runAuthenticatedAction(
-      () => _authService.sendEmailCode(purpose: purpose),
-    );
-  }
-
-  Future<void> sendPhoneCode() async {
-    await _runAuthenticatedAction(() => _authService.sendPhoneCode());
-  }
-
-  Future<void> verifyEmailCode({required String code}) async {
-    await _runAuthenticatedAction(
-      () => _authService.verifyEmailCode(VerifyCodeRequest(code: code)),
-    );
-    await refreshProfile();
-  }
-
-  Future<void> verifyPhone({required String code}) async {
-    await _runAuthenticatedAction(() => _authService.verifyPhone(code: code));
-    await refreshProfile();
-  }
-
   Future<bool> handleOAuthCode(String code, {required String codeVerifier}) =>
       _signIn(
         () => _authService.exchangeExternalCode(
@@ -506,32 +481,6 @@ class AuthController extends AsyncNotifier<AuthState> {
 
   Future<void> _runGuestAction(Future<dynamic> Function() action) async {
     final current = state.asData?.value ?? AuthState.unauthenticated();
-    state = AsyncData(current.copyWith(isSubmitting: true, clearError: true));
-
-    try {
-      await action();
-      state = AsyncData(
-        current.copyWith(isSubmitting: false, clearError: true),
-      );
-    } catch (error) {
-      state = AsyncData(
-        current.copyWith(
-          isSubmitting: false,
-          errorMessage: _normalizeError(error),
-        ),
-      );
-      rethrow;
-    }
-  }
-
-  Future<void> _runAuthenticatedAction(
-    Future<dynamic> Function() action,
-  ) async {
-    final current = state.asData?.value;
-    if (current == null || current.session == null) {
-      throw Exception('Please sign in first');
-    }
-
     state = AsyncData(current.copyWith(isSubmitting: true, clearError: true));
 
     try {

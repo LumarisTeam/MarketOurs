@@ -243,58 +243,6 @@ public class UserUpdateDto
 }
 
 /// <summary>
-/// 管理员重置用户密码的请求对象
-/// </summary>
-public class AdminResetPasswordRequest
-{
-    /// <summary>
-    /// 新密码 (不需要旧密码)
-    /// </summary>
-    [Required(ErrorMessage = "新密码不能为空")]
-    [MinLength(6, ErrorMessage = "新密码长度不能少于6位")]
-    [MaxLength(128, ErrorMessage = "新密码长度不能超过128位")]
-    public string NewPassword { get; set; } = string.Empty;
-}
-
-/// <summary>
-/// 更新用户推送 token 的请求对象
-/// </summary>
-public class UpdatePushTokenRequest
-{
-    /// <summary>
-    /// 推送 Provider 标识，如 jpush
-    /// </summary>
-    [MaxLength(32, ErrorMessage = "推送 Provider 长度不能超过32位")]
-    public string? Provider { get; set; }
-
-    /// <summary>
-    /// 设备推送 token / registrationId
-    /// </summary>
-    [MaxLength(2048, ErrorMessage = "推送 Token 长度不能超过2048位")]
-    public string Token { get; set; } = string.Empty;
-}
-
-/// <summary>
-/// 修改密码请求对象
-/// </summary>
-public class ChangePasswordRequest
-{
-    /// <summary>
-    /// 旧密码
-    /// </summary>
-    [Required(ErrorMessage = "旧密码不能为空")]
-    public string OldPassword { get; set; } = string.Empty;
-
-    /// <summary>
-    /// 新密码
-    /// </summary>
-    [Required(ErrorMessage = "新密码不能为空")]
-    [MinLength(6, ErrorMessage = "新密码长度不能少于6位")]
-    [MaxLength(128, ErrorMessage = "新密码长度不能超过128位")]
-    public string NewPassword { get; set; } = string.Empty;
-}
-
-/// <summary>
 /// 用户简单信息数据传输对象
 /// </summary>
 public class UserSimpleDto

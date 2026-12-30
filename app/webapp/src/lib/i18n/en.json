@@ -410,7 +410,7 @@
       "confirm_remove_blacklist_title": "Confirm Remove from Blacklist",
       "confirm_remove_blacklist_description": "Are you sure you want to remove {{ip}} from the blacklist?",
       "confirm_clear_cache_title": "Confirm Clear Cache",
-      "confirm_clear_cache_description": "Are you sure you want to clear the blacklist cache?"
+      "confirm_clear_cache_description": "Clear Redis read caches for all schools? Sessions and the IP blacklist will be preserved."
     },
     "panel": "Admin Panel",
     "sidebar": {
@@ -682,7 +682,7 @@
       "add_action": "Add to Blacklist",
       "remove_action": "Remove from Blacklist",
       "refresh_action": "Refresh Cache",
-      "clean_cache_action": "Clear Cache",
+      "clean_cache_action": "Clear school read caches",
       "added": "Added to blacklist",
       "removed": "Removed from blacklist",
       "refreshed": "Blacklist cache refreshed",
@@ -802,9 +802,14 @@
     "statement": "Statement",
     "appeal_submit": "Submit appeal",
     "appeal_sent": "Appeal submitted",
-    "password_desc": "Reset your password with a code. All devices must sign in again.",
+    "password_desc": "Other devices will need to sign in again after you change your password.",
+    "password_changed": "Password changed",
+    "new_contact": "New email or phone number",
+    "contact_changed": "Contact updated",
     "change_avatar": "Change avatar",
     "remove_avatar": "Remove avatar",
-    "avatar_ready": "New avatar uploaded. Save to apply it."
+    "avatar_ready": "New avatar uploaded. Save to apply it.",
+    "contact_info": "Contact",
+    "not_bound": "Not bound"
   }
 }

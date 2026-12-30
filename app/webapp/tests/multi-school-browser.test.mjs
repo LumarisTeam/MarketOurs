@@ -75,6 +75,28 @@ describe('多学校网页端', { skip: unavailable, timeout: 200_000 }, () => {
   };
   const stored = (page) => page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
 
+  test('V22 登录态改密和更换联系方式', async () => {
+    const page = await open('/s/xauat/');
+    await signIn(page, 'xauat', alice);
+    await page.goto(site.url + '/s/xauat/account');
+    await page.getByLabel('原密码', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('新密码', { exact: true }).fill('ChangedPass1');
+    await page.getByLabel('确认新密码').fill('ChangedPass1');
+    await page.getByRole('button', { name: '修改密码', exact: true }).click();
+    await until(() => alice.password === 'ChangedPass1');
+    const contact = page.getByLabel('新的邮箱或手机号');
+    await contact.fill('new@a.test');
+    await page.getByRole('button', { name: '发送验证码', exact: true }).click();
+    const code = page.getByLabel('验证码', { exact: true });
+    await code.waitFor();
+    await contact.fill('other@a.test');
+    await code.waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: '发送验证码', exact: true }).click();
+    await code.fill('123456');
+    await page.getByRole('button', { name: '确认修改', exact: true }).click();
+    await page.getByText('ot****@a.test', { exact: true }).waitFor();
+  });
+
   test('V31 注册入校、发帖、评论、举报、审核与通知回流', async () => {
     beta.joinPolicy = 'Invite';
     api.invite(beta, 'Member', 'join-code');

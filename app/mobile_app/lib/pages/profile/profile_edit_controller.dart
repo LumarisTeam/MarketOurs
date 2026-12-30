@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -54,14 +52,6 @@ class ProfileEditController extends Notifier<ProfileEditState> {
   @override
   ProfileEditState build() =>
       ProfileEditState(avatarUrl: initialUser.avatar ?? '');
-
-  void generateRandomAvatar() {
-    final seed = Random().nextInt(0xFFFFFF).toRadixString(36).padLeft(5, '0');
-    state = state.copyWith(
-      avatarUrl: 'https://api.dicebear.com/9.x/avataaars/svg?seed=$seed',
-      clearAvatarFile: true,
-    );
-  }
 
   Future<void> pickFromGallery() => _pickImage(ImageSource.gallery);
 

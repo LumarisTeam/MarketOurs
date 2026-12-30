@@ -13,92 +13,6 @@ namespace MarketOurs.Test.Integration.UnifiedReview;
 [TestFixture(Provider.Sqlite)]
 [TestFixture(Provider.Postgres)]
 [Category("Integration")]
-public class UnifiedReviewF04LegacyEmailTests(Provider provider) : UnifiedReviewBase(provider)
-{
-    [Test]
-    public async Task F04_LegacyRegistration_WithUppercaseEmail_Succeeds_AndEverySpellingSignsIn()
-    {
-        const string account = "Foo@Example.invalid";
-        var registered = await Host.PostAsync("/Auth/register", new { account, password = AccountTestHost.Password, name = "Foo" });
-        var regToken = registered.Json!["data"]!.GetValue<string>();
-        Assert.That((await Host.PostAsync("/Auth/send-registration-code", new { regToken, captchaToken = Captcha })).Status, Is.EqualTo(200));
-        var body = new { registrationToken = regToken, code = Host.Delivery.LastCode(account) };
-        var results = await RaceAsync(() => Host.PostAsync("/Auth/verify-registration", body), () => Host.PostAsync("/Auth/verify-registration", body));
-        Assert.That(results.Select(r => r.Status), Has.Some.EqualTo(200), string.Join("\n", results.Select(r => r.Text)));
-        Assert.That(results.Where(r => r.Status == 200).Select(r => r.Str("id")).Distinct().Count(), Is.EqualTo(1));
-        Assert.That(await Host.Database.QueryAsync("SELECT \"Email\" FROM \"users\" WHERE lower(\"Email\") = 'foo@example.invalid'"), Is.EqualTo(new[] { "foo@example.invalid" }));
-
-        // 历史上以大写保存的邮箱。
-        await Host.Database.ExecuteAsync($"UPDATE \"users\" SET \"Email\" = 'Old.User@Synthetic.invalid' WHERE \"id\" = '{A1}'");
-        foreach (var spelling in new[] { account, account.ToLowerInvariant(), "Old.User@Synthetic.invalid", "old.user@synthetic.invalid" })
-        {
-            Assert.That((await LoginRawAsync("/Auth/login", spelling)).Status, Is.EqualTo(200), spelling);
-            Assert.That((await LoginRawAsync($"/v2/s/{A}/Auth/login", spelling)).Str("status"), Is.EqualTo("Authenticated"), spelling);
-            await Host.PostAsync("/Auth/send-login-code", new { account = spelling, captchaToken = Captcha });
-            Assert.That((await Host.PostAsync("/Auth/login-by-code", new { account = spelling.ToLowerInvariant(), code = Host.Delivery.LastCode(spelling) })).Status, Is.EqualTo(200), spelling);
-        }
-
-        Assert.That((await Host.PostAsync("/Auth/register", new { account = account.ToUpperInvariant(), password = AccountTestHost.Password, name = "again" })).Status, Is.EqualTo(409));
-    }
-}
-
-[TestFixture(Provider.Sqlite)]
-[TestFixture(Provider.Postgres)]
-[Category("Integration")]
-public class UnifiedReviewF05LegacyAdministrationTests(Provider provider) : UnifiedReviewBase(provider)
-{
-    private Task<List<string>> AuditAsync(string action) => Host.Database.QueryAsync($"SELECT \"ActorAccountId\", \"TargetId\", \"Reason\", \"Result\" FROM \"audit_events\" WHERE \"Action\" = '{action}'");
-
-    [Test]
-    public async Task F05_LegacyAccountOperations_AreProtected_Reasoned_AndAuditedOnce()
-    {
-        var platform = await Host.PlatformAsync();
-        var before = await IdentitySnapshotAsync();
-        Assert.That((await DeleteAsync("/User/" + AAdmin + "?reason=x", platform)).Status, Is.EqualTo(409), "the last school administrator");
-        Assert.That((await DeleteAsync("/User/" + A2, platform)).Status, Is.EqualTo(400), "deletion needs a reason");
-        // 平台管理员本人的成员 ID 与账号 ID 不同。
-        var columns = string.Join(", ", (await Host.Database.ColumnsAsync("school_members")).Select(c => $"\"{c}\""));
-        await Host.Database.ExecuteAsync($"INSERT INTO \"school_members\" ({columns}) SELECT {columns.Replace("\"Id\"", "'mbr-self'").Replace("\"AccountId\"", $"'{PlatformAccount}'")} FROM \"school_members\" WHERE \"Id\" = '{A1}'");
-        foreach (var reply in new[]
-                 {
-                     await DeleteAsync("/User/mbr-self?reason=x", platform), await Host.PutAsync("/User/mbr-self/password", new { newPassword = "Another-1" }, platform)
-                 })
-            Assert.That(reply.Status, Is.EqualTo(400).Or.EqualTo(409), reply.Text);
-        await Host.Database.ExecuteAsync("DELETE FROM \"school_members\" WHERE \"Id\" = 'mbr-self'");
-        Assert.That(await IdentitySnapshotAsync(), Is.EqualTo(before));
-        Assert.That(await CountAsync("\"audit_events\" WHERE \"Action\" LIKE 'account.%'"), Is.Zero, "refusals change and record nothing");
-        foreach (var token in new[] { await TokenAsync(A, AAdmin), await TokenAsync(A, AMod) })
-            Assert.That((await DeleteAsync("/User/" + A2 + "?reason=x", token)).Status, Is.EqualTo(403));
-
-        Assert.That((await Host.PutAsync($"/User/{A2}?reason=profile", new { name = "updated", info = "i" }, platform)).Status, Is.EqualTo(200));
-        Assert.That((await Host.PutAsync($"/User/{A2}/password?reason=lost", new { newPassword = AccountTestHost.Password }, platform)).Status, Is.EqualTo(200));
-        Assert.That(await AuditAsync("account.update"), Is.EqualTo(new[] { $"{PlatformAccount} | {A2} | profile | Succeeded" }));
-        Assert.That(await AuditAsync("account.reset-password"), Is.EqualTo(new[] { $"{PlatformAccount} | {A2} | lost | Succeeded" }));
-        // 审计写入失败时业务一并回滚。
-        await Host.Database.ExecuteAsync("ALTER TABLE \"audit_events\" RENAME TO \"audit_events_away\"");
-        Assert.That((await DeleteAsync("/User/" + A2 + "?reason=gone", platform)).Status, Is.GreaterThanOrEqualTo(400));
-        Assert.That((await Host.PutAsync($"/User/{A2}?reason=x", new { name = "lost", info = "i" }, platform)).Status, Is.GreaterThanOrEqualTo(400));
-        await Host.Database.ExecuteAsync("ALTER TABLE \"audit_events_away\" RENAME TO \"audit_events\"");
-        Assert.That(await CountAsync($"\"users\" WHERE \"id\" = '{A2}' AND \"Name\" = 'updated'"), Is.EqualTo(1));
-        Assert.That((await DeleteAsync("/User/" + A2 + "?reason=gone", platform)).Status, Is.EqualTo(200));
-        Assert.That(await CountAsync($"\"users\" WHERE \"id\" = '{A2}'"), Is.Zero);
-        Assert.That(await AuditAsync("account.delete"), Is.EqualTo(new[] { $"{PlatformAccount} | {A2} | gone | Succeeded" }));
-    }
-
-    [Test]
-    public async Task F05_LegacyReviews_AreAuditedOnce()
-    {
-        var admin = await TokenAsync(A, AAdmin);
-        Assert.That((await Host.PutAsync("/Post/fx-a-post-pending/review", new { isReview = true }, admin)).Status, Is.EqualTo(200));
-        Assert.That(await Host.Database.QueryAsync("SELECT \"ActorAccountId\", \"TargetId\", \"BeforeState\", \"AfterState\" FROM \"audit_events\" WHERE \"Action\" = 'post.review'"), Is.EqualTo(new[] { $"{AAdmin} | fx-a-post-pending | Pending | Approved" }));
-        Assert.That((await Host.PutAsync("/Comment/fx-a-c-root/review", new { isReview = false }, admin)).Status, Is.EqualTo(200));
-        Assert.That(await Host.Database.QueryAsync("SELECT \"ActorAccountId\", \"AfterState\" FROM \"audit_events\" WHERE \"Action\" = 'comment.review'"), Is.EqualTo(new[] { $"{AAdmin} | Pending" }));
-    }
-}
-
-[TestFixture(Provider.Sqlite)]
-[TestFixture(Provider.Postgres)]
-[Category("Integration")]
 public class UnifiedReviewF06PilotVisibilityTests(Provider provider) : UnifiedReviewBase(provider)
 {
     [Test]
@@ -405,11 +319,11 @@ public class UnifiedReviewF11ManualReviewNoticeTests(Provider provider) : Unifie
     }
 
     [Test]
-    public async Task F11_LegacyEntrances_NotifyOnce_AndAutomaticReviewStillDoes()
+    public async Task F11_ReviewEntrances_NotifyOnce_AndAutomaticReviewStillDoes()
     {
         var admin = await TokenAsync(A, AAdmin);
-        for (var i = 0; i < 2; i++) Assert.That((await Host.PutAsync("/Post/fx-a-post-pending/review", new { isReview = true }, admin)).Status, Is.EqualTo(200));
-        for (var i = 0; i < 2; i++) Assert.That((await Host.PutAsync("/TeacherComment/admin/review/fx-a-tc-pending", new { isReview = false, reviewNote = "不实内容" }, admin)).Status, Is.EqualTo(200));
+        for (var i = 0; i < 2; i++) Assert.That((await Host.PutAsync($"/v2/s/{A}/Post/fx-a-post-pending/review", new { approved = true }, admin)).Status, Is.EqualTo(200));
+        for (var i = 0; i < 2; i++) Assert.That((await Host.PutAsync($"/v2/s/{A}/TeacherComment/fx-a-tc-pending/review", new { approved = false, reason = "不实内容" }, admin)).Status, Is.EqualTo(200));
         await RunEventsAsync();
         Assert.That(await NoticesAsync("fx-a-post-pending"), Has.Count.EqualTo(1));
         Assert.That(await NoticesAsync("fx-a-tc-pending"), Has.Count.EqualTo(1).And.One.Contains("不实内容"));

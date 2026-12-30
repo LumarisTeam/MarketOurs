@@ -32,16 +32,10 @@ public class MultiSchoolM2V14AuthorizationTests(Provider provider) : AccountTest
             ("A members", HttpMethod.Get, $"/v2/s/{A}/admin/members", null, [401, 403, 403, 200, 403, 401]),
             ("A statistics", HttpMethod.Get, $"/v2/s/{A}/admin/statistics", null, [401, 403, 403, 200, 403, 401]),
             ("A invitations", HttpMethod.Get, $"/v2/s/{A}/invitations", null, [401, 403, 403, 200, 403, 401]),
-            ("legacy A overview", HttpMethod.Get, "/Admin/overview", null, [401, 403, 403, 200, 401, 401]),
-            ("legacy A review", HttpMethod.Put, "/Post/fx-a-post-pending/review", new { isReview = false }, [401, 403, 403, 200, 401, 401]),
-            ("account list", HttpMethod.Get, "/User", null, [401, 403, 403, 403, 401, 200]),
-            ("account detail", HttpMethod.Get, "/User/" + A1, null, [401, 403, 403, 403, 401, 200]),
-            ("legacy reset", HttpMethod.Put, $"/User/{victim}/password", new { newPassword = "Matrix-Pass-1" }, [401, 403, 403, 403, 401, 200]),
-            ("legacy delete", HttpMethod.Delete, "/User/no-such-user", null, [401, 403, 403, 403, 401, 404]),
-            ("logs", HttpMethod.Get, "/Logs", null, [401, 403, 403, 403, 403, 0]),
-            ("cache", HttpMethod.Get, "/clean", null, [401, 403, 403, 403, 403, 200]),
-            ("ip blacklist", HttpMethod.Get, "/IpBlacklist/stats", null, [401, 403, 403, 403, 403, 200]),
-            ("ip blacklist add", HttpMethod.Post, "/IpBlacklist/add", new { ip = "203.0.113.9", reason = "synthetic" }, [401, 403, 403, 403, 403, 200]),
+            ("logs", HttpMethod.Get, "/v2/platform/logs", null, [401, 403, 403, 403, 403, 0]),
+            ("cache", HttpMethod.Get, "/v2/platform/cache/clean", null, [401, 403, 403, 403, 403, 200]),
+            ("ip blacklist", HttpMethod.Get, "/v2/platform/ip-blacklist/stats", null, [401, 403, 403, 403, 403, 200]),
+            ("ip blacklist add", HttpMethod.Post, "/v2/platform/ip-blacklist/add", new { ip = "203.0.113.9", reason = "synthetic" }, [401, 403, 403, 403, 403, 200]),
             ("cross-school statistics", HttpMethod.Get, "/v2/platform/schools", null, [401, 403, 403, 403, 403, 200]),
             ("platform audit", HttpMethod.Get, "/v2/platform/audit", null, [401, 403, 403, 403, 403, 200]),
             ("platform transfers", HttpMethod.Get, "/v2/platform/transfers", null, [401, 403, 403, 403, 403, 200]),
@@ -62,17 +56,15 @@ public class MultiSchoolM2V14AuthorizationTests(Provider provider) : AccountTest
         Assert.That((await Host.GetAsync($"/v2/s/{A}/Post/fx-a-post-pending", tokens["platform"])).Status, Is.EqualTo(404));
         Assert.That((await Host.GetAsync("/v2/platform/schools", tokens["platform"])).Text, Does.Contain("\"postCount\":4").And.Not.Contain("高等数学"));
 
-        // 校管理员看到成员资料，但看不到全局登录标识；旧概览不含全平台日志与命中统计。
+        // 校管理员看到成员资料，但看不到全局登录标识。
         var members = await Host.GetAsync($"/v2/s/{A}/admin/members", tokens["a-admin"]);
         Assert.That(members.Text, Does.Contain(A1).And.Not.Contain("@synthetic.invalid").And.Not.Contain("accountId").And.Not.Contain("pilot-b"));
-        var overview = await Host.GetAsync("/Admin/overview", tokens["a-admin"]);
-        Assert.That((overview.Data["totalLogs"]!.GetValue<int>(), overview.Data["blacklistHits"]!.GetValue<int>()), Is.EqualTo((0, 0)));
         // 没有平台角色的账号不能取得平台会话。
         Assert.That((await Host.PostAsync("/v2/platform/auth/login", new { account = AccountTestHost.Email(AAdmin), password = AccountTestHost.Password })).Status, Is.EqualTo(403));
     }
 
     [Test]
-    public async Task V14_SchoolAdminCannotActAcrossSchools_AndLegacySuspensionOnlyAffectsTheMember()
+    public async Task V14_SchoolAdminCannotActAcrossSchools_AndRevocationTakesEffectImmediately()
     {
         var admin = await Host.SchoolSessionAsync(A, AAdmin);
         var victim = await Host.SchoolSessionAsync(A, A1);
@@ -80,26 +72,22 @@ public class MultiSchoolM2V14AuthorizationTests(Provider provider) : AccountTest
                  {
                      ($"/v2/s/{A}/admin/members/{B1Member}/role", new { role = "SchoolAdmin" }),
                      ($"/v2/s/{A}/admin/members/{B1Member}/status", new { suspended = true, reason = "x" }),
-                     ($"/Admin/users/{B1Member}/status", new { isActive = false })
                  })
             Assert.That((await Host.PutAsync(path, body, admin.Access)).Status, Is.EqualTo(404), path);
         Assert.That((await Host.PutAsync($"/v2/s/{B}/admin/members/{B1Member}/role", new { role = "SchoolAdmin" }, admin.Access)).Status, Is.EqualTo(403));
 
-        // 旧入口的停用只冻结本校成员：账号仍有效，可从平台入口申诉。
-        var suspended = await Host.PutAsync($"/Admin/users/{A1}/status", new { isActive = false }, admin.Access);
-        Assert.That((suspended.Status, suspended.Data["isActive"]!.GetValue<bool>()), Is.EqualTo((200, false)), suspended.Text);
+        // 校级冻结：账号仍有效，可从平台入口登录与申诉。
+        Assert.That((await Host.PutAsync($"/v2/s/{A}/admin/members/{A1}/status", new { suspended = true, reason = "x" }, admin.Access)).Status, Is.EqualTo(200));
         Assert.That((await Host.GetAsync($"/v2/s/{A}/Auth/me", victim.Access)).Status, Is.EqualTo(401));
         Assert.That(await CountAsync($"\"users\" WHERE \"id\" = '{A1}' AND \"IsActive\""), Is.EqualTo(1));
         await Host.AccountSessionAsync(A1);
-        Assert.That(await Host.Database.QueryAsync($"SELECT \"ActorMemberId\", \"BeforeState\", \"AfterState\" FROM \"audit_events\" WHERE \"Action\" = 'member.suspend'"),
-            Is.EqualTo(new[] { $"{AAdmin} | Active:Member | Suspended:Member" }));
 
         // 校管理员撤权后，旧令牌的下一次管理操作即被拒绝。
         Assert.That((await Host.PutAsync($"/v2/s/{A}/admin/members/{AMod}/role", new { role = "SchoolAdmin" }, admin.Access)).Status, Is.EqualTo(200));
         var second = await Host.SchoolSessionAsync(A, AMod);
         Assert.That((await Host.PutAsync($"/v2/s/{A}/admin/members/{AAdmin}/role", new { role = "Member" }, second.Access)).Status, Is.EqualTo(200));
         Assert.That((await Host.PutAsync($"/v2/s/{A}/admin/members/{A2}/role", new { role = "SchoolAdmin" }, admin.Access)).Status, Is.EqualTo(401));
-        Assert.That((await Host.PutAsync("/Post/fx-a-post-pending/review", new { isReview = true }, admin.Access)).Status, Is.EqualTo(401));
+        Assert.That((await Host.PutAsync($"/v2/s/{A}/Post/fx-a-post-pending/review", new { approved = true }, admin.Access)).Status, Is.EqualTo(401));
         Assert.That(await CountAsync("\"platform_roles\""), Is.EqualTo(1));
     }
 }

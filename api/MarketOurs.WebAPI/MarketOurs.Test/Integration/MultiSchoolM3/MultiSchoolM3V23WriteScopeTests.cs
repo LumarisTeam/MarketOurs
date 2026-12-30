@@ -34,6 +34,9 @@ public class MultiSchoolM3V23WriteScopeTests(Provider provider) : BusinessTestBa
         Assert.That(await CountAsync($"\"user_follows\" WHERE \"SchoolId\" = '{BId}'"), Is.Zero, "blocking removes follows in both directions");
         Assert.That(Ids(await Host.GetAsync(root + "/Post", b2)), Is.EqualTo(new[] { "fx-b-post-2" }), "blocked authors are not listed");
         Assert.That((await Host.PostAsync($"{root}/members/{B1Member}/follow", null, b2)).Status, Is.EqualTo(400));
+        foreach (var token in new[] { b1, b2 })
+            foreach (var action in new[] { "like", "dislike" })
+                Assert.That((await Host.PostAsync($"{root}/Comment/fx-b-c-root/{action}", null, token)).Status, Is.EqualTo(404));
         await Ok(DeleteAsync($"{root}/members/{B1Member}/block", b2));
         await Ok(Host.PostAsync(root + "/Report", new { targetType = 0, targetId = "fx-b-post-2", reason = 0 }, b1));
         Assert.That((await Host.PostAsync(root + "/Report", new { targetType = 0, targetId = "fx-b-post-2", reason = 0 }, b1)).Status, Is.EqualTo(409));
@@ -48,6 +51,8 @@ public class MultiSchoolM3V23WriteScopeTests(Provider provider) : BusinessTestBa
         await Ok(DeleteAsync(root + "/PostTag/" + tag.Str("id"), admin));
         Assert.That(await Host.Database.QueryAsync("SELECT \"TagId\", \"SchoolId\" FROM \"posts\" WHERE \"Id\" = 'fx-b-post-3'"), Is.EqualTo(new[] { $"<null> | {BId}" }));
         Assert.That((await Host.PostAsync(root + "/Notification/read", new { ids = new[] { "fx-b-notif-1" } }, b1)).Data.GetValue<int>(), Is.EqualTo(1));
+        Assert.That((await Host.PostAsync(root + "/TeacherComment", new { teacherName = (string?)null, courseName = "c" }, b1)).Status, Is.EqualTo(400));
+        Assert.That((await Host.PostAsync(root + "/TeacherComment", new { teacherName = "t", courseName = (string?)null }, b1)).Status, Is.EqualTo(400));
         var review = await Host.PostAsync(root + "/TeacherComment", new { teacherName = "t", courseName = "c", comment = "x", star = 4 }, b1);
         Assert.That((review.Status, review.Data["isReview"]!.GetValue<bool>()), Is.EqualTo((200, false)), review.Text);
         await RunEventsAsync();
@@ -93,7 +98,7 @@ public class MultiSchoolM3V23WriteScopeTests(Provider provider) : BusinessTestBa
         foreach (var path in new[] { "Post/fx-a-post-1/like", $"members/{A1}/follow", "Notification/read-all" })
             Assert.That((await Host.PostAsync($"/v2/s/{A}/{path}", null, admin)).Status, Is.EqualTo(403), path);
         foreach (var path in new[] { "/Post/fx-a-post-1/like", "/Follow/users/" + A1, "/Notification/read-all" })
-            Assert.That((await Host.PostAsync(path, null, admin)).Status, Is.EqualTo(401), path);
+            Assert.That((await Host.PostAsync(path, null, admin)).Status, Is.EqualTo(404), path);
         await RunEventsAsync();
         Assert.That(await SchoolSnapshotAsync(AId), Is.EqualTo(before));
 

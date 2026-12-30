@@ -188,7 +188,7 @@ void main() {
     expect(await storage.readSession(), isNull);
   });
 
-  test('V34 旧版会话移入西建大并经旧入口换发一次', () async {
+  test('V34 旧版会话移入西建大并通过 V2 刷新', () async {
     server.tokenLifetime = const Duration(seconds: 5);
     final tokens = server.issue(
       server.accounts['alice@a.test']!,
@@ -206,8 +206,7 @@ void main() {
     final storage = await enter('xauat');
     expect((await storage.readSession())!.user!.id, alice.id);
     await PostService().getPosts();
-    expect(server.requests.first.path, '/Auth/refresh');
-    expect(await storage.isLegacySession(), isFalse);
+    expect(server.requests.first.path, '/v2/s/xauat/Auth/refresh');
     const secure = FlutterSecureStorage();
     expect(await secure.read(key: 'auth.refresh_token'), isNull);
     expect(
@@ -217,29 +216,58 @@ void main() {
     expect(await SecureAuthStorage(slug: 'beta').readSession(), isNull);
   });
 
-  test('V34 西建大保留旧资料接口；其他学校不会调用任何旧接口', () async {
+  test('V34 所有学校统一使用 V2 资料、改密与联系方式接口，未映射旧路径一律拒绝', () async {
+    for (final (slug, login, member) in [
+      ('xauat', 'alice@a.test', alice),
+      ('beta', 'bob@b.test', bob),
+    ]) {
+      await signIn(slug, login);
+      server.requests.clear();
+      final profile = (await UserService().getProfile()).data!;
+      expect(profile.id, member.id);
+      expect(profile.email, isNull, reason: '登录标识由 /v2/account 统一提供');
+      final overview = await SchoolService().overview();
+      expect(overview.maskedEmail, contains('****'));
+      await api.dio.put('/User/profile', data: {'info': '保留简介'});
+      await api.dio.put('/User/profile', data: {'name': '新昵称'});
+      expect(member.info, '保留简介');
+      expect(
+        server.requests.map((r) => r.path),
+        everyElement(startsWith('/v2/')),
+        reason: '$slug 不应再发出任何旧版业务请求',
+      );
+    }
+
     await signIn('xauat', 'alice@a.test');
-    expect((await UserService().getProfile()).data!.email, 'alice@a.test');
-    expect(server.requests.last.path, '/User/profile');
+    server.requests.clear();
+    await expectLater(
+      api.dio.put(
+        '/User/password',
+        data: {'oldPassword': 'a', 'newPassword': 'b'},
+      ),
+      failsWith(404),
+    );
+    await expectLater(api.dio.get('/Auth/captcha-challenge'), failsWith(404));
+    await expectLater(api.dio.get('/Auth/external-providers'), failsWith(404));
+    await expectLater(api.dio.post('/Auth/verify-captcha'), failsWith(404));
+    expect(server.requests, isEmpty, reason: '未命中 V2 映射时不回退 V1');
 
     await signIn('beta', 'bob@b.test');
     server.requests.clear();
-    final profile = (await UserService().getProfile()).data!;
-    expect([profile.id, profile.email, profile.role], [bob.id, null, 'User']);
-    await expectLater(
-      UserService().changePassword(
-        ChangePasswordRequest(oldPassword: 'a', newPassword: 'b'),
-      ),
-      throwsA(isA<DioException>()),
+    await UserService().changePassword(
+      ChangePasswordRequest(oldPassword: 'Passw0rd', newPassword: 'New-Pass-1'),
     );
-    await expectLater(
-      AuthService().sendPhoneCode(),
-      throwsA(isA<DioException>()),
+    final flow = await SchoolService().sendContactCode('new@b.test');
+    await SchoolService().changeContact(
+      flowId: flow,
+      contact: 'new@b.test',
+      code: '123456',
     );
-    expect(
-      server.requests.map((r) => r.path),
-      everyElement(startsWith('/v2/s/beta/')),
-    );
+    expect(server.requests.map((r) => r.path), [
+      '/v2/account/password',
+      '/v2/account/contact/send-code',
+      '/v2/account/contact',
+    ]);
   });
 
   test('V31 注册、邀请入校、上传、发帖、评论树与角色按合同转换', () async {

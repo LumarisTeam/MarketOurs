@@ -157,7 +157,10 @@ public sealed class SchoolContentService(
     {
         SchoolAccess.RequireMember(viewer);
         await using (var context = await factory.CreateDbContextAsync(ct))
-            if (!await context.Commits.AnyAsync(c => c.Id == id && c.IsReview && c.Post.IsReview, ct)) throw CommentNotFound();
+            if (!await context.Commits.AnyAsync(c => c.Id == id && c.IsReview && c.Post.IsReview &&
+                !context.MemberBlocks.Any(b =>
+                    (b.FromMemberId == viewer.MemberId && (b.ToMemberId == c.UserId || b.ToMemberId == c.Post.UserId)) ||
+                    (b.ToMemberId == viewer.MemberId && (b.FromMemberId == c.UserId || b.FromMemberId == c.Post.UserId))), ct)) throw CommentNotFound();
         return like ? await likes.SetCommentLikeAsync(id, viewer.MemberId!) : await likes.SetCommentDislikeAsync(id, viewer.MemberId!);
     }
 

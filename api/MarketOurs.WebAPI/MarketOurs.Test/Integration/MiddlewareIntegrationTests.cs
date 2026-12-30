@@ -187,8 +187,7 @@ public class MiddlewareIntegrationTests : IntegrationTestBase
             }
         };
         context.SetEndpoint(new Endpoint(_ => Task.CompletedTask,
-            new EndpointMetadataCollection(typeof(UserController).GetMethod(nameof(UserController.GetMyProfile))!
-                .GetCustomAttributes(typeof(DataMaskingAttribute), inherit: true)), "GetMyProfile"));
+            new EndpointMetadataCollection(new DataMaskingAttribute()), "GetMyProfile"));
         var originalBody = new MemoryStream();
         context.Response.Body = originalBody;
 
@@ -293,8 +292,7 @@ public class MiddlewareIntegrationTests : IntegrationTestBase
 
         var context = new DefaultHttpContext { Request = { Path = "/api/users/profile" } };
         context.SetEndpoint(new Endpoint(_ => Task.CompletedTask,
-            new EndpointMetadataCollection(typeof(UserController).GetMethod(nameof(UserController.GetMyProfile))!
-                .GetCustomAttributes(typeof(DataMaskingAttribute), inherit: true)), "GetMyProfile"));
+            new EndpointMetadataCollection(new DataMaskingAttribute()), "GetMyProfile"));
         var originalBody = new MemoryStream();
         context.Response.Body = originalBody;
 

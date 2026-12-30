@@ -1,11 +1,7 @@
-using System.Collections.Frozen;
 using MarketOurs.Data.DataModels;
 using MarketOurs.Data.Schools;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.DataAPI.Services.Schools;
-using MarketOurs.WebAPI.Controllers;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Controllers;
 
 namespace MarketOurs.WebAPI.Schools;
@@ -43,17 +39,6 @@ public sealed class SchoolResolutionMiddleware(RequestDelegate next)
 {
     public const string RoutePrefix = "v2/s/{slug}/";
 
-    /// <summary>
-    /// 旧版无校入口白名单，固定对应 xauat。新增控制器不会自动加入；
-    /// 平台控制器（缓存、日志、IP 黑名单）不绑定学校，访问校内数据会直接失败。
-    /// </summary>
-    public static readonly FrozenSet<Type> LegacyXauatControllers = new[]
-    {
-        typeof(AdminController), typeof(AuthController), typeof(CommentController), typeof(FileController),
-        typeof(FollowController), typeof(NotificationController), typeof(PostController), typeof(PostTagController),
-        typeof(ReportController), typeof(TeacherCommentController), typeof(UserController)
-    }.ToFrozenSet();
-
     public async Task InvokeAsync(HttpContext http, ISchoolContextAccessor accessor, ISchoolDirectory directory)
     {
         var endpoint = http.GetEndpoint();
@@ -76,28 +61,8 @@ public sealed class SchoolResolutionMiddleware(RequestDelegate next)
                     throw new ResourceAccessException(ErrorCode.SchoolNotFound, "学校不存在或未开放");
             }
         }
-        else if (endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>() is { } action &&
-                 LegacyXauatControllers.Contains(action.ControllerTypeInfo.AsType()))
-        {
-            accessor.Bind(SchoolContext.LegacyXauat);
-            await GuardLegacyAsync(http, action, await directory.FindByIdAsync(XauatSchool.Id, http.RequestAborted));
-        }
 
         await next(http);
-    }
-
-    /// <summary>旧入口同样服从 xauat 的当前状态与可见范围；平台策略端点除外。</summary>
-    private static async Task GuardLegacyAsync(HttpContext http, ControllerActionDescriptor action, SchoolDirectoryEntry? school)
-    {
-        Measure(http, school);
-        if (school == null || http.GetEndpoint()!.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(a => SchoolPolicies.IsPlatform(a.Policy))) return;
-        if (school.Status is not (SchoolStatus.Active or SchoolStatus.Pilot))
-            throw new BusinessException(ErrorCode.SchoolSuspended, "该学校已暂停服务", 403, null);
-        await RequireQuotaAsync(http, school);
-        var type = action.ControllerTypeInfo.AsType();
-        // 登录、注册与注册头像不属于校内内容。
-        if (school.ReadPolicy == SchoolReadPolicy.Public || type == typeof(AuthController) || type == typeof(FileController)) return;
-        if (!(await http.AuthenticateAsync()).Succeeded) throw new AuthException(ErrorCode.Unauthorized, "请先登录本校");
     }
 
     private static async Task RequireQuotaAsync(HttpContext http, SchoolDirectoryEntry school)

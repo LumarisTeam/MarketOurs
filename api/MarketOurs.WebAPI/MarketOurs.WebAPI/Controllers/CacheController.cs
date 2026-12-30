@@ -1,4 +1,3 @@
-using System.Text;
 using MarketOurs.DataAPI.Exceptions;
 using MarketOurs.WebAPI.Schools;
 using Microsoft.AspNetCore.Authorization;
@@ -8,67 +7,70 @@ using StackExchange.Redis;
 namespace MarketOurs.WebAPI.Controllers;
 
 [ApiController]
-[Route("[controller]")]
+[PlatformRoute]
+[Route("v2/platform/cache")]
 [Authorize(Policy = SchoolPolicies.PlatformAdmin)]
 public class CacheController(
-    IConnectionMultiplexer redis,
+    IEnumerable<IConnectionMultiplexer> connections,
     ILogger<CacheController> logger) : ControllerBase
 {
-    private readonly IDatabase _db = redis.GetDatabase();
-
-    [HttpGet("/clean")]
-    public async Task<ActionResult<ApiResponse<string>>> CleanData()
+    // 仅删除可重建的读取缓存。点赞、浏览量可能尚未落库，锁、配额、上传凭证和验证码也不能删除。
+    private static bool IsReadCache(string key)
     {
+        const string prefix = "mo:v2:s:";
+        if (!key.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        var separator = key.IndexOf(':', prefix.Length);
+        if (separator <= prefix.Length) return false;
+        var suffix = key[(separator + 1)..];
+        return suffix.StartsWith("post_dist_", StringComparison.Ordinal) ||
+               suffix.StartsWith("hot_posts_dist_", StringComparison.Ordinal) ||
+               suffix.StartsWith("comment_dist_", StringComparison.Ordinal) ||
+               suffix.StartsWith("post_comments_", StringComparison.Ordinal) ||
+               suffix.StartsWith("user:", StringComparison.Ordinal) ||
+               suffix is "post_tags_active" or "post_tags_all" or "ai_sensitive_word_filter";
+    }
+
+    [HttpGet("clean")]
+    public Task<ActionResult<ApiResponse<string>>> CleanData(CancellationToken ct) => CleanAsync(false, ct);
+
+    /// <summary>显式撤销所有设备的会话，包括操作员自己的平台会话。</summary>
+    [HttpPost("clean-sessions")]
+    public Task<ActionResult<ApiResponse<string>>> CleanSessions([FromQuery] bool confirmed, CancellationToken ct) =>
+        confirmed ? CleanAsync(true, ct) : Task.FromResult<ActionResult<ApiResponse<string>>>(
+            BadRequest(ApiResponse<string>.Fail(400, ErrorCode.ParameterValidationFailed, "请确认撤销所有会话")));
+
+    private async Task<ActionResult<ApiResponse<string>>> CleanAsync(bool sessions, CancellationToken ct)
+    {
+        var redis = connections.FirstOrDefault();
+        if (redis == null)
+            return StatusCode(503, ApiResponse<string>.Fail(503, ErrorCode.CacheUnavailable, "缓存服务未配置"));
         try
         {
-            // 获取Redis服务器实例
-            var server = redis.GetServer(redis.GetEndPoints().First());
-
-            // 定义本项目使用的缓存键前缀
-            var projectKeyPrefixes = new[]
+            var db = redis.GetDatabase();
+            var pattern = sessions ? "mo:v2:session:*" : "mo:v2:s:*";
+            long deleted = 0;
+            var batch = new List<Task<bool>>(128);
+            foreach (var server in redis.GetEndPoints().Select(endpoint => redis.GetServer(endpoint)))
             {
-                "token:",
-                "refresh:",
-                "user:",
-                "oauth:auth:",
-                "blacklist:refresh:"
-            };
-
-            // 查找所有键
-            var keys = server.Keys(pattern: "*", pageSize: 1000);
-
-            // 过滤出本项目生成的缓存项
-            var projectKeys = keys.Where(key => projectKeyPrefixes.Any(prefix => key.ToString().StartsWith(prefix)))
-                .ToArray();
-            var builder = new StringBuilder();
-            foreach (var key in projectKeys)
-            {
-                builder.AppendLine(key);
+                if (server.IsReplica) continue;
+                await foreach (var key in server.KeysAsync(db.Database, pattern, pageSize: 256).WithCancellation(ct))
+                {
+                    if (!sessions && !IsReadCache(key.ToString())) continue;
+                    batch.Add(db.KeyDeleteAsync(key));
+                    if (batch.Count < 128) continue;
+                    deleted += (await Task.WhenAll(batch)).Count(ok => ok);
+                    batch.Clear();
+                }
             }
-
-            // 删除所有本项目的缓存项并获取删除的数量
-            long deletedCount = 0;
-            if (projectKeys.Length > 0)
-            {
-                deletedCount = await _db.KeyDeleteAsync(projectKeys);
-            }
-
-            var message = $"缓存已清除，共清理了 {deletedCount} 个缓存项 \n\r 清理的缓存项列表：\n\r {builder}";
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation("缓存已清除，共清理了 {DeletedCount} 个缓存项", deletedCount);
-            }
-
-            return Ok(ApiResponse<string>.Success(message, "缓存清除成功"));
+            deleted += (await Task.WhenAll(batch)).Count(ok => ok);
+            logger.LogInformation("平台清理 {Pattern}，删除 {Count} 项", pattern, deleted);
+            return Ok(ApiResponse<string>.Success($"共清理 {deleted} 项", "清理成功"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation(ex, "清除缓存时出现问题");
-            }
-
-            return Ok(ApiResponse<string>.Fail(ErrorCode.CacheOperationFailed, $"清除缓存时出现问题: {ex.Message}"));
+            logger.LogError(ex, "平台缓存清理失败");
+            return StatusCode(500, ApiResponse<string>.Fail(500, ErrorCode.CacheOperationFailed, "缓存清理失败",
+                requestId: HttpContext.TraceIdentifier));
         }
     }
 }

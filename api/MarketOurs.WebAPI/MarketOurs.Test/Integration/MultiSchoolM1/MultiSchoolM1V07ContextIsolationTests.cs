@@ -350,7 +350,7 @@ public class MultiSchoolM1V07ContextIsolationTests(Provider provider) : Integrat
         Assert.That(owned.Where(t => t.GetDeclaredQueryFilters().Count == 0 || !t.FindProperty("SchoolId")!.IsConcurrencyToken), Is.Empty);
 
         // 合成认证方案只存在于测试程序集。
-        foreach (var assembly in new[] { typeof(PostController).Assembly, typeof(PostRepo).Assembly, typeof(MarketContext).Assembly })
+        foreach (var assembly in new[] { typeof(SchoolsController).Assembly, typeof(PostRepo).Assembly, typeof(MarketContext).Assembly })
         {
             Assert.That(assembly.GetTypes().Where(t => typeof(IAuthenticationHandler).IsAssignableFrom(t)), Is.Empty);
             Assert.That(assembly.GetReferencedAssemblies().Select(a => a.Name), Has.None.Contains("Test"));

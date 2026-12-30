@@ -133,8 +133,8 @@ public class MultiSchoolM3V28HotListPushTests(Provider provider) : BusinessTestB
         await BindAsync(A, a1, "phone-1");
         Assert.That(await DeliverAsync("switched"), Is.EqualTo(new[] { "phone-1:xauat" }));
         await BindAsync(B, b1.Access, "phone-3");
-        // 旧客户端入口同样绑定当前会话。
-        Assert.That((await Host.PostAsync("/User/push-token", new { provider = "jpush", token = "phone-4" }, a1)).Status, Is.EqualTo(200));
+        // 新版设备绑定入口绑定当前会话。
+        Assert.That((await Host.PutAsync($"/v2/s/{A}/Notification/device", new { provider = "jpush", token = "phone-4" }, a1)).Status, Is.EqualTo(200));
         Assert.That(await DeliverAsync("rebound"), Is.EqualTo(new[] { "phone-3:pilot-b", "phone-4:xauat" }));
         // 登出即停止投递并清除绑定。
         await Host.PostAsync($"/v2/s/{B}/Auth/logout", null, b1.Access);

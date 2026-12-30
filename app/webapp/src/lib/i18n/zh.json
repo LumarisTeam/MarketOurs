@@ -409,7 +409,7 @@
       "confirm_remove_blacklist_title": "确认移出黑名单",
       "confirm_remove_blacklist_description": "确定要将 {{ip}} 移出黑名单吗？",
       "confirm_clear_cache_title": "确认清理缓存",
-      "confirm_clear_cache_description": "确定要清理黑名单缓存吗？"
+      "confirm_clear_cache_description": "清理所有学校的 Redis 读取缓存？不会注销会话或修改黑名单。"
     },
     "panel": "管理面板",
     "sidebar": {
@@ -681,7 +681,7 @@
       "add_action": "加入黑名单",
       "remove_action": "移出黑名单",
       "refresh_action": "刷新缓存",
-      "clean_cache_action": "清理缓存",
+      "clean_cache_action": "清理各校读取缓存",
       "added": "已加入黑名单",
       "removed": "已移出黑名单",
       "refreshed": "黑名单缓存已刷新",
@@ -801,9 +801,14 @@
     "statement": "申诉说明",
     "appeal_submit": "提交申诉",
     "appeal_sent": "申诉已提交",
-    "password_desc": "通过验证码重置密码；重置后所有设备都需要重新登录。",
+    "password_desc": "修改密码后，其他设备需要重新登录。",
+    "password_changed": "密码已修改",
+    "new_contact": "新的邮箱或手机号",
+    "contact_changed": "联系方式已更新",
     "change_avatar": "更换头像",
     "remove_avatar": "移除头像",
-    "avatar_ready": "新头像已上传，保存后生效"
+    "avatar_ready": "新头像已上传，保存后生效",
+    "contact_info": "联系方式",
+    "not_bound": "未绑定"
   }
 }

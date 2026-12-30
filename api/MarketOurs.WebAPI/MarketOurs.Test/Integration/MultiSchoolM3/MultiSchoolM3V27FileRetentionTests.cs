@@ -62,7 +62,7 @@ public class MultiSchoolM3V27FileRetentionTests(Provider provider) : BusinessTes
         foreach (var name in new[] { "xauat-a2.jpg", "avatar.jpg", "shared.jpg" })
             Assert.That((await FileAsync("/uploads/legacy/" + name)).Status, Is.EqualTo(200), name);
         Assert.That(await CountAsync("\"attachments\" WHERE \"Id\" = 'legacy-shared' AND \"Status\" = 'Published'"), Is.EqualTo(1));
-        Assert.That((await Host.GetAsync("/Post/fx-a-post-2")).Text, Does.Contain("/uploads/legacy/xauat-a2.jpg"), "old links keep their addresses");
+        Assert.That((await Host.GetAsync($"/v2/s/{A}/Post/fx-a-post-2")).Text, Does.Contain("/uploads/legacy/xauat-a2.jpg"), "old links keep their addresses");
     }
 
     [Test]

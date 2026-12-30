@@ -10,7 +10,8 @@ namespace MarketOurs.WebAPI.Controllers;
 /// IP黑名单管理控制器
 /// </summary>
 [ApiController]
-[Route("[controller]")]
+[PlatformRoute]
+[Route("v2/platform/ip-blacklist")]
 [Authorize(Policy = SchoolPolicies.PlatformAdmin)]
 public class IpBlacklistController(
     IIpBlacklistCacheService blacklistService,

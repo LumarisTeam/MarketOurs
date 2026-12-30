@@ -25,13 +25,8 @@ abstract class AuthStorage {
   Future<void> clear();
 }
 
-/// 旧版客户端留下的会话，首次刷新须经旧入口换发。
-abstract class LegacySessionStorage {
-  Future<bool> isLegacySession();
-}
-
 /// 会话按学校分别保存；创建时即固定所属学校，不会读到其他学校的令牌。
-class SecureAuthStorage implements AuthStorage, LegacySessionStorage {
+class SecureAuthStorage implements AuthStorage {
   SecureAuthStorage({FlutterSecureStorage? secureStorage, String? slug})
     : slug = slug ?? SchoolScope.instance.slug,
       _secureStorage = secureStorage ?? const FlutterSecureStorage(),
@@ -79,20 +74,12 @@ class SecureAuthStorage implements AuthStorage, LegacySessionStorage {
         );
         final user = prefs.getString(_legacyUserKey);
         if (user != null) await prefs.setString(_userKey, user);
-        await prefs.setBool(_legacyMarkerKey, true);
       }
       await _deleteValue(secureKey: _legacyAccessTokenKey, prefs: prefs);
       await _deleteValue(secureKey: _legacyRefreshTokenKey, prefs: prefs);
     }
     await prefs.remove(_legacyUserKey);
   }();
-
-  @override
-  Future<bool> isLegacySession() async {
-    await _migrate();
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_legacyMarkerKey) ?? false;
-  }
 
   final FlutterSecureStorage _secureStorage;
   bool _secureStorageEnabled;
@@ -251,11 +238,7 @@ class SecureAuthStorage implements AuthStorage, LegacySessionStorage {
     }
   }
 
-  void _handleSecureStorageError(
-    String action,
-    String key,
-    Object error,
-  ) {
+  void _handleSecureStorageError(String action, String key, Object error) {
     if (_shouldDisableSecureStorage(error)) {
       _secureStorageEnabled = false;
       if (_loggedSecureStorageDisabled) {
@@ -266,11 +249,7 @@ class SecureAuthStorage implements AuthStorage, LegacySessionStorage {
       AppLogger.warn(
         'AuthStorage',
         'Secure storage unavailable, falling back to SharedPreferences',
-        context: {
-          'action': action,
-          'key': key,
-          'error': error.toString(),
-        },
+        context: {'action': action, 'key': key, 'error': error.toString()},
       );
       return;
     }
@@ -298,11 +277,7 @@ class SecureAuthStorage implements AuthStorage, LegacySessionStorage {
     AppLogger.warn(
       'AuthStorage',
       'Secure storage operation failed, using SharedPreferences fallback',
-      context: {
-        'action': action,
-        'key': key,
-        'error': error.toString(),
-      },
+      context: {'action': action, 'key': key, 'error': error.toString()},
     );
   }
 }

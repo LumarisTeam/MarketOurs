@@ -299,7 +299,6 @@ class FakeSchoolApi implements HttpClientAdapter {
     final path = uri.path, on = '$method $path';
     final body = raw is Map<String, dynamic> ? raw : const <String, dynamic>{};
     if (on == 'GET /v2/auth/external-providers') return <String>[];
-    if (on == 'POST /Auth/refresh') return _refresh(body, 'xauat');
     if (on == 'GET /v2/schools') {
       return schools.values.where((s) => s['status'] == 'Active').toList();
     }
@@ -333,25 +332,14 @@ class FakeSchoolApi implements HttpClientAdapter {
         headers,
       );
     }
-    // 旧接口只接受西建大会话。
-    if (on == 'GET /User/profile' || on == 'GET /Auth/info') {
-      final member = session?.member;
-      if (member == null || member.slug != 'xauat') _fail(401, 2000);
-      return {
-        'id': member.id,
-        'name': member.name,
-        'avatar': member.avatar,
-        'info': '',
-        'role': 'User',
-        'email': session!.account.login,
-        'isEmailVerified': true,
-      };
-    }
     _fail(404, 1101);
   }
 
   String _flow(String kind, String? slug, Map<String, dynamic> body) {
-    if (kind != 'reset' && body['captchaToken'] == null) _fail(400, 2008);
+    if ((kind == 'register' || kind == 'login') &&
+        body['captchaToken'] == null) {
+      _fail(400, 2008);
+    }
     final flowId = id('flow');
     flows[flowId] = {
       'kind': kind,
@@ -368,6 +356,25 @@ class FakeSchoolApi implements HttpClientAdapter {
     final member = members.values
         .where((m) => m.accountId == session.account.id && m.status != 'Left')
         .firstOrNull;
+    String? maskEmail(String value) {
+      final at = value.indexOf('@');
+      if (at <= 0) return null;
+      final local = value.substring(0, at);
+      final prefix = local.substring(
+        0,
+        local.length <= 2 ? local.length - 1 : 2,
+      );
+      return '$prefix****${value.substring(at)}';
+    }
+
+    String? maskPhone(String value) {
+      if (value.length <= 4) return '****';
+      if (value.length < 8) {
+        return '${value.substring(0, 1)}****${value.substring(value.length - 1)}';
+      }
+      return '${value.substring(0, 3)}****${value.substring(value.length - 4)}';
+    }
+
     switch (on) {
       case 'GET ':
         return {
@@ -376,7 +383,39 @@ class FakeSchoolApi implements HttpClientAdapter {
               : {'slug': member.slug, 'name': schools[member.slug]!['name']},
           'memberStatus': member?.status,
           'identities': <String>[],
+          'maskedEmail': session.account.login.contains('@')
+              ? maskEmail(session.account.login)
+              : null,
+          'maskedPhone': session.account.phone == null
+              ? null
+              : maskPhone(session.account.phone!),
         };
+      case 'PUT /password':
+        if (body['oldPassword'] != session.account.password) {
+          _fail(400, 3005);
+        }
+        final next = body['newPassword'] as String? ?? '';
+        if (next.length < 6 || next.length > 128) _fail(400, 1003);
+        session.account.password = next;
+        for (final other in sessions.values) {
+          if (other.account.id == session.account.id && other != session) {
+            other.revoked = true;
+          }
+        }
+        return null;
+      case 'POST /contact/send-code':
+        return {'flowId': _flow('contact', null, body)};
+      case 'POST /contact':
+        _takeFlow('contact', body, null);
+        final contact = body['contact'] as String;
+        if (contact.contains('@')) {
+          accounts.remove(session.account.login);
+          session.account.login = contact;
+          accounts[contact] = session.account;
+        } else {
+          session.account.phone = contact;
+        }
+        return null;
       case 'GET /transfers':
         return transfers
             .where((t) => t['accountId'] == session.account.id)
@@ -638,10 +677,13 @@ class FakeSchoolApi implements HttpClientAdapter {
           {'id': 'f', 'url': addFile(slug)},
         ];
       case 'PUT /members/me':
-        need().name = body['name'] as String;
+        final member = need();
+        final name = body['name'];
+        if (name is String && name.trim().isNotEmpty) member.name = name.trim();
+        if (body['info'] is String) member.info = body['info'] as String;
         return {
           ...card(me!.id),
-          'info': body['info'],
+          'info': member.info,
           'role': me.role,
           'joinedAt': '2026-12-01T08:00:00',
         };
@@ -735,9 +777,10 @@ class FakeAccount {
   FakeAccount(this.id, this.login);
 
   final String id;
-  final String login;
+  String login;
   String password = 'Passw0rd';
   String? name;
+  String? phone;
 }
 
 class FakeMember {
@@ -749,6 +792,7 @@ class FakeMember {
   String name;
   final String role;
   String avatar = '';
+  String info = '';
   String status = 'Active';
 }
 

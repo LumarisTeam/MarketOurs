@@ -59,12 +59,10 @@ class ApiService {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           final scope = SchoolScope.instance;
-          final generation =
-              options.extra.putIfAbsent(
-                    _generationExtraKey,
-                    () => scope.generation,
-                  )
-                  as int;
+          final generation = options.extra.putIfAbsent(
+            _generationExtraKey,
+            () => scope.generation,
+          ) as int;
           options.cancelToken ??= scope.cancelToken;
           try {
             if (options.extra[_directExtraKey] != true) {
@@ -259,14 +257,11 @@ class ApiService {
   static bool _isExpiring(String token) {
     try {
       final claims = jsonDecode(
-        utf8.decode(
-          base64Url.decode(base64Url.normalize(token.split('.')[1])),
-        ),
+        utf8.decode(base64Url.decode(base64Url.normalize(token.split('.')[1]))),
       );
       final expiry = (claims as Map<String, dynamic>)['exp'] as int;
-      return DateTime.fromMillisecondsSinceEpoch(
-        expiry * 1000,
-      ).isBefore(DateTime.now().add(const Duration(seconds: 30)));
+      return DateTime.fromMillisecondsSinceEpoch(expiry * 1000)
+          .isBefore(DateTime.now().add(const Duration(seconds: 30)));
     } catch (_) {
       return token.isEmpty;
     }
@@ -276,7 +271,9 @@ class ApiService {
     try {
       await dio.get(
         '/v2/s/${SchoolScope.instance.slug}/Auth/me',
-        options: anonymousOptions().copyWith(headers: {'Authorization': bearer}),
+        options: anonymousOptions().copyWith(
+          headers: {'Authorization': bearer},
+        ),
       );
       return false;
     } on DioException catch (error) {
@@ -339,14 +336,9 @@ class ApiService {
       return null;
     }
 
-    final legacy =
-        storage is LegacySessionStorage &&
-        await (storage as LegacySessionStorage).isLegacySession();
     try {
       final response = await dio.post(
-        legacy
-            ? '/Auth/refresh'
-            : '/v2/s/${SchoolScope.instance.slug}/Auth/refresh',
+        '/v2/s/${SchoolScope.instance.slug}/Auth/refresh',
         data: RefreshRequest(
           refreshToken: refreshToken,
           deviceType: resolveDeviceType(),

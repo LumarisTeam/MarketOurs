@@ -6,19 +6,19 @@
 
 - 校内接口前缀 `/v2/s/{slug}/`。学校只由 slug 决定，请求体、查询参数和请求头中的学校、作者、角色一律忽略。
 - 统一响应：`{ code, errorCode, errorName, message, detail, data, requestId, timestamp }`。HTTP 状态与 `code` 一致；程序判断用 `errorCode`，不解析 `message`。文件读取成功时直接返回内容。
-- 新版分页：`page`（从 1 起）、`pageSize`（1–100，默认 20）；响应 `{ items, total, page, pageSize }`。旧接口仍是 `pageIndex / totalCount`。
+- 新版分页：`page`（从 1 起）、`pageSize`（1–100，默认 20）；响应 `{ items, total, page, pageSize }`。
 - 时间为 UTC。来自 SQLite 的时间可能不带 `Z`，按 UTC 解析。
 - 枚举：学校、成员、转校、申诉、事件类枚举为**字符串**；以下三个沿用旧接口的**数字**：
   - `NotificationType`：0 CommentReply，1 PostReply，2 HotList，3 System，4 Review
   - `ReportTargetType`：0 Post，1 Comment，2 User；`ReportReason`：0 SpamOrAdvertising，1 FraudOrTransactionRisk，2 SexualOrInappropriate，3 HateOrHarassment，4 Other
   - `ReportStatus`：0 Pending，1 Resolved，2 Rejected
-- `id` / `memberId` 都是**校内成员 ID**。平台账号 ID 不出现在任何校内响应中，客户端不得假定二者相等。旧接口的 `userId` 继续表示校内作者。
+- `id` / `memberId` 都是**校内成员 ID**。平台账号 ID 不出现在任何校内响应中，客户端不得假定二者相等。
 
 ### 1.1 会话
 
 | 会话 | 取得 | 可用范围 |
 | --- | --- | --- |
-| School | `/v2/s/{slug}/Auth/*` | 仅该校；xauat 会话也可用于旧接口 |
+| School | `/v2/s/{slug}/Auth/*` | 仅该校 |
 | Account | `POST /v2/account/login` | 本人账号、转校、申诉 |
 | Platform | `POST /v2/platform/auth/login` | 平台管理；不含任何校内读取权 |
 
@@ -54,7 +54,7 @@
 | `POST …/Auth/login` | 匿名 | `{ account, password, deviceType }` → AuthOutcome |
 | `GET …/Auth/external-login?provider&returnUrl&deviceType&codeChallenge` | 匿名 | 跳转；回跳带 `school`、`authCode`，或 `error`、`errorCode` |
 | `POST …/Auth/exchange` | 匿名 | `{ code, codeVerifier, deviceType }` → AuthOutcome |
-| `GET /v2/auth/captcha-challenge`、`POST /v2/auth/verify-captcha`、`GET /v2/auth/external-providers` | 匿名 | 平台能力，不受任何学校状态与配额影响；旧 `/Auth/…` 地址只供旧客户端 |
+| `GET /v2/auth/captcha-challenge`、`POST /v2/auth/verify-captcha`、`GET /v2/auth/external-providers` | 匿名 | 平台能力，不受任何学校状态与配额影响 |
 | `POST /v2/account/contact/send-code`、`POST /v2/account/contact` | 账号 | `{ contact }` → `{ flowId }`；`{ flowId, contact, code }`；已被占用 409 |
 | `POST /v2/account/identities/bind`、`…/bind/confirm` | 账号 | `{ provider, returnUrl, codeChallenge }` → 授权地址；回跳带 `bindCode`、`provider`；`{ code, codeVerifier }` 由同一会话确认后写入，无效 400，已属他人 409 |
 | `POST …/Auth/refresh` | 匿名 | `{ refreshToken, deviceType }` → `{ accessToken, refreshToken }` |
@@ -82,7 +82,7 @@
 | `POST /Comment` | 成员 | `{ postId, parentCommentId?, content ≤512, images? }`，图片 ≤ 3 |
 | `PUT /Comment/{id}` | 作者 | `{ content, images? }` |
 | `DELETE /Post/{id}`、`/Comment/{id}` | 作者或审核员 | |
-| `POST /Post/{id}/like`、`dislike`，`/Comment/{id}/like`、`dislike` | 成员 | 切换，互斥 → `{ isLiked, isDisliked, likeCount, dislikeCount }` |
+| `POST /Post/{id}/like`、`dislike`，`/Comment/{id}/like`、`dislike` | 成员 | 重复操作取消，赞踩互斥。与帖子或评论作者任一方向屏蔽时返回 404。成功返回 `{ isLiked, isDisliked, likeCount, dislikeCount }` |
 | `GET /Post/pending`、`/Comment/pending` | 审核员 | 分页 |
 | `PUT /Post/{id}/review`、`/Comment/{id}/review` | 审核员 | `{ approved, reason? }`；结果改变时通知作者一次，不含审核员身份 |
 | `PUT /Post/{id}/tag` | 审核员 | `{ tagId }`，`null` 清除 |
@@ -94,7 +94,7 @@
 | 方法与路径（`/v2/s/{slug}` 下） | 身份 | 说明 |
 | --- | --- | --- |
 | `GET /members/{id}` | 可见范围内 | 非成员只有 `id, name, avatar`；成员另有 `info, role, joinedAt, postCount, followerCount, followingCount`，看他人时有 `isFollowing, isFollowedBy, isBlocked` |
-| `PUT /members/me` | 成员 | `{ name, info, avatar? }`；`avatar` 为附件，`""` 移除，`null` 保留。只改本校资料 |
+| `PUT /members/me` | 成员 | `{ name?, info?, avatar? }，省略或传 null 保留原值，昵称不能全为空白，空字符串可清空简介`；`avatar` 为附件，`""` 移除，`null` 保留。只改本校资料 |
 | `GET /members/{id}/posts`、`/followers`、`/following`；`GET /members/me/blocks` | posts 同内容范围，其余成员 | 分页；关系项为 `{ id, name, avatar }` |
 | `POST /members/{id}/follow` | 成员 | 切换 → `{ isFollowing, followerCount, followingCount }` |
 | `PUT`、`DELETE /members/{id}/block` | 成员 | 屏蔽会解除双向关注 |
@@ -153,14 +153,15 @@ M2 已有接口（建校、修改、初始化、邀请、状态变更、转校�
 
 `alerts.kind`：`events-failed`、`events-quarantined`、`events-backlog`、`quota-exhausted`、`denied-spike`、`error-spike`。
 
-## 8. 旧接口兼容
+## 8. V1 下线与 V2 运维
 
-- 无学校前缀的旧接口路径、字段和 ID 不变，只服务 xauat，不接受其他学校的会话；用乙校 ID 查询等同不存在。
-- 它们同样服从 xauat 的状态、可见范围与配额：暂停时 403，改为仅成员可见时游客 401（登录和注册头像除外）。
-- `aiReason`、`aiReviewedOn`、`reviewedOn`、`reviewedBy` 字段保留，但只对作者和管理员有值。
-- 旧上传接口仍返回公开地址。需要私有图片时使用第 5 节。
-- `POST /User/push-token` 会同时绑定到当前会话。
-- 第二校只能使用 `/v2/s/{slug}`；旧客户端应提示升级。
+所有学校（包括 xauat）统一使用 `/v2/s/{slug}`。第 3 至 6 节的校内相对路径须拼接该前缀。无前缀业务入口和旧运维别名返回 404，不会自动转发。无法通过 V2 刷新的旧会话需要重新登录。
+
+- 上传使用第 5 节的一次性凭证。推送设备通过 `PUT /v2/s/{slug}/Notification/device` 绑定，Token 最多 512 字符。
+- `GET /v2/account` 返回脱敏联系方式。登录态改密使用 `PUT /v2/account/password`，提交 `oldPassword` 和 `newPassword`，仅保留当前会话。
+- 日志和 IP 黑名单使用 `/v2/platform/logs`、`/v2/platform/ip-blacklist`。黑名单命中返回 HTTP 429 和业务码 9001。
+- 平台管理员调用 `GET /v2/platform/cache/clean` 分批清理各校可重建的 Redis 读取缓存。保留会话、验证码、配额、锁、上传凭证、点赞和浏览计数。实例内存缓存按原有策略失效。
+- `POST /v2/platform/cache/clean-sessions?confirmed=true` 单独清理 Redis 会话，包含操作者自己的会话。清理按游标执行，期间新建的会话可能保留。
 
 ## 9. 与测试的对应
 

@@ -52,30 +52,23 @@ public abstract class UnifiedReviewBase(Provider provider) : BusinessTestBase(pr
 public class UnifiedReviewF01ContactTests(Provider provider) : UnifiedReviewBase(provider)
 {
     [Test]
-    public async Task F01_LegacyProfile_CannotTakeAnyoneElsesContact_AndHoldersStayReachable()
+    public async Task F01_Profile_CannotChangeContacts_AndHoldersStayReachable()
     {
         await Host.Database.ExecuteAsync($"UPDATE \"users\" SET \"Phone\" = '13900001111', \"IsPhoneVerified\" = (1 = 1) WHERE \"id\" = '{B1}'");
         var a1 = await TokenAsync(A, A1);
         var before = await ContactsAsync();
-        foreach (var body in new object[]
-                 {
-                     new { email = AccountTestHost.Email(B1) }, new { email = " " + AccountTestHost.Email(PlatformAccount).ToUpperInvariant() }, new { phone = "13900001111" },
-                     new { email = AccountTestHost.Email(A2).ToUpperInvariant() }, new { email = "free@synthetic.invalid" }, new { phone = "13900002222" }
-                 })
-        {
-            var reply = await Host.PutAsync("/User/profile", body, a1);
-            Assert.That(reply.Status, Is.EqualTo(409), JsonSerializer.Serialize(body) + reply.Text);
-        }
-
-        Assert.That(await ContactsAsync(), Is.EqualTo(before));
-        Assert.That((await Host.PutAsync("/User/profile", new { name = "renamed", info = "i", email = AccountTestHost.Email(A1).ToUpperInvariant() }, a1)).Status, Is.EqualTo(200), "the same address in another case is not a change");
-        Assert.That(await ContactsAsync(), Is.EqualTo(before));
+        var reply = await Host.PutAsync($"/v2/s/{A}/members/me",
+            new { name = "renamed", info = "i", email = AccountTestHost.Email(B1), phone = "13900002222" }, a1);
+        Assert.That(reply.Status, Is.EqualTo(200), reply.Text);
+        Assert.That(await ContactsAsync(), Is.EqualTo(before), "school profile never changes login contacts");
+        Assert.That((await Host.PutAsync("/User/profile", new { name = "x" }, a1)).Status, Is.EqualTo(404), "legacy profile route is removed");
 
         Assert.That((await LoginRawAsync($"/v2/s/{B}/Auth/login", AccountTestHost.Email(B1))).Str("status"), Is.EqualTo("Authenticated"));
         Assert.That((await LoginRawAsync("/v2/platform/auth/login", AccountTestHost.Email(PlatformAccount))).Status, Is.EqualTo(200));
         Assert.That((await CodeLoginAsync(B, AccountTestHost.Email(B1))).Str("status"), Is.EqualTo("Authenticated"));
         Assert.That(await RecoverAsync(AccountTestHost.Email(B1)), Is.EqualTo(200));
         Assert.That(await RecoverAsync(AccountTestHost.Email(PlatformAccount)), Is.EqualTo(200));
+        Assert.That((await LoginRawAsync("/Auth/login", AccountTestHost.Email(B1))).Status, Is.EqualTo(404), "legacy login route is removed");
     }
 
     [Test]
@@ -86,7 +79,7 @@ public class UnifiedReviewF01ContactTests(Provider provider) : UnifiedReviewBase
         await Host.Database.ExecuteAsync($"UPDATE \"users\" SET \"Email\" = 'newcomer@synthetic.invalid', \"IsEmailVerified\" = (1 = 0) WHERE \"id\" = '{A2}'");
         Assert.That((await LoginRawAsync($"/v2/s/{B}/Auth/login", AccountTestHost.Email(B1))).Str("status"), Is.EqualTo("Authenticated"));
         Assert.That((await CodeLoginAsync(B, AccountTestHost.Email(B1))).Str("memberId"), Is.EqualTo(B1Member));
-        Assert.That((await LoginRawAsync("/Auth/login", AccountTestHost.Email(B1))).Status, Is.Not.EqualTo(200), "the squatter cannot sign in with someone else's address");
+        Assert.That((await LoginRawAsync("/Auth/login", AccountTestHost.Email(B1))).Status, Is.EqualTo(404), "legacy login route is removed");
 
         // 只有未验证持有人时不能区分历史本人与占用者：不进入其账号，也不另建账号；证明控制权后可认领，占用者失去访问。
         var users = await CountAsync("\"users\"");
@@ -177,17 +170,18 @@ public class UnifiedReviewF02PlatformCapabilityTests(Provider provider) : Unifie
     public async Task F02_SuspendedOrExhaustedXauat_DoesNotBlockOtherSchoolsOrRecovery()
     {
         var platform = await Host.PlatformAsync();
-        Assert.That((await Host.GetAsync("/Auth/captcha-challenge")).Status, Is.EqualTo(200), "old clients keep their address");
+        Assert.That((await Host.GetAsync("/Auth/captcha-challenge")).Status, Is.EqualTo(404), "legacy capability route is removed");
+        Assert.That((await Host.GetAsync("/v2/auth/captcha-challenge")).Status, Is.EqualTo(200));
         await ConfigureAsync(platform, AId, new System.Text.Json.Nodes.JsonObject { ["requestLimitPerMinute"] = 1 });
         if (DateTime.UtcNow.Second > 45) await Task.Delay(TimeSpan.FromSeconds(61 - DateTime.UtcNow.Second));
-        for (var i = 0; i < 3; i++) await Host.GetAsync("/Post");
+        for (var i = 0; i < 3; i++) await Host.GetAsync($"/v2/s/{A}/Post");
         Assert.That((await Host.GetAsync($"/v2/s/{A}/Post")).Status, Is.EqualTo(429));
         await FlowsWorkAsync("quota");
 
         platform = await Host.PlatformAsync();
         Assert.That((await TransitionAsync(platform, AId, "suspend")).Status, Is.EqualTo(200));
         await FlowsWorkAsync("suspended");
-        Assert.That((await Host.GetAsync("/Post")).Status, Is.EqualTo(403));
+        Assert.That((await Host.GetAsync("/Post")).Status, Is.EqualTo(404));
         Assert.That((await Host.GetAsync($"/v2/s/{A}/Post")).Status, Is.EqualTo(403));
     }
 }
@@ -208,8 +202,8 @@ public class UnifiedReviewF03OAuthTests(Provider provider) : UnifiedReviewBase(p
                  })
         {
             var target = Uri.EscapeDataString(url);
-            foreach (var entrance in new[] { $"/v2/s/{A}/Auth/external-login", "/Auth/external-login" })
-                Assert.That((await Host.GetAsync($"{entrance}?provider=Ours&codeChallenge={Challenge}&returnUrl={target}")).Status, Is.EqualTo(400), entrance + " " + url);
+            var entrance = $"/v2/s/{A}/Auth/external-login";
+            Assert.That((await Host.GetAsync($"{entrance}?provider=Ours&codeChallenge={Challenge}&returnUrl={target}")).Status, Is.EqualTo(400), entrance + " " + url);
             Assert.That((await Host.PostAsync("/v2/account/identities/bind", new { provider = "Ours", returnUrl = url, codeChallenge = Challenge }, token)).Status, Is.EqualTo(400), url);
         }
 
@@ -224,7 +218,8 @@ public class UnifiedReviewF03OAuthTests(Provider provider) : UnifiedReviewBase(p
     public async Task F03_AnInterceptedCode_IsUselessWithoutTheInitiatorsVerifier()
     {
         Host.Provider.User = new() { ["id"] = "f03", ["name"] = "n", ["email"] = "f03@synthetic.invalid", ["email_verified"] = "true" };
-        foreach (var entrance in new[] { $"/v2/s/{A}/Auth/external-login", "/Auth/external-login" })
+        Assert.That((await Host.GetAsync("/Auth/external-login?provider=Ours&codeChallenge=" + Challenge + "&returnUrl=marketours%3A%2F%2Foauth-callback")).Status, Is.EqualTo(404));
+        foreach (var entrance in new[] { $"/v2/s/{A}/Auth/external-login" })
         {
             foreach (var challenge in new[] { "", "&codeChallenge=short", "&codeChallenge=" + new string('*', 43) })
                 Assert.That((await Host.GetAsync($"{entrance}?provider=Ours&returnUrl=marketours%3A%2F%2Foauth-callback{challenge}")).Status, Is.EqualTo(400), entrance + challenge);

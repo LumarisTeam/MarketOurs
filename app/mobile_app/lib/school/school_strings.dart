@@ -116,4 +116,9 @@ class SchoolStrings {
   String get postPending =>
       _t('已提交，审核通过后公开', 'Submitted. It will be public after review.');
   String get feedbackSchool => _t('反馈将标注学校：', 'Feedback is labelled with: ');
+  String get changeContact => _t('更换联系方式', 'Change contact');
+  String get changeContactDesc => _t('修改登录邮箱或手机号', 'Update your login email or phone');
+  String get newContactPlaceholder =>
+      _t('新的邮箱或手机号', 'New email or phone number');
+  String get contactChanged => _t('联系方式已更新', 'Contact updated');
 }

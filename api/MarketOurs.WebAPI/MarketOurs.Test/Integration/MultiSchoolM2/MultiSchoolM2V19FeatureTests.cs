@@ -37,22 +37,22 @@ public class MultiSchoolM2V19FeatureTests(Provider provider) : AccountTestBase(p
         _platform = await Host.PlatformAsync();
         var member = await Host.SchoolSessionAsync(A, A1);
         var admin = await Host.SchoolSessionAsync(A, AAdmin);
-        const string search = "/TeacherComment/search?keyword=%E9%AB%98%E7%AD%89%E6%95%B0%E5%AD%A6";
+        var search = $"/v2/s/{A}/TeacherComment/search?keyword=%E9%AB%98%E7%AD%89%E6%95%B0%E5%AD%A6";
         Assert.That((await Host.GetAsync(search)).Status, Is.EqualTo(200));
         await Host.Database.ExecuteAsync("UPDATE \"posts\" SET \"CreatedAt\" = CURRENT_TIMESTAMP WHERE \"Id\" = 'fx-a-post-1'");
-        var warm = await Host.GetAsync("/Post/hot?count=10");
+        var warm = await Host.GetAsync($"/v2/s/{A}/Post/hot?count=10");
         Assert.That(warm.Status, Is.EqualTo(200), "warms the hot list cache: " + warm.Text);
 
         await ConfigureAsync(XauatSchool.Id, new { teacherReviewEnabled = false, hotListEnabled = false }, "off");
         foreach (var (method, path, token) in new[]
                  {
-                     (HttpMethod.Get, search, null), (HttpMethod.Get, "/TeacherComment/mine", member.Access),
-                     (HttpMethod.Get, "/TeacherComment/admin/pending", admin.Access), (HttpMethod.Get, "/TeacherComment/admin/list", admin.Access),
-                     (HttpMethod.Get, "/Post/hot?count=10", (string?)null), (HttpMethod.Get, "/Post/hot?count=10", member.Access)
+                     (HttpMethod.Get, search, null), (HttpMethod.Get, $"/v2/s/{A}/TeacherComment/mine", member.Access),
+                     (HttpMethod.Get, $"/v2/s/{A}/TeacherComment/pending", admin.Access),
+                     (HttpMethod.Get, $"/v2/s/{A}/Post/hot?count=10", (string?)null), (HttpMethod.Get, $"/v2/s/{A}/Post/hot?count=10", member.Access)
                  })
             Assert.That((await Host.SendAsync(method, path, token)).Status, Is.EqualTo(404), path);
         var create = new { teacherName = "t", courseName = "c", comment = "x", star = 5 };
-        Assert.That((await Host.PostAsync("/TeacherComment", create, member.Access)).Status, Is.EqualTo(404));
+        Assert.That((await Host.PostAsync($"/v2/s/{A}/TeacherComment", create, member.Access)).Status, Is.EqualTo(404));
         Assert.That(await CountAsync("\"teacher_comments\" WHERE \"TeacherName\" = 't'"), Is.Zero);
 
         // 关闭前入队的教师评价不再被审核，其他审核照常。
@@ -66,7 +66,7 @@ public class MultiSchoolM2V19FeatureTests(Provider provider) : AccountTestBase(p
 
         await ConfigureAsync(XauatSchool.Id, new { teacherReviewEnabled = true, hotListEnabled = true }, "on");
         Assert.That((await Host.GetAsync(search)).Status, Is.EqualTo(200));
-        Assert.That((await Host.PostAsync("/TeacherComment", create, member.Access)).Status, Is.EqualTo(200));
+        Assert.That((await Host.PostAsync($"/v2/s/{A}/TeacherComment", create, member.Access)).Status, Is.EqualTo(200));
     }
 
     [Test]
@@ -81,9 +81,9 @@ public class MultiSchoolM2V19FeatureTests(Provider provider) : AccountTestBase(p
         Assert.That((await Host.PostAsync($"/v2/s/{B}/Comment", new { postId = direct.Str("id"), content = "x" }, b.Access)).Data["isReview"]!.GetValue<bool>(), Is.True);
         Assert.That(await CountAsync($"\"school_events\" WHERE \"SchoolId\" = '{BId}'"), Is.Zero, "no review request is produced");
         Assert.That((await Host.PostAsync($"/v2/s/{A}/Post", new { title = "still reviewed", content = "x" }, a.Access)).Data["isReview"]!.GetValue<bool>(), Is.False);
-        Assert.That((await Host.PostAsync("/Post", new { title = "legacy reviewed", content = "x", userId = "x" }, a.Access)).Data["isReview"]!.GetValue<bool>(), Is.False);
+        Assert.That((await Host.PostAsync($"/v2/s/{A}/Post", new { title = "still reviewed", content = "x" }, a.Access)).Data["isReview"]!.GetValue<bool>(), Is.False);
         await ConfigureAsync(XauatSchool.Id, new { postReviewRequired = false }, "review-off-a");
-        Assert.That((await Host.PostAsync("/Post", new { title = "legacy direct", content = "x", userId = "x" }, a.Access)).Data["isReview"]!.GetValue<bool>(), Is.True);
+        Assert.That((await Host.PostAsync($"/v2/s/{A}/Post", new { title = "direct after switch", content = "x" }, a.Access)).Data["isReview"]!.GetValue<bool>(), Is.True);
         // 开关不提供越权路径：非成员仍不能读写。
         Assert.That((await Host.GetAsync($"/v2/s/{B}/Post/{direct.Str("id")}", a.Access)).Status, Is.EqualTo(404));
 

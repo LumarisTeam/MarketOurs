@@ -77,12 +77,16 @@ class AccountOverview {
     : slug = (json['currentSchool'] as JsonMap?)?['slug'] as String?,
       name = (json['currentSchool'] as JsonMap?)?['name'] as String?,
       memberStatus = json['memberStatus'] as String?,
-      identities = (json['identities'] as List? ?? const []).cast<String>();
+      identities = (json['identities'] as List? ?? const []).cast<String>(),
+      maskedEmail = json['maskedEmail'] as String?,
+      maskedPhone = json['maskedPhone'] as String?;
 
   final String? slug;
   final String? name;
   final String? memberStatus;
   final List<String> identities;
+  final String? maskedEmail;
+  final String? maskedPhone;
 }
 
 class TransferRequest {

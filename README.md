@@ -69,7 +69,7 @@ MarketOurs/
 - **内容**：帖子分页列表、热门列表、搜索、标签、创建、编辑、删除、点赞、点踩和浏览量统计。
 - **互动**：评论、回复、评论树、评论点赞/点踩、审核和图片支持。
 - **社交与管理**：关注、公开用户资料、举报、屏蔽、通知、教师评价和用户设置。
-- **文件**：图片上传 key 获取、普通上传、多图上传、流式上传和头像上传。
+- **文件**：图片上传凭证 获取、普通上传、多图上传、流式上传和头像上传。
 - **安全与运维**：AI/人工审核、敏感词过滤、速率限制、日志记录、黑名单和 Prometheus 指标暴露。
 
 ### Web 端
@@ -122,7 +122,7 @@ Flutter 路由覆盖启动页、认证、首页/热榜、帖子创建与详情�
 6. （可选）修改 Flutter 本地 API 地址，连接真实设备或模拟器运行。
 7. 逐步测试邮件、验证码、上传、OAuth、推送和云存储等外部集成。
 
-API 默认开发地址为 `http://localhost:5053`，HTTPS profile 使用 `https://localhost:7242`。业务控制器路由为 `/Auth`、`/Post`、`/Comment`、`/File`、`/User` 等，不要给业务路径额外添加 `/api` 前缀。
+API 默认开发地址为 `http://localhost:5053`，HTTPS profile 使用 `https://localhost:7242`。所有学校均使用 `/v2/s/{slug}/` 前缀，平台账号使用 `/v2/account`。旧版无校前缀业务接口已下线，详见 [V2 API 合同](docs/multi-school/m3-api-contract.md)。
 
 ## 后端 API 本地调试
 
@@ -176,7 +176,7 @@ AI_API_KEY=your-api-key
 # 本地磁盘上传；S3/Vercel Blob 需要相应凭据
 STORAGE_PROVIDER=Local
 
-# 未配置时进程可启动，但 Session/验证码/上传 key/刷新令牌等运行期功能会失败
+# 未配置时进程可启动，但 Session/验证码/上传凭证/刷新令牌等运行期功能会失败
 REDIS=localhost:6379
 ```
 
@@ -196,7 +196,7 @@ REDIS=localhost:6379
 
 ### 4. Redis
 
-Redis 不是可选优化：程序注册的是 Redis 分布式缓存实现，没有内存分布式缓存回退。虽然登录密码的部分路径可能不访问 Redis，但验证码、注册、刷新令牌、上传 key、部分计数和缓存功能强依赖 Redis。
+Redis 不是可选优化：程序注册的是 Redis 分布式缓存实现，没有内存分布式缓存回退。虽然登录密码的部分路径可能不访问 Redis，但验证码、注册、刷新令牌、上传凭证、部分计数和缓存功能强依赖 Redis。
 
 本地使用 Docker 快速启动：
 
@@ -248,12 +248,12 @@ curl http://localhost:5053/api/metrics
 | `/scalar/v1`                                 | Scalar API 文档                         |
 | `/api/health`                                | 默认纯文本健康状态；不检查数据库、Redis、邮件或 IP 数据库业务链路 |
 | `/api/metrics`                               | Prometheus 指标                         |
-| `/Auth/*`                                    | 登录、注册、验证码、刷新、注销、用户信息                  |
-| `/Post/*`                                    | 帖子、搜索、热榜、评论和互动                        |
-| `/Comment/*`                                 | 评论操作                                  |
-| `/File/*`                                    | 上传 key、图片和头像                          |
-| `/User/*`, `/Follow/*`, `/Notification/*`    | 用户、关注和通知                              |
-| `/Admin/*`, `/Report/*`, `/TeacherComment/*` | 管理、举报和教师评价                            |
+| `/v2/schools`、`/v2/auth/*` | 学校目录、滑块验证和第三方登录能力 |
+| `/v2/s/{slug}/Auth/*` | 本校登录、注册、刷新、注销和身份查询 |
+| `/v2/s/{slug}/Post/*`、`Comment/*`、`File/*` | 校内帖子、评论和附件 |
+| `/v2/s/{slug}/members/*`、`Notification/*` | 校内资料、关注、屏蔽、通知和设备绑定 |
+| `/v2/s/{slug}/admin/*`、`Report/*`、`TeacherComment/*` | 校内管理、举报和教师评价 |
+| `/v2/account/*`、`/v2/platform/*` | 个人账号管理、平台运维 |
 
 Scalar 映射默认存在；OpenAPI JSON 仅在 Development 环境映射。旧文档中的 `/swagger`、5000/5001 端口和 JSON 格式 `/health` 不适用于当前默认配置。
 
@@ -284,7 +284,7 @@ MarketOurs API 在启用的场景中代理 LuckyVerify 滑块，并通过服务�
 
 4. 可先在 `LUCKYVERIFY_SCENES` 填写单一场景，重启 API 后再逐步增加。切换前后发送的验证码由各自服务校验，切换场景后请重新发码。清空或移除相应场景并重启 API 可切回原流程。
 
-验证码客户端向 `/Auth/captcha-challenge` 和 `/Auth/verify-captcha` 传场景 `scene` 和渠道 `channel`（`email` 或 `sms`）。邮箱找回密码时，`/Auth/reset-password` 需要提交发码时使用的账号 `account`，以及验证码 `token` 和新密码 `newPassword`。
+验证码客户端向 `/v2/auth/captcha-challenge` 和 `/v2/auth/verify-captcha` 传场景 `scene` 和渠道 `channel`（`email` 或 `sms`）。邮箱找回密码时，先调用 `POST /v2/account/password/forgot`，再向 `POST /v2/account/password/reset` 提交 `flowId`、`account`、`code` 和 `newPassword`。
 
 LuckyVerify 按请求来源 IP 限制发码，同一 MarketOurs API 出口对同一应用共享每小时 30 次发送额度。应用的后台小时配额也同时生效。
 
@@ -329,11 +329,9 @@ pnpm dev
 
 发帖图片通常按以下步骤完成：
 
-1. 调用 `/File/upload/key` 获取临时 key；
-2. 浏览器压缩或处理图片；
-3. 调用 `/File/upload/image`、`/File/upload/images` 或流式上传接口；
-4. 创建帖子时携带图片和 upload key；
-5. 后端确认 key 并将文件归属到该帖子。
+1. 调用 `POST /v2/s/{slug}/File/upload/ticket` 获取一次性凭证。
+2. 压缩图片，使用 `multipart/form-data` 的 `file` 字段提交到 `POST /v2/s/{slug}/File/upload`，请求头 `X-Upload-Ticket` 携带凭证。
+3. 在两小时内将返回的附件 ID 或 URL 放入同校发帖请求的 `images` 数组。
 
 本地建议使用 `STORAGE_PROVIDER=Local`，文件会写入 API 的 `wwwroot/uploads`。若使用 Blob/S3，需配置对应 token、bucket、endpoint 和持久化策略。
 
@@ -453,22 +451,22 @@ Flutter 端的 `post.g.dart`、`comment.g.dart` 已重新生成并包含 `ipLoca
 
 2. 确认数据库已应用 `AddIpLocationToPostAndComment` 迁移。
 
-3. 启动 API（此流程不需要 Redis；未配置时 Session 相关报错只出现在日志里，不影响本测试）。客户端为可选验证。
+3. 启动 Redis 和 API，登录目标学校并取得学校会话。以下以 `xauat` 为例。
 
-4. 用 `X-Forwarded-For` 请求头模拟公网 IP 创建帖子（服务端按 `X-Forwarded-For` > `X-Real-IP` > 连接地址读取）：
+4. 通过受信任的本地代理模拟公网 IP 创建帖子。仅在已配置受信任代理时使用转发头。
    
    ```bash
-   curl -s -X POST http://localhost:5053/Post \
+   curl -s -X POST http://localhost:5053/v2/s/xauat/Post \
      -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
      -H "X-Forwarded-For: 220.181.38.148" \
-     -d '{"title":"IP-test","content":"test","images":[],"userId":"placeholder"}'
+     -d '{"title":"IP-test","content":"test","images":[]}'
    ```
    
    预期：创建响应 `data.ipLocation` = `"北京市"`；换成 `8.8.8.8` 显示国家；不带该头（本机）显示 `"未知"`。
 
-5. 过审（列表只显示已过审帖子）：`PUT /Post/<id>/review`，body `{"isReview":true}`。
+5. 过审（列表只显示已过审帖子）：`PUT /v2/s/xauat/Post/<id>/review`，body `{"approved":true}`。
 
-6. 用 `GET /Post/<id>`、`GET /Post`（列表）、`GET /Post/search` 复查 `ipLocation` 已持久化并出现在各投影中。
+6. 用 `GET /v2/s/xauat/Post/<id>`、`GET /v2/s/xauat/Post`（列表）、`GET /v2/s/xauat/Post/search` 复查 `ipLocation` 已持久化并出现在各投影中。
 
 7. 在 Web/Flutter 客户端确认卡片、详情页、评论区、热榜显示 `IP属地: xxx`。
 
@@ -767,7 +765,7 @@ Web 当前没有 `test` script 或已配置的 Vitest/Playwright 测试。Flutte
 
 ## 已知限制
 
-1. 未配置 `REDIS` 时进程能启动，但 Session、验证码、上传 key、刷新令牌等运行期功能会失败（2026-10-07 本地实测到 Session 中间件报 `ArgumentNullException`）。完整联调应启动 Redis。
+1. 未配置 `REDIS` 时进程能启动，但 Session、验证码、上传凭证、刷新令牌等运行期功能会失败（2026-10-07 本地实测到 Session 中间件报 `ArgumentNullException`）。完整联调应启动 Redis。
 2. 迁移包含 ParadeDB/`pg_search`，普通 `postgres` 镜像不一定支持；SQLite 从零迁移已在本地实测通过（2026-10-07，23 个迁移全部应用并完成种子数据）。
 3. IP 属地解析依赖 `.xdb` 文件和可信代理头；本地回环地址显示“未知”。
 4. 帖子与评论的 IP 属地链路已补全（含 `PostRepo` 落库与投影修复，2026-10-07），并已完成端到端验证（创建、审核、列表、Flutter 首页卡片显示“北京市”）；但历史帖子的属地为 NULL，无法回填。

@@ -6,8 +6,6 @@ export interface StoredSession {
   /** 每次登录都不同；刷新令牌不改变它。用于丢弃换号前发出的请求。 */
   epoch: string;
   memberId?: string;
-  /** 旧版本留下的令牌，首次刷新须走旧入口换发。 */
-  legacy?: boolean;
 }
 
 export type KeyValueStore = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
@@ -89,7 +87,7 @@ export class SessionStore {
     const refresh = this.store.getItem("refreshToken");
     const scope: Scope = { kind: "school", slug: LEGACY_SLUG };
     if (refresh && !this.read(scope)) {
-      const session: StoredSession = { access: access ?? "", refresh, epoch: newEpoch(), legacy: true };
+      const session: StoredSession = { access: access ?? "", refresh, epoch: newEpoch() };
       this.store.setItem(sessionStorageKey(scope), JSON.stringify(session));
     }
     for (const key of LEGACY_KEYS) this.store.removeItem(key);

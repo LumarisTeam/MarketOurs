@@ -99,31 +99,6 @@ class AuthService {
   static String flowIdOf(Object? data) =>
       (data as Map<String, dynamic>?)?['flowId'] as String? ?? '';
 
-  /// 旧接口，只服务西建大；新版注册在提交时即发送验证码。
-  Future<ApiResponse> sendRegistrationCode(String regToken, {String? captchaToken}) async {
-    final response = await _api.post(
-      '/Auth/send-registration-code',
-      data: {'regToken': regToken, 'captchaToken': captchaToken},
-      options: ApiService.anonymousOptions(),
-    );
-    return ApiResponse.fromJson(response.data, (json) => json);
-  }
-
-  /// 旧接口，只服务西建大。见 [verifyRegistrationCode]。
-  Future<ApiResponse<UserDto>> verifyRegistration(
-    VerifyRegistrationRequest request,
-  ) async {
-    final response = await _api.post(
-      '/Auth/verify-registration',
-      data: request.toJson(),
-      options: ApiService.anonymousOptions(),
-    );
-    return ApiResponse<UserDto>.fromJson(
-      response.data,
-      (json) => UserDto.fromJson(json as Map<String, dynamic>),
-    );
-  }
-
   Future<ApiResponse<TokenDto>> refresh(RefreshRequest request) async {
     final response = await _api.post(
       '/Auth/refresh',
@@ -152,26 +127,6 @@ class AuthService {
     );
   }
 
-  Future<ApiResponse> verifyEmail({String? token, String? code}) async {
-    final response = await _api.get(
-      '/Auth/verify-email',
-      queryParameters: {'token': token, 'code': code}
-        ..removeWhere((_, value) => value == null),
-      options: ApiService.anonymousOptions(),
-    );
-    return ApiResponse.fromJson(response.data, (json) => json);
-  }
-
-  Future<ApiResponse> verifyPhone({String? token, required String code}) async {
-    final response = await _api.post(
-      '/Auth/verify-phone',
-      queryParameters: {'token': token, 'code': code}
-        ..removeWhere((_, value) => value == null),
-      options: ApiService.anonymousOptions(),
-    );
-    return ApiResponse.fromJson(response.data, (json) => json);
-  }
-
   Future<ApiResponse> forgotPassword(ForgotPasswordRequest request) async {
     final response = await _api.post(
       '/v2/account/password/forgot',
@@ -191,36 +146,6 @@ class AuthService {
         'newPassword': request.newPassword,
       },
       options: ApiService.anonymousOptions(),
-    );
-    return ApiResponse.fromJson(response.data, (json) => json);
-  }
-
-  Future<ApiResponse> resendVerification(ForgotPasswordRequest request) async {
-    final response = await _api.post(
-      '/Auth/resend-verification',
-      data: request.toJson(),
-      options: ApiService.anonymousOptions(),
-    );
-    return ApiResponse.fromJson(response.data, (json) => json);
-  }
-
-  Future<ApiResponse> sendEmailCode({String purpose = 'verification'}) async {
-    final encodedPurpose = Uri.encodeQueryComponent(purpose);
-    final response = await _api.post(
-      '/Auth/send-email-code?purpose=$encodedPurpose',
-    );
-    return ApiResponse.fromJson(response.data, (json) => json);
-  }
-
-  Future<ApiResponse> sendPhoneCode() async {
-    final response = await _api.post('/Auth/send-phone-code');
-    return ApiResponse.fromJson(response.data, (json) => json);
-  }
-
-  Future<ApiResponse> verifyEmailCode(VerifyCodeRequest request) async {
-    final response = await _api.post(
-      '/Auth/verify-email-code',
-      data: request.toJson(),
     );
     return ApiResponse.fromJson(response.data, (json) => json);
   }

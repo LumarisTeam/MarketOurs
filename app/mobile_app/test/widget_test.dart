@@ -785,21 +785,6 @@ class _FakeAuthService extends AuthService {
   }
 
   @override
-  Future<ApiResponse> sendRegistrationCode(
-    String regToken, {
-    String? captchaToken,
-  }) async {
-    return ApiResponse(message: 'ok');
-  }
-
-  @override
-  Future<ApiResponse<UserDto>> verifyRegistration(
-    VerifyRegistrationRequest request,
-  ) async {
-    return ApiResponse<UserDto>(message: 'ok', data: user ?? _demoUser);
-  }
-
-  @override
   Future<ApiResponse> forgotPassword(ForgotPasswordRequest request) async {
     return ApiResponse(message: 'ok');
   }

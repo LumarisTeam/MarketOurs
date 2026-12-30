@@ -88,6 +88,20 @@ export default function AccountPage() {
         ) : <Empty>{t("school.no_school")}</Empty>}
       </Panel>
 
+      <Panel title={t("school.contact_info")}>
+        <div className="grid gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <p className="text-muted-foreground">{t("auth.email")}</p>
+            <p className="mt-1 font-medium">{overview.data?.maskedEmail ?? t("school.not_bound")}</p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">{t("auth.phone")}</p>
+            <p className="mt-1 font-medium">{overview.data?.maskedPhone ?? t("school.not_bound")}</p>
+          </div>
+        </div>
+        <ContactForm onChanged={overview.reload} />
+      </Panel>
+
       <Panel title={t("profile.third_party_bindings")}>
         <Identities bound={overview.data?.identities ?? []} enabled={enabledIds} onChanged={overview.reload} />
       </Panel>
@@ -127,7 +141,8 @@ export default function AccountPage() {
       </Panel>
 
       <Panel title={t("profile.change_password")} description={t("school.password_desc")}>
-        <a className="text-sm font-medium text-primary hover:underline" href={`${basename}/forgot-password`}>{t("auth.forgot_password_title")}</a>
+        <PasswordForm />
+        <a className="text-sm font-medium text-primary hover:underline" href={`${basename}/forgot-password`}>{t("auth.forgot_password")}</a>
       </Panel>
     </div>
   );
@@ -280,4 +295,107 @@ async function sendUnbindCode(onFlow: (id: string) => void) {
   } catch (failure) {
     toast.error(extractUserMessage(failure));
   }
+}
+
+function PasswordForm() {
+  const { t } = useTranslation();
+  const [oldPassword, setOld] = useState("");
+  const [newPassword, setNew] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+
+  async function submit() {
+    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{6,128}$/.test(newPassword)) {
+      toast.error(t("auth.password_requirement"));
+      return;
+    }
+    if (confirmation !== newPassword) {
+      toast.error(t("profile.passwords_not_match"));
+      return;
+    }
+    try {
+      await accountService.changePassword({ oldPassword, newPassword });
+      setOld("");
+      setNew("");
+      setConfirmation("");
+      toast.success(t("school.password_changed"));
+    } catch (failure) {
+      toast.error(extractUserMessage(failure));
+    }
+  }
+
+  return (
+    <SubmitForm onSubmit={submit}>
+      {(busy) => (
+        <fieldset disabled={busy} className="mb-3 space-y-3">
+          <Field type="password" autoComplete="current-password" label={t("profile.old_password")} value={oldPassword} onChange={setOld} maxLength={128} required />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field type="password" autoComplete="new-password" label={t("auth.new_password")} hint={t("auth.password_requirement")} value={newPassword} onChange={setNew} maxLength={128} required />
+            <Field type="password" autoComplete="new-password" label={t("profile.confirm_password")} value={confirmation} onChange={setConfirmation} maxLength={128} required />
+          </div>
+          <Button type="submit">{t("profile.change_password")}</Button>
+        </fieldset>
+      )}
+    </SubmitForm>
+  );
+}
+
+function ContactForm({ onChanged }: { onChanged: () => void }) {
+  const { t } = useTranslation();
+  const [contact, setContact] = useState("");
+  const [flowId, setFlowId] = useState("");
+  const [code, setCode] = useState("");
+  const [sending, setSending] = useState(false);
+
+  async function send() {
+    if (!contact.trim() || sending) return;
+    setSending(true);
+    try {
+      setFlowId((await accountService.sendContactCode(contact.trim())).data.flowId);
+      setCode("");
+      toast.success(t("profile.verification_sent"));
+    } catch (failure) {
+      toast.error(extractUserMessage(failure));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function submit() {
+    if (!flowId) return send();
+    if (sending || !code.trim()) return;
+    try {
+      await accountService.changeContact({ contact: contact.trim(), flowId, code: code.trim() });
+      setFlowId("");
+      setCode("");
+      setContact("");
+      toast.success(t("school.contact_changed"));
+      onChanged();
+    } catch (failure) {
+      toast.error(extractUserMessage(failure));
+    }
+  }
+
+  return (
+    <SubmitForm onSubmit={submit}>
+      {(busy) => (
+        <fieldset disabled={busy || sending} className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-48 flex-1">
+              <Field label={t("school.new_contact")} value={contact} maxLength={128} required autoComplete="off"
+                onChange={(value) => { setContact(value); setFlowId(""); setCode(""); }} />
+            </div>
+            <Button type="button" variant="outline" disabled={!contact.trim()} onClick={() => void send()}>
+              {t(flowId ? "auth.resend_code_action" : "auth.send_code")}
+            </Button>
+          </div>
+          {flowId && (
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label={t("auth.verification_code")} value={code} onChange={setCode} maxLength={16} autoComplete="one-time-code" required />
+              <Button type="submit" disabled={!code.trim()}>{t("profile.confirm_change")}</Button>
+            </div>
+          )}
+        </fieldset>
+      )}
+    </SubmitForm>
+  );
 }

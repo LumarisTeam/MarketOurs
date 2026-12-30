@@ -1,4 +1,5 @@
 using System.Web;
+using MarketOurs.Data.Schools;
 using MarketOurs.Test.Integration.MultiSchoolM1;
 
 namespace MarketOurs.Test.Integration.MultiSchoolM2;
@@ -82,71 +83,60 @@ public class MultiSchoolM2V10AdmissionTests(Provider provider) : AccountTestBase
     }
 
     [Test]
-    public async Task V10_LegacyXauatEntrances_UseTheSameAdmission_AndClosingJoinKeepsMembers()
+    public async Task V10_XauatEntrances_UseTheSameAdmission_AndClosingJoinKeepsMembers()
     {
-        // 开放期：旧注册、旧验证码与旧 OAuth 均进入 xauat。
-        Assert.That(await LegacyRegisterAsync("legacy-register@synthetic.invalid"), Is.EqualTo(200));
-        Assert.That((await LegacyCodeAsync("13900000002")).Status, Is.EqualTo(200));
-        Host.Provider.User = new() { ["id"] = "legacy-oauth", ["name"] = "legacy" };
-        var opened = await Host.OAuthAsync($"/Auth/external-login?provider=Ours&codeChallenge={Challenge}&returnUrl=marketours%3A%2F%2Fdone");
-        var opening = await Host.PostAsync($"/v2/s/{A}/Auth/exchange", new { code = HttpUtility.ParseQueryString(opened.Location.Query)["authCode"], codeVerifier = Verifier });
-        Assert.That((await Host.ConfirmAsync(A, opening.Str("ticket")!)).Str("status"), Is.EqualTo("Authenticated"), opened.Location.ToString());
-        Assert.That(await CountAsync("\"school_members\" WHERE \"JoinSource\" = 'Open' AND \"SchoolId\" <> '" + BId + "'"), Is.EqualTo(3));
+        // 开放期：密码注册、验证码与 OAuth 均进入 xauat。
+        var joined = new[]
+        {
+            await Host.RegisterTicketAsync(A, "xauat-register@synthetic.invalid"),
+            await CodeTicketAsync("13900000002", A),
+            await OAuthTicketAsync(new() { ["id"] = "xauat-oauth", ["name"] = "oauth" }, A)
+        };
+        foreach (var ticket in joined)
+        {
+            var confirmed = await Host.ConfirmAsync(A, ticket);
+            Assert.That((confirmed.Status, confirmed.Str("status")), Is.EqualTo((200, "Authenticated")), confirmed.Text);
+        }
+        Assert.That(await CountAsync("\"school_members\" WHERE \"JoinSource\" = 'Open' AND \"SchoolId\" = '" + XauatSchool.Id + "'"), Is.EqualTo(3));
 
         var platform = await Host.PlatformAsync();
-        var closed = await Host.SendAsync(HttpMethod.Patch, "/v2/platform/schools/" + MarketOurs.Data.Schools.XauatSchool.Id, platform, new { expectedVersion = 1, joinPolicy = "Closed" }, "close");
+        var closed = await Host.SendAsync(HttpMethod.Patch, "/v2/platform/schools/" + XauatSchool.Id, platform, new { expectedVersion = 1, joinPolicy = "Closed" }, "close");
         Assert.That(closed.Status, Is.EqualTo(200), closed.Text);
         var before = await IdentitySnapshotAsync();
-        Assert.That(await LegacyRegisterAsync("closed-register@synthetic.invalid"), Is.EqualTo(403));
-        Assert.That((await LegacyCodeAsync("13900000003")).Status, Is.EqualTo(403));
-        Host.Provider.User = new() { ["id"] = "closed-oauth", ["name"] = "closed" };
-        var refused = await Host.OAuthAsync($"/Auth/external-login?provider=Ours&codeChallenge={Challenge}&returnUrl=marketours%3A%2F%2Fdone");
-        Assert.That(refused.Location.Query, Does.Not.Contain("accessToken"));
-        var refusal = await Host.PostAsync($"/v2/s/{A}/Auth/exchange", new { code = HttpUtility.ParseQueryString(refused.Location.Query)["authCode"], codeVerifier = Verifier });
-        Assert.That((await Host.ConfirmAsync(A, refusal.Str("ticket")!)).Status, Is.EqualTo(403));
+        Assert.That((await Host.ConfirmAsync(A, await Host.RegisterTicketAsync(A, "closed-register@synthetic.invalid"))).Status, Is.EqualTo(403));
+        var codeLogin = await Host.PostAsync($"/v2/s/{A}/Auth/send-login-code", new { account = "13900000003", captchaToken = "synthetic-captcha" });
+        var codeOutcome = await Host.PostAsync($"/v2/s/{A}/Auth/login-by-code",
+            new { flowId = codeLogin.Str("flowId"), account = "13900000003", code = Host.Delivery.LastCode("13900000003") });
+        Assert.That((await Host.ConfirmAsync(A, codeOutcome.Str("ticket")!)).Status, Is.EqualTo(403));
+        Assert.That((await Host.ConfirmAsync(A, await OAuthTicketAsync(new() { ["id"] = "closed-oauth", ["name"] = "closed" }, A))).Status, Is.EqualTo(403));
         Assert.That(await IdentitySnapshotAsync(), Is.EqualTo(before));
 
         // 关闭加入不影响已有成员登录。
-        Assert.That((await LegacyCodeAsync("13900000002")).Status, Is.EqualTo(200));
-        Assert.That((await Host.PostAsync("/Auth/login", new { account = AccountTestHost.Email(A1), password = AccountTestHost.Password })).Status, Is.EqualTo(200));
+        Assert.That((await Host.PostAsync($"/v2/s/{A}/Auth/login", new { account = AccountTestHost.Email(A1), password = AccountTestHost.Password })).Status, Is.EqualTo(200));
         await Host.SchoolSessionAsync(A, A1);
     }
 
-    private async Task<int> LegacyRegisterAsync(string account)
+    private async Task<string> CodeTicketAsync(string contact, string slug = B)
     {
-        var registered = await Host.PostAsync("/Auth/register", new { account, password = AccountTestHost.Password, name = account });
-        var token = registered.Json!["data"]!.GetValue<string>();
-        Assert.That((await Host.PostAsync("/Auth/send-registration-code", new { regToken = token, captchaToken = "synthetic-captcha" })).Status, Is.EqualTo(200));
-        return (await Host.PostAsync("/Auth/verify-registration", new { registrationToken = token, code = Host.Delivery.LastCode(account) })).Status;
-    }
-
-    private async Task<Reply> LegacyCodeAsync(string account)
-    {
-        Assert.That((await Host.PostAsync("/Auth/send-login-code", new { account, captchaToken = "synthetic-captcha" })).Status, Is.EqualTo(200));
-        return await Host.PostAsync("/Auth/login-by-code", new { account, code = Host.Delivery.LastCode(account) });
-    }
-
-    private async Task<string> CodeTicketAsync(string contact)
-    {
-        var started = await Host.PostAsync($"/v2/s/{B}/Auth/send-login-code", new { account = contact, captchaToken = "synthetic-captcha" });
-        var verified = await Host.PostAsync($"/v2/s/{B}/Auth/login-by-code", new { flowId = started.Str("flowId"), account = contact, code = Host.Delivery.LastCode(contact) });
+        var started = await Host.PostAsync($"/v2/s/{slug}/Auth/send-login-code", new { account = contact, captchaToken = "synthetic-captcha" });
+        var verified = await Host.PostAsync($"/v2/s/{slug}/Auth/login-by-code", new { flowId = started.Str("flowId"), account = contact, code = Host.Delivery.LastCode(contact) });
         Assert.That(verified.Str("status"), Is.EqualTo("EnrollmentRequired"), verified.Text);
         return verified.Str("ticket")!;
     }
 
-    private async Task<Reply> OAuthOutcomeAsync(Dictionary<string, string> user)
+    private async Task<Reply> OAuthOutcomeAsync(Dictionary<string, string> user, string slug = B)
     {
         Host.Provider.User = user;
-        var done = await Host.OAuthAsync($"/v2/s/{B}/Auth/external-login?provider=Ours&codeChallenge={Challenge}&returnUrl=marketours%3A%2F%2Fdone");
+        var done = await Host.OAuthAsync($"/v2/s/{slug}/Auth/external-login?provider=Ours&codeChallenge={Challenge}&returnUrl=marketours%3A%2F%2Fdone");
         var query = HttpUtility.ParseQueryString(done.Location.Query);
         Assert.That(query["authCode"], Is.Not.Null, done.Location.ToString());
         Assert.That(done.Location.ToString(), Does.Not.Contain("oken"), "no token may appear in the address");
-        return await Host.PostAsync($"/v2/s/{B}/Auth/exchange", new { code = query["authCode"], codeVerifier = Verifier });
+        return await Host.PostAsync($"/v2/s/{slug}/Auth/exchange", new { code = query["authCode"], codeVerifier = Verifier });
     }
 
-    private async Task<string> OAuthTicketAsync(Dictionary<string, string> user)
+    private async Task<string> OAuthTicketAsync(Dictionary<string, string> user, string slug = B)
     {
-        var outcome = await OAuthOutcomeAsync(user);
+        var outcome = await OAuthOutcomeAsync(user, slug);
         Assert.That(outcome.Str("status"), Is.EqualTo("EnrollmentRequired"), outcome.Text);
         return outcome.Str("ticket")!;
     }

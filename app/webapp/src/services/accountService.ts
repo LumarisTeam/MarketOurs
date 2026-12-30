@@ -5,6 +5,8 @@ export interface AccountOverview {
   currentSchool: { slug: string; name: string } | null;
   memberStatus: 'Active' | 'Suspended' | 'Left' | null;
   identities: string[];
+  maskedEmail: string | null;
+  maskedPhone: string | null;
 }
 export type TransferStatus = 'Pending' | 'Approved' | 'Rejected' | 'Cancelled' | 'Expired';
 export interface TransferView {
@@ -22,6 +24,10 @@ export interface AppealView {
 /** 本人平台账号；学校会话与账号会话均可使用。 */
 export const accountService = {
   overview: () => apiClient.get<AccountOverview>('/v2/account'),
+  sendContactCode: (contact: string) => apiClient.post<{ flowId: string }>('/v2/account/contact/send-code', { contact }),
+  changeContact: (data: { contact: string; flowId: string; code: string }) => apiClient.post<void>('/v2/account/contact', data),
+  changePassword: (data: { oldPassword: string; newPassword: string }) =>
+    apiClient.put<void>('/v2/account/password', data),
   bind: async (provider: string, returnUrl: string) =>
     apiClient.post<string>('/v2/account/identities/bind', { provider, returnUrl, codeChallenge: await beginOAuth(BIND_FLOW) }),
   /** 授权完成后由发起的标签页确认；没有校验值时不发出请求，因此他人发来的授权地址不会产生绑定。 */

@@ -48,16 +48,7 @@ public class MultiSchoolM3V24SearchTests(Provider provider) : BusinessTestBase(p
             Assert.That((await Host.GetAsync($"{root}/Post/search?keyword=%25", token)).Data["total"]!.GetValue<int>(), Is.Zero, "wildcards are literal: " + mode);
         }
 
-        // 旧入口只有甲校数据。
-        var ids = new List<string>();
-        for (var page = 1; page <= 3; page++)
-        {
-            var reply = await Host.GetAsync($"/Post/search?keyword={Keyword}&pageIndex={page}&pageSize=1");
-            Assert.That(reply.Data["totalCount"]!.GetValue<int>(), Is.EqualTo(2), mode + reply.Text);
-            ids.AddRange(Ids(reply));
-        }
-
-        Assert.That(ids, Is.EquivalentTo(new[] { "fx-a-post-1", "fx-a-post-2" }), mode);
+        Assert.That((await Host.GetAsync($"/Post/search?keyword={Keyword}")).Status, Is.EqualTo(404), "legacy search route is removed");
     }
 
     private async Task<List<string>> WalkAsync(string path, string token, int total, string mode)
@@ -82,7 +73,7 @@ public class MultiSchoolM3V24SearchTests(Provider provider) : BusinessTestBase(p
         await Host.Database.ExecuteAsync("UPDATE \"posts\" SET \"Watch\" = 100000 WHERE \"Id\" IN ('fx-b-post-2', 'fx-a-post-2', 'fx-a-post-pending')");
         await Host.Database.ExecuteAsync("UPDATE \"posts\" SET \"Watch\" = 50000 WHERE \"Id\" IN ('fx-b-post-3')");
         var old = Provider == Provider.Postgres ? "CURRENT_TIMESTAMP - INTERVAL '40 days'" : "datetime('now', '-40 days')";
-        foreach (var path in new[] { "/Post/hot?count=10", $"/v2/s/{A}/Post/hot" })
+        foreach (var path in new[] { $"/v2/s/{A}/Post/hot" })
         {
             var reply = await Host.GetAsync(path);
             Assert.That(reply.Status, Is.EqualTo(200), reply.Text);

@@ -99,8 +99,13 @@ public sealed class SchoolCommunityService(
         {
             await using var write = await context.BeginGuardedWriteAsync(ct);
             var member = await context.SchoolMembers.AsTracking().SingleAsync(m => m.Id == viewer.MemberId, ct);
-            member.Name = request.Name.Trim();
-            member.Info = request.Info.Trim();
+            if (request.Name != null)
+            {
+                if (string.IsNullOrWhiteSpace(request.Name))
+                    throw new BusinessException(ErrorCode.ParameterValidationFailed, "昵称不能为空", 400, null);
+                member.Name = request.Name.Trim();
+            }
+            if (request.Info != null) member.Info = request.Info.Trim();
             if (request.Avatar != null && request.Avatar != member.Avatar)
             {
                 var requested = request.Avatar.Length == 0 ? [] : new[] { request.Avatar };
@@ -361,6 +366,8 @@ public sealed class SchoolCommunityService(
     public async Task<SchoolTeacherReviewDto> SaveReviewAsync(SchoolViewer viewer, string? id, CreateTeacherCommentRequest request, CancellationToken ct)
     {
         SchoolAccess.RequireMember(viewer);
+        if (string.IsNullOrWhiteSpace(request.TeacherName) || string.IsNullOrWhiteSpace(request.CourseName))
+            throw new BusinessException(ErrorCode.ParameterEmpty, "教师姓名和课程名称不能为空", 400, null);
         if (request.TeacherName.Length > 64 || request.CourseName.Length > 64) throw new BusinessException(ErrorCode.ParameterOutOfRange, "教师或课程名称过长", 400, null);
         if (id == null) return await ReloadAsync((await reviews.CreateAsync(viewer.MemberId!, request)).Key);
         await RequireVisibleReviewAsync(viewer, id, ct);

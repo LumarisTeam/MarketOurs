@@ -297,55 +297,37 @@ public class MultiSchoolM5M6V30ObservationTests(Provider provider) : Observation
     }
 }
 
-/// <summary>V34：升级后的旧入口保持原 ID 与字段，只到达 xauat；旧入口用量可从指标读取。</summary>
+/// <summary>V34：旧入口已彻底移除，平台观测只接受新版请求指标。</summary>
 [TestFixture(Provider.Sqlite)]
 [TestFixture(Provider.Postgres)]
 [Category("Integration")]
 public class MultiSchoolM5M6V34LegacyEntryTests(Provider provider) : ObservationTestBase(provider)
 {
     [Test]
-    public async Task V34_LegacyClients_KeepWorkingForXauat_AndNeverReachTheSecondSchool()
+    public async Task V34_LegacyRoutesAreGone_AndNeverReachAnySchool()
     {
-        var before = await LegacyRequestsAsync();
         var login = await Host.PostAsync("/Auth/login", new { account = AccountTestHost.Email(Member), password = AccountTestHost.Password });
-        Assert.That(login.Status, Is.EqualTo(200), login.Text);
-        var shared = await Host.GetAsync("/Post/" + SyntheticLegacyBaseline.PostApproved1Id);
-        Assert.That((shared.Status, shared.Str("id"), shared.Str("userId")), Is.EqualTo((200, SyntheticLegacyBaseline.PostApproved1Id, Member)), shared.Text);
-        Assert.That((await Host.GetAsync($"/Post/{SyntheticLegacyBaseline.PostApproved1Id}/comments")).Status, Is.EqualTo(200));
-        Assert.That((await Host.GetAsync("/User/public/" + Member)).Str("id"), Is.EqualTo(Member), "public profiles keep the original id");
-        Assert.That(await LegacyRequestsAsync() - before, Is.GreaterThanOrEqualTo(3), "legacy usage is measurable per school");
+        Assert.That(login.Status, Is.EqualTo(404), login.Text);
+        Assert.That((await Host.GetAsync("/Post/" + SyntheticLegacyBaseline.PostApproved1Id)).Status, Is.EqualTo(404));
+        Assert.That((await Host.GetAsync("/User/public/" + Member)).Status, Is.EqualTo(404));
+        Assert.That((await Host.GetAsync($"/v2/s/{A}/Post/" + SyntheticLegacyBaseline.PostApproved1Id)).Status, Is.EqualTo(200));
 
         var pilot = await OpenPilotAsync();
         var principal = await LoginAsync(pilot, pilot.Principal);
-        var post = await Host.PostAsync(pilot.Root + "/Post", new { title = "secret of the second school", content = "c" }, principal);
+        var post = await Host.PostAsync(pilot.Root + "/Post", new { title = "second school content", content = "c" }, principal);
         await DrainAsync();
         Assert.That((await Host.GetAsync(pilot.Root + "/Post/" + post.Str("id"), principal)).Status, Is.EqualTo(200));
-        foreach (var token in new[] { null, login.Pair.Access, principal })
+        foreach (var token in new[] { (string?)null, principal })
         {
-            Assert.That((await Host.GetAsync("/Post/" + post.Str("id"), token)).Status, Is.AnyOf(401, 403, 404));
-            Assert.That((await Host.GetAsync("/Post?pageIndex=1&pageSize=50&slug=" + pilot.Slug, token)).Text, Does.Not.Contain("secret of the second school"));
+            Assert.That((await Host.GetAsync("/Post/" + post.Str("id"), token)).Status, Is.EqualTo(404));
+            Assert.That((await Host.GetAsync("/Post?slug=" + pilot.Slug, token)).Status, Is.EqualTo(404));
         }
 
-        // 旧登录入口不为第二校账号签发会话；旧校令牌不能用于新校。
-        var foreign = await Host.PostAsync("/Auth/login", new { account = pilot.Principal, password = AccountTestHost.Password });
-        Assert.That(foreign.Status, Is.Not.EqualTo(200), foreign.Text);
-        Assert.That((await Host.GetAsync(pilot.Root + "/Post", login.Pair.Access)).Status, Is.AnyOf(401, 403));
-        // 旧字段清理不得随启用执行。
+        // 安装清单仍然独立校验旧字段清理，不允许随启用一起执行。
         var parameters = await ActivationParametersAsync(pilot);
-        parameters["legacyRequestCount"] = "3";
+        parameters["legacyRequestCount"] = "0";
         parameters["legacyFieldCleanup"] = "with-activation";
         Assert.That((await CheckAsync("activate", await ManifestAsync("activate", "Synthetic", parameters))).Failed, Is.EqualTo(new[] { "fact:legacy-cleanup" }));
-        // 第二校出现后，首校门禁不能再用来证明单校状态。
         Assert.That((await ObserveAsync()).Failed, Does.Contain("fact:single-school"));
-    }
-
-    /// <summary>旧控制器名称不带 School 前缀，按动作标签即可统计。</summary>
-    private static async Task<double> LegacyRequestsAsync()
-    {
-        using var stream = new MemoryStream();
-        await Metrics.DefaultRegistry.CollectAndExportAsTextAsync(stream);
-        return Encoding.UTF8.GetString(stream.ToArray()).Split('\n')
-            .Where(l => l.StartsWith("marketours_school_requests_total{") && l.Contains($"school=\"{XauatSchool.Id}\"") && !l.Contains("action=\"School"))
-            .Sum(l => double.Parse(l[(l.LastIndexOf(' ') + 1)..], System.Globalization.CultureInfo.InvariantCulture));
     }
 }

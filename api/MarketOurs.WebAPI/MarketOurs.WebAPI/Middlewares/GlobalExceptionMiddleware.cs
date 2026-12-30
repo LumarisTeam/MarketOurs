@@ -90,7 +90,6 @@ public class GlobalExceptionMiddleware
             UnauthorizedAccessException => (int)HttpStatusCode.Unauthorized,
             System.Security.Authentication.AuthenticationException => (int)HttpStatusCode.Unauthorized,
             SecurityTokenExpiredException => (int)HttpStatusCode.Unauthorized,
-            FluentValidation.ValidationException => (int)HttpStatusCode.BadRequest,
             Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException => (int)HttpStatusCode.Conflict,
             Microsoft.EntityFrameworkCore.DbUpdateException => (int)HttpStatusCode.BadRequest,
             HttpRequestException => (int)HttpStatusCode.ServiceUnavailable,
@@ -109,7 +108,6 @@ public class GlobalExceptionMiddleware
             UnauthorizedAccessException => ErrorCode.Unauthorized,
             System.Security.Authentication.AuthenticationException => ErrorCode.InvalidToken,
             SecurityTokenExpiredException => ErrorCode.TokenExpired,
-            FluentValidation.ValidationException => ErrorCode.ParameterValidationFailed,
             Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException => ErrorCode.DataProcessingFailed,
             Microsoft.EntityFrameworkCore.DbUpdateException => ErrorCode.DataProcessingFailed,
             HttpRequestException => ErrorCode.NetworkError,
@@ -238,14 +236,6 @@ public class GlobalExceptionMiddleware
                 httpStatus = (int)HttpStatusCode.Unauthorized;
                 errorCode = ErrorCode.TokenExpired;
                 message = "访问令牌已过期";
-                break;
-
-            case FluentValidation.ValidationException validationException:
-                httpStatus = (int)HttpStatusCode.BadRequest;
-                errorCode = ErrorCode.ParameterValidationFailed;
-                message = "请求参数验证失败";
-                detail = string.Join(", ",
-                    validationException.Errors.Select(e => $"{e.PropertyName}: {e.ErrorMessage}"));
                 break;
 
             case Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException:

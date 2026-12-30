@@ -21,7 +21,7 @@ public class MultiSchoolM3V14PlatformOperationsTests(Provider provider) : Busine
             foreach (var path in new[] { "/delivery/pause", "/delivery/resume", "/events/requeue" })
                 Assert.That((await Host.PostAsync(root + path, body, token, "k")).Status, Is.EqualTo(expected), path);
             if (token == null) continue;
-            foreach (var path in new[] { "/Logs", "/Logs/statistics", "/IpBlacklist/stats", "/clean" })
+            foreach (var path in new[] { "/v2/platform/logs", "/v2/platform/logs/statistics", "/v2/platform/ip-blacklist/stats", "/v2/platform/cache/clean" })
                 Assert.That((await Host.GetAsync(path, token)).Status, Is.AnyOf(401, 403), path);
         }
 

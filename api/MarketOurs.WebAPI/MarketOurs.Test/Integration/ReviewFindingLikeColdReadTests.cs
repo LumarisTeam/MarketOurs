@@ -56,7 +56,12 @@ public class ReviewFindingLikeColdReadTests : IntegrationTestBase
         services.AddScoped<ILockService, RedisLockService>();
         services.AddSingleton<LikeMessageQueue>(_queue);
         services.AddScoped<ILikeManager, LikeManager>();
-        services.AddLegacyXauatScope();
+        services.AddScoped<ISchoolContextAccessor>(_ =>
+        {
+            var school = new SchoolContextAccessor();
+            school.Bind(SchoolContext.LegacyXauat);
+            return school;
+        });
         services.AddSingleton<LikeSyncBackgroundService>();
         services.AddSingleton<ILoggerFactory, NullLoggerFactory>();
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));

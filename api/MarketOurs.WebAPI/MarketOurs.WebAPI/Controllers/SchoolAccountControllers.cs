@@ -49,7 +49,7 @@ public class SchoolsController(ISchoolDirectory directory) : ControllerBase
 [ApiController]
 [SchoolRoute]
 [Route(SchoolResolutionMiddleware.RoutePrefix + "Auth")]
-public class SchoolAuthController(ISchoolAuthService auth, ISessionService sessions, IOAuthStateStore states, ISchoolViewerResolver viewers) : ControllerBase
+public class SchoolAuthController(ISchoolAuthService auth, ISessionService sessions, IOAuthStateStore states, ISchoolViewerResolver viewers, DataAPI.Configs.ExternalOAuthConfig? oauth = null) : ControllerBase
 {
     private CancellationToken Aborted => HttpContext.RequestAborted;
     private SchoolDirectoryEntry School => HttpContext.RequireSchool();
@@ -102,7 +102,7 @@ public class SchoolAuthController(ISchoolAuthService auth, ISessionService sessi
     public async Task<IActionResult> ExternalLogin([FromServices] IAuthenticationSchemeProvider schemes, [FromQuery] string provider,
         [FromQuery] string? codeChallenge = null, [FromQuery] string returnUrl = "/", [FromQuery] string deviceType = "Web")
     {
-        var scheme = await ExternalAuthFlow.RequireSchemeAsync(schemes, provider);
+        var scheme = await ExternalAuthFlow.RequireSchemeAsync(schemes, provider, oauth);
         ExternalAuthFlow.RequireReturnUrl(returnUrl);
         ExternalAuthFlow.RequireChallenge(codeChallenge);
         await HttpContext.SignOutAsync(ExternalAuthFlow.CookieScheme);
@@ -331,11 +331,28 @@ public class SchoolMemberAdminController(ISchoolMembershipStore members, ISchool
     }
 }
 
+public sealed class VerifyCaptchaRequest
+{
+    public string? Scene { get; set; }
+    public string? Channel { get; set; }
+
+    [Required] public string Token { get; set; } = string.Empty;
+
+    [Range(0, 300)] public int X { get; set; }
+}
+
 public sealed class AccountPasswordResetRequest
 {
     [Required, MaxLength(64)] public string FlowId { get; set; } = "";
     [Required, MaxLength(128)] public string Account { get; set; } = "";
     [Required, MaxLength(16)] public string Code { get; set; } = "";
+    [Required, MinLength(6), MaxLength(128)] public string NewPassword { get; set; } = "";
+}
+
+public sealed class AccountPasswordChangeRequest
+{
+    [Required, MaxLength(128)] public string OldPassword { get; set; } = "";
+    [RegularExpression(@"(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).+", ErrorMessage = "新密码须包含大小写字母和数字")]
     [Required, MinLength(6), MaxLength(128)] public string NewPassword { get; set; } = "";
 }
 
@@ -404,7 +421,7 @@ public sealed class CreateAppealRequest
 [Authorize(Policy = SchoolPolicies.Account)]
 [Route("v2/account")]
 public class AccountController(ISchoolAuthService auth, ISessionService sessions, IAccountStore accounts, IOAuthStateStore states,
-    ISchoolMembershipStore members, ITransferStore transfers, ISessionStateStore sessionStates) : ControllerBase
+    ISchoolMembershipStore members, ITransferStore transfers, ISessionStateStore sessionStates, DataAPI.Configs.ExternalOAuthConfig? oauth = null) : ControllerBase
 {
     private CancellationToken Aborted => HttpContext.RequestAborted;
     private string AccountId => User.FindFirstValue("sub")!;
@@ -435,15 +452,46 @@ public class AccountController(ISchoolAuthService auth, ISessionService sessions
         return ApiResponse.Success("密码已重置，请重新登录");
     }
 
-    public sealed record AccountOverview(SchoolSummary? CurrentSchool, SchoolMemberStatus? MemberStatus, IReadOnlyList<string> Identities);
+    /// <summary>登录态修改密码：验证当前密码，仅保留当前会话。</summary>
+    [HttpPut("password")]
+    public async Task<ApiResponse> ChangePassword([FromBody] AccountPasswordChangeRequest request)
+    {
+        await auth.ChangePasswordAsync(AccountId, User.RequireSessionId(), int.Parse(User.FindFirstValue(SessionClaims.AccountVersion)!),
+            request.OldPassword, request.NewPassword, HttpContext.TraceIdentifier, Aborted);
+        return ApiResponse.Success("密码修改成功");
+    }
+
+    public sealed record AccountOverview(SchoolSummary? CurrentSchool, SchoolMemberStatus? MemberStatus, IReadOnlyList<string> Identities,
+        string? MaskedEmail, string? MaskedPhone);
 
     [HttpGet]
     public async Task<ApiResponse<AccountOverview>> Overview()
     {
         var current = await sessionStates.FindCurrentSchoolAsync(AccountId, Aborted);
+        var account = await accounts.FindByIdAsync(AccountId, Aborted);
         return ApiResponse<AccountOverview>.Success(new AccountOverview(
             current is { } c ? new SchoolSummary(c.School.Slug, c.School.Name) : null, current?.Status,
-            await accounts.ListIdentitiesAsync(AccountId, Aborted)), "获取成功");
+            await accounts.ListIdentitiesAsync(AccountId, Aborted), MaskEmail(account?.Email), MaskPhone(account?.Phone)), "获取成功");
+    }
+
+    private static string? MaskEmail(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var trimmed = value.Trim();
+        var at = trimmed.IndexOf('@');
+        if (at <= 0) return trimmed.Length <= 2 ? "****" : trimmed[..1] + "****";
+        var local = trimmed[..at];
+        var prefix = local.Length switch { 1 => "", 2 => local[..1], _ => local[..2] };
+        return $"{prefix}****{trimmed[at..]}";
+    }
+
+    private static string? MaskPhone(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var trimmed = value.Trim();
+        if (trimmed.Length <= 4) return "****";
+        if (trimmed.Length < 8) return trimmed[..1] + "****" + trimmed[^1..];
+        return trimmed[..3] + "****" + trimmed[^4..];
     }
 
     /// <summary>向新的联系方式发送验证码。是否已被占用在提交验证码时才答复，避免探测他人账号。</summary>
@@ -462,7 +510,7 @@ public class AccountController(ISchoolAuthService auth, ISessionService sessions
     [HttpPost("identities/bind")]
     public async Task<ApiResponse<string>> Bind([FromServices] IAuthenticationSchemeProvider schemes, [FromBody] BindIdentityRequest request)
     {
-        var scheme = await ExternalAuthFlow.RequireSchemeAsync(schemes, request.Provider);
+        var scheme = await ExternalAuthFlow.RequireSchemeAsync(schemes, request.Provider, oauth);
         ExternalAuthFlow.RequireReturnUrl(request.ReturnUrl);
         ExternalAuthFlow.RequireChallenge(request.CodeChallenge);
         var intent = await states.CreateAsync(new OAuthState("", OAuthState.BindIntent, scheme, request.ReturnUrl, "Web", AccountId, User.RequireSessionId(), request.CodeChallenge));

@@ -13,6 +13,7 @@ import '../../components/app_update_dialog.dart';
 import '../../components/cover_image.dart';
 import '../../models/user.dart';
 import '../../providers/auth_provider.dart';
+import '../../school/school_models.dart';
 import '../../providers/glass_style_provider.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/theme_provider.dart';
@@ -22,12 +23,26 @@ import '../../school/school_service.dart';
 import '../../school/school_strings.dart';
 import '../../services/app_permissions_service.dart';
 import '../../services/app_update_service.dart';
+import '../../services/error_messages.dart';
 import '../../utils/dto_validation.dart';
 import '../../utils/oauth_providers.dart';
 import 'change_password_sheet.dart';
 import 'profile_edit_controller.dart';
 
 const _sheetPadding = EdgeInsets.fromLTRB(16, 8, 16, 24);
+
+final _accountOverviewProvider = FutureProvider.autoDispose<AccountOverview?>((
+  ref,
+) async {
+  final (userId, hasToken) = ref.watch(
+    authControllerProvider.select((state) {
+      final session = state.asData?.value.session;
+      return (session?.user?.id, session?.hasToken ?? false);
+    }),
+  );
+  if (userId == null || !hasToken) return null;
+  return ref.watch(schoolServiceProvider).overview();
+}, retry: (_, _) => null);
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -44,8 +59,6 @@ class ProfileScreen extends ConsumerWidget {
           externalProvidersAsync.value!,
           user,
         ).isNotEmpty;
-    // 邮箱验证与旧密码改密只有西建大的旧接口提供。
-    final isLegacySchool = SchoolScope.instance.slug == legacySchoolSlug;
     final strings = SchoolStrings.of(context);
 
     if (user == null) {
@@ -78,6 +91,7 @@ class ProfileScreen extends ConsumerWidget {
       );
     }
 
+    final overview = ref.watch(_accountOverviewProvider).asData?.value;
     return McPageScaffold(
       title: AppLocalizations.of(context).tabProfile,
       trailing: IconButton(
@@ -85,8 +99,10 @@ class ProfileScreen extends ConsumerWidget {
         onPressed: () => _openEditSheet(context, ref, user),
         icon: const Icon(CupertinoIcons.pencil),
       ),
-      onRefresh: () =>
-          ref.read(authControllerProvider.notifier).refreshProfile(),
+      onRefresh: () async {
+        ref.invalidate(_accountOverviewProvider);
+        await ref.read(authControllerProvider.notifier).refreshProfile();
+      },
       slivers: [
         SliverToBoxAdapter(
           child: McResponsiveCenter(
@@ -114,33 +130,22 @@ class ProfileScreen extends ConsumerWidget {
                           AppLocalizations.of(context).profileNoBio,
                         ),
                       ),
-                      if (isLegacySchool)
+                      if (overview != null) ...[
                         _InfoRow(
                           label: AppLocalizations.of(context).profileEmail,
                           value: _fallback(
-                            user.email,
+                            overview.maskedEmail,
                             AppLocalizations.of(context).profileNoEmail,
                           ),
                         ),
-                      if (isLegacySchool)
-                        _VerificationRow(
-                          label: AppLocalizations.of(context)
-                              .profileVerifyEmailTitle,
-                          isVerified: user.isEmailVerified ?? false,
-                          isBusy: isSubmitting,
-                          onVerify: () => _startVerification(
-                            context: context,
-                            ref: ref,
-                            sendCode: () => ref
-                                .read(authControllerProvider.notifier)
-                                .sendEmailCode(),
-                            verifyCode: (code) => ref
-                                .read(authControllerProvider.notifier)
-                                .verifyEmailCode(code: code),
-                            successMessage: AppLocalizations.of(context)
-                                .profileEmailVerifySuccess,
+                        _InfoRow(
+                          label: AppLocalizations.of(context).profilePhone,
+                          value: _fallback(
+                            overview.maskedPhone,
+                            AppLocalizations.of(context).profileNoEmail,
                           ),
                         ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: McSpacing.xl),
@@ -215,14 +220,18 @@ class ProfileScreen extends ConsumerWidget {
                     header: Text(AppLocalizations.of(context).profileSecurity),
                     children: [
                       _NavRow(
+                        icon: CupertinoIcons.mail,
+                        title: strings.changeContact,
+                        subtitle: strings.changeContactDesc,
+                        onTap: () => _openChangeContactSheet(context),
+                      ),
+                      _NavRow(
                         icon: CupertinoIcons.lock_rotation,
                         title: AppLocalizations.of(context)
                             .profileChangePasswordTitle,
                         subtitle: AppLocalizations.of(context)
                             .profileChangePasswordDesc,
-                        onTap: () => isLegacySchool
-                            ? _openChangePasswordSheet(context)
-                            : _resetPassword(context, ref),
+                        onTap: () => _openChangePasswordSheet(context),
                       ),
                       _NavRow(
                         icon: CupertinoIcons.square_arrow_right,
@@ -264,19 +273,13 @@ class ProfileScreen extends ConsumerWidget {
     await ref.read(authControllerProvider.notifier).logout();
   }
 
-  Future<void> _resetPassword(BuildContext context, WidgetRef ref) async {
-    final strings = SchoolStrings.of(context);
-    final confirmed = await showMcConfirmDialog(
+  Future<void> _openChangeContactSheet(BuildContext context) async {
+    await showMcBottomSheet<void>(
       context: context,
-      title: AppLocalizations.of(context).profileChangePasswordTitle,
-      message: strings.resetPasswordHint,
-      cancelText: strings.cancel,
-      confirmText: strings.confirm,
+      contentPadding: _sheetPadding,
+      scrollable: true,
+      builder: (context) => const _ChangeContactSheet(),
     );
-    if (confirmed != true) return;
-    await ref
-        .read(authControllerProvider.notifier)
-        .logout(location: AppRoutePaths.forgotPassword);
   }
 
   Future<void> _openEditSheet(
@@ -299,109 +302,6 @@ class ProfileScreen extends ConsumerWidget {
       scrollable: true,
       builder: (context) => const ChangePasswordSheet(),
     );
-  }
-
-  Future<void> _startVerification({
-    required BuildContext context,
-    required WidgetRef ref,
-    required Future<void> Function() sendCode,
-    required Future<void> Function(String code) verifyCode,
-    required String successMessage,
-  }) async {
-    final codeController = TextEditingController();
-
-    try {
-      await sendCode();
-      if (!context.mounted) return;
-      await McFeedback.showSuccess(
-        context,
-        message: AppLocalizations.of(context).authSendCodeSuccess,
-      );
-    } catch (_) {
-      final errorMessage = ref
-          .read(authControllerProvider)
-          .asData
-          ?.value
-          .errorMessage;
-      if (errorMessage != null && errorMessage.isNotEmpty && context.mounted) {
-        await McFeedback.showError(context, message: errorMessage);
-      }
-      codeController.dispose();
-      return;
-    }
-
-    if (!context.mounted) {
-      codeController.dispose();
-      return;
-    }
-
-    final shouldVerify = await showMcBottomSheet<bool>(
-      context: context,
-      contentPadding: _sheetPadding,
-      scrollable: true,
-      builder: (dialogContext) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              AppLocalizations.of(context).profileEnterCode,
-              textAlign: TextAlign.center,
-              style: McTextStyles.navTitle(dialogContext),
-            ),
-            const SizedBox(height: McSpacing.md),
-            McCodeField(
-              controller: codeController,
-              semanticLabel: AppLocalizations.of(context).authVerificationCode,
-            ),
-            const SizedBox(height: McSpacing.md),
-            Row(
-              children: [
-                Expanded(
-                  child: McButton.secondary(
-                    expand: true,
-                    onPressed: () => Navigator.of(dialogContext).pop(false),
-                    child: Text(AppLocalizations.of(context).cancel),
-                  ),
-                ),
-                const SizedBox(width: McSpacing.sm),
-                Expanded(
-                  child: McButton.primary(
-                    expand: true,
-                    onPressed: () => Navigator.of(dialogContext).pop(true),
-                    child: Text(
-                      AppLocalizations.of(context).profileConfirmVerify,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-      },
-    );
-
-    if (shouldVerify != true) {
-      codeController.dispose();
-      return;
-    }
-
-    try {
-      await verifyCode(codeController.text.trim());
-      if (!context.mounted) return;
-      await McFeedback.showSuccess(context, message: successMessage);
-    } catch (_) {
-      final errorMessage = ref
-          .read(authControllerProvider)
-          .asData
-          ?.value
-          .errorMessage;
-      if (errorMessage != null && errorMessage.isNotEmpty && context.mounted) {
-        await McFeedback.showError(context, message: errorMessage);
-      }
-    } finally {
-      codeController.dispose();
-    }
   }
 
   static String _fallback(String? value, String fallback) {
@@ -716,40 +616,155 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-class _VerificationRow extends StatelessWidget {
-  const _VerificationRow({
-    required this.label,
-    required this.isVerified,
-    required this.isBusy,
-    required this.onVerify,
-  });
+class _ChangeContactSheet extends ConsumerStatefulWidget {
+  const _ChangeContactSheet();
 
-  final String label;
-  final bool isVerified;
-  final bool isBusy;
-  final VoidCallback onVerify;
+  @override
+  ConsumerState<_ChangeContactSheet> createState() =>
+      _ChangeContactSheetState();
+}
+
+class _ChangeContactSheetState extends ConsumerState<_ChangeContactSheet> {
+  final _contactController = TextEditingController();
+  final _codeController = TextEditingController();
+  String? _flowId;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _contactController.dispose();
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  Future<bool> _run(Future<void> Function() action) async {
+    if (_busy) return false;
+    setState(() => _busy = true);
+    try {
+      await action();
+      return true;
+    } catch (error) {
+      if (mounted) {
+        await McFeedback.showError(
+          context,
+          message: extractErrorFromException(error),
+        );
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sendCode() async {
+    final contact = _contactController.text.trim();
+    if (contact.isEmpty) {
+      await McFeedback.showError(
+        context,
+        message: AppLocalizations.of(context).validatorEmailOrPhoneRequired,
+      );
+      return;
+    }
+    await _run(() async {
+      final flowId = await ref
+          .read(schoolServiceProvider)
+          .sendContactCode(contact);
+      if (mounted) {
+        _codeController.clear();
+        setState(() => _flowId = flowId);
+      }
+      if (mounted) {
+        await McFeedback.showSuccess(
+          context,
+          message: AppLocalizations.of(context).authSendCodeSuccess,
+        );
+      }
+    });
+  }
+
+  Future<void> _confirm() async {
+    final flowId = _flowId;
+    if (flowId == null) return;
+    if (_codeController.text.trim().isEmpty) {
+      await McFeedback.showError(
+        context,
+        message: AppLocalizations.of(context).validatorCodeRequired,
+      );
+      return;
+    }
+    final done = await _run(() async {
+      await ref
+          .read(schoolServiceProvider)
+          .changeContact(
+            flowId: flowId,
+            contact: _contactController.text.trim(),
+            code: _codeController.text.trim(),
+          );
+      ref.invalidate(_accountOverviewProvider);
+      await ref.read(authControllerProvider.notifier).refreshProfile();
+    });
+    if (!done || !mounted) return;
+    await McFeedback.showSuccess(
+      context,
+      message: SchoolStrings.of(context).contactChanged,
+    );
+    if (mounted) Navigator.of(context).pop();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return McListTile(
-      title: Text(label),
-      subtitle: Text(
-        isVerified
-            ? AppLocalizations.of(context).profileEmailVerified
-            : AppLocalizations.of(context).profileEmailNotVerified,
-      ),
-      trailing: isVerified
-          ? Icon(
-              CupertinoIcons.check_mark_circled_solid,
-              color: context.mc.success,
-              size: 20,
-            )
-          : McButton.ghost(
-              size: McButtonSize.small,
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              onPressed: isBusy ? null : onVerify,
-              child: Text(AppLocalizations.of(context).profileVerifyEmail),
-            ),
+    final l10n = AppLocalizations.of(context);
+    final strings = SchoolStrings.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          strings.changeContact,
+          textAlign: TextAlign.center,
+          style: McTextStyles.navTitle(context),
+        ),
+        const SizedBox(height: McSpacing.md),
+        McField.text(
+          controller: _contactController,
+          label: l10n.authAccountPlaceholder,
+          placeholder: strings.newContactPlaceholder,
+          enabled: !_busy && _flowId == null,
+        ),
+        if (_flowId != null) ...[
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              CupertinoButton(
+                onPressed: _busy
+                    ? null
+                    : () {
+                        _codeController.clear();
+                        setState(() => _flowId = null);
+                      },
+                child: Text(l10n.edit),
+              ),
+              CupertinoButton(
+                onPressed: _busy ? null : _sendCode,
+                child: Text(l10n.authResendCode),
+              ),
+            ],
+          ),
+          McCodeField(
+            controller: _codeController,
+            semanticLabel: l10n.authVerificationCode,
+          ),
+        ],
+        const SizedBox(height: McSpacing.md),
+        McButton.primary(
+          expand: true,
+          loading: _busy,
+          onPressed: _flowId == null ? _sendCode : _confirm,
+          child: Text(
+            _flowId == null ? l10n.authSendCode : l10n.profileConfirmVerify,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -786,12 +801,6 @@ class _ProfileEditSheetState extends ConsumerState<_ProfileEditSheet> {
     super.dispose();
   }
 
-  void _generateRandomAvatar() {
-    ref
-        .read(profileEditControllerProvider(widget.initialUser).notifier)
-        .generateRandomAvatar();
-  }
-
   Future<void> _pickFromGallery() async {
     await ref
         .read(profileEditControllerProvider(widget.initialUser).notifier)
@@ -821,12 +830,6 @@ class _ProfileEditSheetState extends ConsumerState<_ProfileEditSheet> {
       title: l10n.authSelectAvatar,
       cancelText: l10n.cancel,
       options: [
-        if (SchoolScope.instance.slug == legacySchoolSlug)
-          McActionSheetOption(
-            value: 'random',
-            label: l10n.authRandomAvatar,
-            icon: CupertinoIcons.arrow_2_circlepath,
-          ),
         McActionSheetOption(
           value: 'gallery',
           label: l10n.authPickFromGallery,
@@ -841,8 +844,6 @@ class _ProfileEditSheetState extends ConsumerState<_ProfileEditSheet> {
     );
     if (!mounted || action == null) return;
     switch (action) {
-      case 'random':
-        _generateRandomAvatar();
       case 'gallery':
         _pickFromGallery();
       case 'camera':

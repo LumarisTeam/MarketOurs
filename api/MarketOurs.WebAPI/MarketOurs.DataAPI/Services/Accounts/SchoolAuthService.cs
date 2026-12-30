@@ -109,6 +109,9 @@ public interface ISchoolAuthService
     Task ChangeContactAsync(string accountId, string flowId, string contact, string code, string? requestId, CancellationToken ct);
     Task ResetPasswordAsync(string flowId, string account, string code, string newPassword, string? requestId, CancellationToken ct);
 
+    /// <summary>已登录账号修改密码：验证当前密码，保留当前会话。</summary>
+    Task ChangePasswordAsync(string accountId, string sessionId, int accountVersion, string currentPassword, string newPassword, string? requestId, CancellationToken ct);
+
     /// <summary>向账号已验证的联系方式发送解绑验证码。</summary>
     Task<FlowStarted> StartUnbindAsync(string accountId, CancellationToken ct);
     Task UnbindAsync(string accountId, string provider, string flowId, string code, string? requestId, CancellationToken ct);
@@ -286,6 +289,18 @@ public sealed partial class SchoolAuthService(
         var flow = await flows.ConsumeCodeAsync(PlatformScope, AuthFlowScenes.PasswordReset, flowId, account, code, _ => Task.FromResult(false));
         if (flow?.Proof == null || !await accounts.RecoverAsync(flow.Recipient!, flow.Proof.AccountId, flow.AccountVersion ?? 0, newPassword.StringToHash(), requestId, ct))
             throw InvalidCode();
+    }
+
+    public async Task ChangePasswordAsync(string accountId, string sessionId, int accountVersion, string currentPassword, string newPassword, string? requestId, CancellationToken ct)
+    {
+        var account = await accounts.FindByIdAsync(accountId, ct) ?? throw new AuthException(ErrorCode.Unauthorized, "未授权");
+        if (!account.IsActive) throw new AuthException(ErrorCode.AccountDisabled, "账号已被停用", 403);
+        if (account.SessionVersion != accountVersion) throw new AuthException(ErrorCode.Unauthorized, "请重新登录");
+        await flows.CheckPasswordAttemptAsync(accountId);
+        if (!DataTool.IsOk(currentPassword, account.PasswordHash))
+            throw new MarketOurs.DataAPI.Exceptions.ValidationException(ErrorCode.OldPasswordMismatch, "旧密码错误");
+        await accounts.ChangePasswordAsync(accountId, accountVersion, newPassword.StringToHash(), requestId, ct);
+        await sessions.KeepAfterPasswordChangeAsync(sessionId, accountId, accountVersion);
     }
 
     public async Task<FlowStarted> StartContactChangeAsync(string accountId, string contact, CancellationToken ct)
